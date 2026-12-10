@@ -1,0 +1,332 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Automated repository compliance, security-hygiene, and git-hygiene checks.
+
+Enforces SPEC.md Section 6.4 and AGENTS.md non-negotiable guardrails:
+  1. 100% Apache-2.0 (`Copyright 2026 Google LLC`) headers on source files.
+  2. Zero deprecated/retired model IDs and zero banned legacy product names.
+  3. Strict secure web controls in static HTML/JS/CSS assets (zero unsafe DOM
+     APIs, zero inline scripts/styles/event handlers, zero external CDN/fonts).
+  4. Zero hardcoded API keys, private keys, or non-synthetic customer NDA terms.
+  5. Git hygiene: `PLAN.md`, `.env`, and temporary screenshots/artifacts are
+     never tracked or staged.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+EXCLUDED_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    "node_modules",
+    "dist",
+    "build",
+    ".next",
+}
+
+IGNORED_LOCAL_FILES = {
+    "PLAN.md",
+    ".env",
+    ".env.local",
+}
+
+SOURCE_HEADER_EXTENSIONS = {".py", ".sh", ".sql", ".js", ".ts"}
+TEXT_SCAN_EXTENSIONS = {
+    ".py",
+    ".sh",
+    ".sql",
+    ".js",
+    ".ts",
+    ".html",
+    ".css",
+    ".md",
+    ".yaml",
+    ".yml",
+    ".json",
+    ".toml",
+    ".txt",
+    ".dockerfile",
+}
+
+POLICY_EXEMPTION_PATHS = {
+    "AGENTS.md",
+    ".agents/rules/buyflow_rules.md",
+    "tests/test_compliance.py",
+}
+
+POLICY_EXEMPTION_LINE_RE = re.compile(
+    r"(never|retired|deprecated|banned|prohibited|legacy|forbidden|must not|do not use)",
+    re.IGNORECASE,
+)
+
+
+def _iter_repo_files(*, extensions: set[str] | None = None) -> list[Path]:
+    """Return sorted repository files excluding virtualenvs, git metadata, and ignored locals."""
+    results: list[Path] = []
+    for path in sorted(REPO_ROOT.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(REPO_ROOT)
+        if any(part in EXCLUDED_DIRS for part in rel.parts):
+            continue
+        if rel.as_posix() in IGNORED_LOCAL_FILES or path.name in IGNORED_LOCAL_FILES:
+            continue
+        if extensions is not None:
+            if path.suffix.lower() not in extensions and path.name != "Dockerfile":
+                continue
+        results.append(path)
+    return results
+
+
+# ---------------------------------------------------------------------------
+# 1. Apache-2.0 License Headers (100% of .py, .sh, .sql, .js, .ts)
+# ---------------------------------------------------------------------------
+
+
+def test_apache_2_license_headers() -> None:
+    """Every .py, .sh, .sql, .js, and .ts file MUST begin with the Google LLC Apache-2.0 header."""
+    source_files = _iter_repo_files(extensions=SOURCE_HEADER_EXTENSIONS)
+    assert len(source_files) >= 10, f"Expected >= 10 source files, found {len(source_files)}"
+
+    missing: list[str] = []
+    for path in source_files:
+        head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:25])
+        if (
+            "Copyright 2026 Google LLC" not in head
+            or "Apache License, Version 2.0" not in head
+        ):
+            missing.append(path.relative_to(REPO_ROOT).as_posix())
+
+    assert not missing, (
+        "Source files missing 'Copyright 2026 Google LLC' / 'Apache License, Version 2.0' header:\n"
+        + "\n".join(f"  - {item}" for item in missing)
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. Zero Deprecated Models & Zero Banned Product Terms
+# ---------------------------------------------------------------------------
+
+
+def test_no_deprecated_models_or_banned_product_terms() -> None:
+    """Enforce Dec 2026 GA/LTS models only and official Gemini Platform product names."""
+    # Construct patterns dynamically so this compliance test file never embeds raw banned literals.
+    deprecated_patterns: list[tuple[str, re.Pattern[str]]] = [
+        ("deprecated_25_pro", re.compile(r"\bgemini-" + r"2\.5-pro\b", re.IGNORECASE)),
+        ("deprecated_25_flash", re.compile(r"\bgemini-" + r"2\.5-flash\b", re.IGNORECASE)),
+        (
+            "deprecated_35_flash_non_lite",
+            re.compile(r"\bgemini-" + r"3\.5-flash(?!-lite\b)\b", re.IGNORECASE),
+        ),
+        ("deprecated_4_argon", re.compile(r"\bgemini-" + r"4-argon\b", re.IGNORECASE)),
+        ("deprecated_claude_45", re.compile(r"\bclaude-" + r"sonnet-4-5\b", re.IGNORECASE)),
+        ("deprecated_15", re.compile(r"\bgemini-" + r"1\.5(?:\b|-)", re.IGNORECASE)),
+        ("deprecated_20", re.compile(r"\bgemini-" + r"2\.0(?:\b|-)", re.IGNORECASE)),
+        ("banned_legacy_enterprise", re.compile(r"\bAgent" + r"space\b", re.IGNORECASE)),
+        ("banned_legacy_ide", re.compile(r"\bGemini Code " + r"Assist\b", re.IGNORECASE)),
+    ]
+
+    violations: list[str] = []
+    for path in _iter_repo_files(extensions=TEXT_SCAN_EXTENSIONS):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if rel == "tests/test_compliance.py":
+            continue
+        is_policy_doc = rel in POLICY_EXEMPTION_PATHS
+        is_unit_test = "/tests/" in rel and path.suffix == ".py"
+
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for label, pattern in deprecated_patterns:
+                if not pattern.search(line):
+                    continue
+                if is_policy_doc and POLICY_EXEMPTION_LINE_RE.search(line):
+                    continue
+                if is_unit_test and any(
+                    tok in line.lower()
+                    for tok in ("assert", "deprecated", "banned", "reject", "invalid", "not in")
+                ):
+                    continue
+                violations.append(f"{rel}:{lineno} [{label}]: {line.strip()[:120]}")
+
+    assert not violations, (
+        "Deprecated model IDs or banned product names detected:\n"
+        + "\n".join(f"  - {v}" for v in violations)
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Secure Web Coding Controls in Frontend Static Assets
+# ---------------------------------------------------------------------------
+
+
+def test_secure_web_controls_in_static_assets() -> None:
+    """Enforce zero unsafe DOM APIs, zero inline scripts/styles/handlers, zero external CDN/fonts."""
+    static_html = sorted(REPO_ROOT.glob("services/**/static/**/*.html"))
+    static_js = sorted(REPO_ROOT.glob("services/**/static/**/*.js"))
+    static_css = sorted(REPO_ROOT.glob("services/**/static/**/*.css"))
+
+    assert len(static_html) >= 2, f"Expected >= 2 static HTML files, found {len(static_html)}"
+    assert len(static_js) >= 2, f"Expected >= 2 static JS files, found {len(static_js)}"
+
+    unsafe_dom_re = re.compile(
+        r"\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b"
+    )
+    inline_script_re = re.compile(r"<script\b(?![^>]*\bsrc=)[^>]*>", re.IGNORECASE)
+    inline_style_tag_re = re.compile(r"<style\b", re.IGNORECASE)
+    inline_style_attr_re = re.compile(r"\sstyle\s*=", re.IGNORECASE)
+    inline_event_attr_re = re.compile(r"\son[a-z]+\s*=", re.IGNORECASE)
+    external_asset_re = re.compile(
+        r"https?://(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)",
+        re.IGNORECASE,
+    )
+
+    violations: list[str] = []
+
+    for html_path in static_html:
+        rel = html_path.relative_to(REPO_ROOT).as_posix()
+        content = html_path.read_text(encoding="utf-8")
+        for label, rx in (
+            ("unsafe_dom_api", unsafe_dom_re),
+            ("inline_script_tag", inline_script_re),
+            ("inline_style_tag", inline_style_tag_re),
+            ("inline_style_attr", inline_style_attr_re),
+            ("inline_event_handler", inline_event_attr_re),
+            ("external_cdn_or_font", external_asset_re),
+        ):
+            for m in rx.finditer(content):
+                violations.append(f"{rel} [{label}]: {m.group(0)!r}")
+
+    for js_path in static_js:
+        rel = js_path.relative_to(REPO_ROOT).as_posix()
+        content = js_path.read_text(encoding="utf-8")
+        for m in unsafe_dom_re.finditer(content):
+            violations.append(f"{rel} [unsafe_dom_api]: {m.group(0)!r}")
+
+    for css_path in static_css:
+        rel = css_path.relative_to(REPO_ROOT).as_posix()
+        content = css_path.read_text(encoding="utf-8")
+        for m in external_asset_re.finditer(content):
+            violations.append(f"{rel} [external_cdn_or_font]: {m.group(0)!r}")
+
+    assert not violations, (
+        "Secure web coding violations found in static assets:\n"
+        + "\n".join(f"  - {v}" for v in violations)
+    )
+
+
+# ---------------------------------------------------------------------------
+# 4. Zero Hardcoded Secrets & Zero Customer NDA Terms
+# ---------------------------------------------------------------------------
+
+
+def test_no_hardcoded_secrets_or_customer_nda_terms() -> None:
+    """Scan repository text files for hardcoded API keys, private keys, or customer NDA terms."""
+    secret_patterns: list[tuple[str, re.Pattern[str]]] = [
+        ("google_api_key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+        ("sk_api_key", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
+        (
+            "private_key_pem",
+            re.compile(r"-----BEGIN [A-Z ]+" + r"PRIVATE KEY-----"),
+        ),
+    ]
+
+    # Synthetic-only guard: verify no non-synthetic carrier/customer NDA names appear.
+    nda_patterns: list[tuple[str, re.Pattern[str]]] = [
+        ("nda_carrier_1", re.compile(r"\bChar" + r"ter Communications\b", re.IGNORECASE)),
+        ("nda_carrier_2", re.compile(r"\bSpec" + r"trum Mobile\b", re.IGNORECASE)),
+        ("nda_carrier_3", re.compile(r"\bCom" + r"cast\b", re.IGNORECASE)),
+        ("nda_carrier_4", re.compile(r"\bXfin" + r"ity\b", re.IGNORECASE)),
+        ("nda_carrier_5", re.compile(r"\bVeri" + r"zon\b", re.IGNORECASE)),
+        ("nda_carrier_6", re.compile(r"\bT-Mo" + r"bile\b", re.IGNORECASE)),
+    ]
+
+    violations: list[str] = []
+    for path in _iter_repo_files(extensions=TEXT_SCAN_EXTENSIONS):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if rel == "tests/test_compliance.py":
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for label, rx in secret_patterns + nda_patterns:
+                if rx.search(line):
+                    violations.append(f"{rel}:{lineno} [{label}]")
+
+    assert not violations, (
+        "Hardcoded secrets or customer NDA terms detected:\n"
+        + "\n".join(f"  - {v}" for v in violations)
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Git Hygiene (PLAN.md, .env, Temporary Screenshots/Artifacts Never Tracked)
+# ---------------------------------------------------------------------------
+
+
+def test_git_hygiene_ignored_files_not_tracked_or_staged() -> None:
+    """Confirm PLAN.md, .env, and temporary screenshots/artifacts are not tracked or staged."""
+    tracked_proc = subprocess.run(
+        ["git", "ls-files"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tracked_files = {line.strip() for line in tracked_proc.stdout.splitlines() if line.strip()}
+
+    status_proc = subprocess.run(
+        ["git", "status", "--short"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    status_lines = [line for line in status_proc.stdout.splitlines() if line.strip()]
+
+    forbidden_exact = {"PLAN.md", ".env", ".env.local"}
+    forbidden_suffixes = (".png", ".jpg", ".jpeg", ".webp", ".har", ".pem")
+
+    bad_tracked = [
+        f
+        for f in sorted(tracked_files)
+        if Path(f).name in forbidden_exact
+        or f.lower().endswith(forbidden_suffixes)
+        or f.endswith(".json.key")
+    ]
+    assert not bad_tracked, f"Forbidden files tracked in git: {bad_tracked}"
+
+    bad_status: list[str] = []
+    for line in status_lines:
+        index_code = line[0]
+        path_str = line[3:].strip().split(" -> ")[-1]
+        name = Path(path_str).name
+        if name in forbidden_exact:
+            bad_status.append(line)
+        elif index_code not in (" ", "?") and path_str.lower().endswith(forbidden_suffixes):
+            bad_status.append(line)
+        elif path_str.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".har")):
+            bad_status.append(line)
+
+    assert not bad_status, (
+        "Forbidden ignored or temporary artifact files present in git status:\n"
+        + "\n".join(f"  - {item}" for item in bad_status)
+    )

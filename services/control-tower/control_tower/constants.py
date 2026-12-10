@@ -1,0 +1,448 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Canonical shared constants, schemas, validators, and Eval Sentinel rules."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from datetime import datetime, timezone
+from typing import Any
+
+DEFAULT_PLAY_ID = "P1-BUYFLOW-001"
+DEFAULT_PLAY_TITLE = "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo"
+
+MAX_IDENTIFIER_LEN = 128
+SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+SAFE_GCP_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+# Dec 2026 GA/LTS component-level model routing (zero deprecated models).
+MODEL_ROUTING: dict[str, str] = {
+    "orchestrator": "gemini-4-carbon",
+    "coding": "gemini-4-neon",
+    "fast_agent": "gemini-4-hydrogen",
+    "eval_batch": "gemini-3.8-flash",
+    "router": "gemini-3.5-flash-lite",
+    "embedding": "gemini-embedding-001",
+    "secondary": "claude-sonnet-5-5",
+}
+
+ALLOWED_BQ_TABLES: frozenset[str] = frozenset(
+    {"stage_events", "gate_decisions", "eval_scores", "dora_metrics"}
+)
+
+PUBSUB_TOPICS: dict[str, str] = {
+    "stage": "aidlc-stage-events",
+    "gate": "aidlc-gate-events",
+    "eval": "aidlc-eval-events",
+    "incident": "aidlc-incident-events",
+}
+
+STAGE_CONTROL_TOWER = "00_CONTROL_TOWER"
+
+SDLC_STAGES: list[dict[str, str]] = [
+    {
+        "order": "01",
+        "key": "01_DISCOVER",
+        "slug": "01-discover",
+        "label": "01 Discover",
+        "surface": "GEMINI_ENTERPRISE",
+        "default_model": "gemini-3.8-flash",
+        "default_agent": "Funnel Analyst",
+    },
+    {
+        "order": "02",
+        "key": "02_DEFINE",
+        "slug": "02-define",
+        "label": "02 Define",
+        "surface": "GEMINI_ENTERPRISE",
+        "default_model": "gemini-4-neon",
+        "default_agent": "Spec Writer",
+    },
+    {
+        "order": "03",
+        "key": "03_DESIGN",
+        "slug": "03-design",
+        "label": "03 Design",
+        "surface": "GEMINI_ENTERPRISE",
+        "default_model": "gemini-3.8-flash",
+        "default_agent": "UX & A11y Designer",
+    },
+    {
+        "order": "04",
+        "key": "04_ARCHITECT",
+        "slug": "04-architect",
+        "label": "04 Architect",
+        "surface": "ANTIGRAVITY",
+        "default_model": "gemini-4-carbon",
+        "default_agent": "Architecture Review",
+    },
+    {
+        "order": "05",
+        "key": "05_BUILD",
+        "slug": "05-build",
+        "label": "05 Build",
+        "surface": "ANTIGRAVITY",
+        "default_model": "gemini-4-neon",
+        "default_agent": "Implementation",
+    },
+    {
+        "order": "06",
+        "key": "06_VERIFY",
+        "slug": "06-verify",
+        "label": "06 Verify",
+        "surface": "ANTIGRAVITY",
+        "default_model": "gemini-4-hydrogen",
+        "default_agent": "Test Automation",
+    },
+    {
+        "order": "07",
+        "key": "07_RELEASE",
+        "slug": "07-release",
+        "label": "07 Release",
+        "surface": "ANTIGRAVITY",
+        "default_model": "gemini-3.5-flash-lite",
+        "default_agent": "Release Coordinator",
+    },
+    {
+        "order": "08",
+        "key": "08_COMMERCIALIZE",
+        "slug": "08-commercialize",
+        "label": "08 Commercialize",
+        "surface": "GEMINI_ENTERPRISE",
+        "default_model": "gemini-4-hydrogen",
+        "default_agent": "Offer Modeler",
+    },
+    {
+        "order": "09",
+        "key": "09_OPERATE",
+        "slug": "09-operate",
+        "label": "09 Operate",
+        "surface": "CONTROL_TOWER",
+        "default_model": "gemini-3.5-flash-lite",
+        "default_agent": "Guardrail Watch",
+    },
+    {
+        "order": "10",
+        "key": "10_LEARN",
+        "slug": "10-learn",
+        "label": "10 Learn",
+        "surface": "CONTROL_TOWER",
+        "default_model": "gemini-3.8-flash",
+        "default_agent": "Eval Sentinel",
+    },
+]
+
+STAGE_BY_KEY: dict[str, dict[str, str]] = {
+    **{s["key"]: s for s in SDLC_STAGES},
+    STAGE_CONTROL_TOWER: {
+        "order": "00",
+        "key": STAGE_CONTROL_TOWER,
+        "slug": "00-control-tower",
+        "label": "Stage 00: Control Tower",
+        "surface": "CONTROL_TOWER",
+        "default_model": "gemini-4-carbon",
+        "default_agent": "Play Conductor",
+    },
+}
+
+_STAGE_ALIAS_MAP: dict[str, str] = {}
+for _key, _meta in STAGE_BY_KEY.items():
+    _STAGE_ALIAS_MAP[_key.lower()] = _key
+    _STAGE_ALIAS_MAP[_meta["slug"].lower()] = _key
+    _STAGE_ALIAS_MAP[_meta["label"].lower()] = _key
+    _STAGE_ALIAS_MAP[_meta["label"].lower().replace(" ", "_")] = _key
+    _STAGE_ALIAS_MAP[_meta["label"].lower().replace(" ", "-")] = _key
+    _short = _key.split("_", 1)[1].lower()
+    _STAGE_ALIAS_MAP[_short] = _key
+
+P0_BYPASSED_STAGES: tuple[str, ...] = (
+    "01_DISCOVER",
+    "02_DEFINE",
+    "03_DESIGN",
+    "04_ARCHITECT",
+)
+
+# Exact Eval Sentinel promotion thresholds
+SHADOW_TO_ASSIST_MIN_RUNS = 20
+SHADOW_TO_ASSIST_MIN_AGREEMENT = 85.0
+ASSIST_TO_ACT_MIN_RUNS = 50
+ASSIST_TO_ACT_MIN_NO_REWORK = 92.0
+
+
+def utc_now_iso() -> str:
+    """Return an ISO-8601 UTC timestamp matching BigQuery TIMESTAMP expectations."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def validate_identifier(value: str, field_name: str) -> str:
+    """Reject empty strings, oversized identifiers (>128), path traversal, or unsafe characters."""
+    cleaned = (value or "").strip()
+    if len(cleaned) > MAX_IDENTIFIER_LEN:
+        raise ValueError(
+            f"Invalid {field_name}: length {len(cleaned)} exceeds max {MAX_IDENTIFIER_LEN}"
+        )
+    if not cleaned or ".." in cleaned or not SAFE_IDENTIFIER_RE.match(cleaned):
+        raise ValueError(
+            f"Invalid {field_name}: must match ^[A-Za-z0-9._-]+$ without '..'"
+        )
+    return cleaned
+
+
+def normalize_stage(stage: str) -> str:
+    """Normalize flexible stage names ('02 Define', '02-define', '02_DEFINE') to canonical key."""
+    raw = (stage or "").strip()
+    if not raw:
+        raise ValueError("Stage is required")
+    key = _STAGE_ALIAS_MAP.get(raw.lower())
+    if key:
+        return key
+    normalized = re.sub(r"[\s-]+", "_", raw).upper()
+    if normalized in STAGE_BY_KEY:
+        return normalized
+    raise ValueError(f"Unknown SDLC stage: {stage!r}")
+
+
+def stage_to_slug(stage: str) -> str:
+    """Convert any valid stage name to its lowercase kebab slug for GCS paths."""
+    canonical = normalize_stage(stage)
+    return STAGE_BY_KEY[canonical]["slug"]
+
+
+def agent_name_to_key(agent_name: str) -> str:
+    """Convert an agent display name to a URL- and Firestore-safe document key."""
+    cleaned = (agent_name or "").strip().lower()
+    slug = re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
+    if not slug:
+        raise ValueError("agent_name must contain alphanumeric characters")
+    return slug
+
+
+def check_promotion_eligibility(
+    current_tier: str,
+    total_runs: int,
+    avg_agreement_pct: float,
+    no_rework_pct: float,
+    critical_policy_blocks: int,
+    exec_approver: str = "",
+) -> tuple[str | None, list[str]]:
+    """Pure, non-mutating Eval Sentinel promotion evaluator.
+
+    Enforces strict one-tier-at-a-time promotion and rejects invalid/non-finite metrics:
+      - SHADOW -> ASSIST: >=20 runs, >=85.0% agreement, 0 critical policy blocks.
+      - ASSIST -> ACT: >=50 runs, >=92.0% no-rework, 0 critical policy blocks,
+        named Exec/Eng Lead sign-off.
+      - ACT: already at highest tier -> (None, []).
+    """
+    tier = (current_tier or "").strip().upper()
+    if tier not in ("SHADOW", "ASSIST", "ACT"):
+        raise ValueError(f"Unknown Eval Sentinel tier: {current_tier!r}")
+
+    invalid_reasons: list[str] = []
+    if isinstance(total_runs, bool) or not isinstance(total_runs, int) or total_runs < 0:
+        invalid_reasons.append(f"Invalid total_runs: {total_runs!r}")
+    if (
+        isinstance(critical_policy_blocks, bool)
+        or not isinstance(critical_policy_blocks, int)
+        or critical_policy_blocks < 0
+    ):
+        invalid_reasons.append(
+            f"Invalid critical_policy_blocks (must be >= 0): {critical_policy_blocks!r}"
+        )
+    if (
+        isinstance(avg_agreement_pct, bool)
+        or not math.isfinite(float(avg_agreement_pct))
+        or not (0.0 <= float(avg_agreement_pct) <= 100.0)
+    ):
+        invalid_reasons.append(
+            f"Invalid avg_agreement_pct (must be finite in [0, 100]): {avg_agreement_pct!r}"
+        )
+    if (
+        isinstance(no_rework_pct, bool)
+        or not math.isfinite(float(no_rework_pct))
+        or not (0.0 <= float(no_rework_pct) <= 100.0)
+    ):
+        invalid_reasons.append(
+            f"Invalid no_rework_pct (must be finite in [0, 100]): {no_rework_pct!r}"
+        )
+    if invalid_reasons:
+        return (None, invalid_reasons)
+
+    if tier == "ACT":
+        return (None, [])
+
+    reasons: list[str] = []
+    if tier == "SHADOW":
+        if total_runs < SHADOW_TO_ASSIST_MIN_RUNS:
+            reasons.append(
+                f"Requires >= {SHADOW_TO_ASSIST_MIN_RUNS} shadow runs (currently {total_runs})"
+            )
+        if avg_agreement_pct < SHADOW_TO_ASSIST_MIN_AGREEMENT:
+            reasons.append(
+                f"Requires >= {SHADOW_TO_ASSIST_MIN_AGREEMENT:.1f}% human agreement "
+                f"(currently {avg_agreement_pct:.2f}%)"
+            )
+        if critical_policy_blocks != 0:
+            reasons.append(
+                f"Requires 0 critical policy blocks (currently {critical_policy_blocks})"
+            )
+        return ("ASSIST", []) if not reasons else (None, reasons)
+
+    if total_runs < ASSIST_TO_ACT_MIN_RUNS:
+        reasons.append(
+            f"Requires >= {ASSIST_TO_ACT_MIN_RUNS} runs (currently {total_runs})"
+        )
+    if no_rework_pct < ASSIST_TO_ACT_MIN_NO_REWORK:
+        reasons.append(
+            f"Requires >= {ASSIST_TO_ACT_MIN_NO_REWORK:.1f}% no-rework rate "
+            f"(currently {no_rework_pct:.2f}%)"
+        )
+    if critical_policy_blocks != 0:
+        reasons.append(
+            f"Requires 0 critical policy blocks (currently {critical_policy_blocks})"
+        )
+    if not (exec_approver and exec_approver.strip()):
+        reasons.append("Requires named Exec/Eng Lead sign-off")
+    return ("ACT", []) if not reasons else (None, reasons)
+
+
+# --- BigQuery Row Builders (Exact Schema Match to infra/02_bq_schema.sql) ---
+
+
+def build_stage_event_row(
+    *,
+    event_id: str,
+    play_id: str,
+    stage: str,
+    agent_name: str | None = None,
+    actor_surface: str | None = "CONTROL_TOWER",
+    model_id: str | None = None,
+    artifact_uri: str | None = None,
+    artifact_sha256: str | None = None,
+    policy_status: str | None = "PASS",
+    latency_ms: int | None = 0,
+    details: dict[str, Any] | None = None,
+    event_ts: str | None = None,
+) -> dict[str, Any]:
+    """Construct a BigQuery row matching aidlc_telemetry.stage_events."""
+    return {
+        "event_id": str(event_id),
+        "event_ts": event_ts or utc_now_iso(),
+        "play_id": validate_identifier(play_id, "play_id"),
+        "stage": normalize_stage(stage),
+        "agent_name": agent_name,
+        "actor_surface": actor_surface,
+        "model_id": model_id,
+        "artifact_uri": artifact_uri,
+        "artifact_sha256": artifact_sha256,
+        "policy_status": policy_status,
+        "latency_ms": max(0, int(latency_ms)) if latency_ms is not None else None,
+        "details_json": json.dumps(details or {}, sort_keys=True),
+    }
+
+
+def build_gate_decision_row(
+    *,
+    decision_id: str,
+    play_id: str,
+    gate_code: str,
+    blast_radius: str,
+    gate_tier: int,
+    owner_role: str,
+    decision: str,
+    decided_by: str | None = None,
+    wait_seconds: int | None = 0,
+    notes: str | None = "",
+    event_ts: str | None = None,
+) -> dict[str, Any]:
+    """Construct a BigQuery row matching aidlc_telemetry.gate_decisions."""
+    return {
+        "decision_id": str(decision_id),
+        "event_ts": event_ts or utc_now_iso(),
+        "play_id": validate_identifier(play_id, "play_id"),
+        "gate_code": validate_identifier(gate_code, "gate_code"),
+        "blast_radius": blast_radius.upper(),
+        "gate_tier": int(gate_tier),
+        "owner_role": str(owner_role),
+        "decision": decision.upper(),
+        "decided_by": decided_by,
+        "wait_seconds": max(0, int(wait_seconds)) if wait_seconds is not None else None,
+        "notes": notes or "",
+    }
+
+
+def build_eval_score_row(
+    *,
+    eval_id: str,
+    agent_name: str,
+    stage: str,
+    current_tier: str,
+    human_agreement_pct: float | None = None,
+    rework_required: bool | None = None,
+    policy_violation: bool | None = None,
+    promoted_to: str | None = None,
+    promoted_by: str | None = None,
+    event_ts: str | None = None,
+) -> dict[str, Any]:
+    """Construct a BigQuery row matching aidlc_telemetry.eval_scores."""
+    return {
+        "eval_id": str(eval_id),
+        "event_ts": event_ts or utc_now_iso(),
+        "agent_name": str(agent_name),
+        "stage": normalize_stage(stage),
+        "current_tier": current_tier.upper(),
+        "human_agreement_pct": (
+            float(human_agreement_pct) if human_agreement_pct is not None else None
+        ),
+        "rework_required": (
+            bool(rework_required) if rework_required is not None else None
+        ),
+        "policy_violation": (
+            bool(policy_violation) if policy_violation is not None else None
+        ),
+        "promoted_to": promoted_to,
+        "promoted_by": promoted_by,
+    }
+
+
+def build_dora_metric_row(
+    *,
+    metric_id: str,
+    play_id: str,
+    deploy_version: str | None = None,
+    idea_to_live_minutes: float | None = None,
+    change_failure: bool | None = False,
+    rollback_triggered: bool | None = False,
+    mttr_minutes: float | None = None,
+    p0_fasttrack: bool | None = False,
+    event_ts: str | None = None,
+) -> dict[str, Any]:
+    """Construct a BigQuery row matching aidlc_telemetry.dora_metrics."""
+    return {
+        "metric_id": str(metric_id),
+        "event_ts": event_ts or utc_now_iso(),
+        "play_id": validate_identifier(play_id, "play_id"),
+        "deploy_version": deploy_version,
+        "idea_to_live_minutes": (
+            float(idea_to_live_minutes) if idea_to_live_minutes is not None else None
+        ),
+        "change_failure": bool(change_failure) if change_failure is not None else None,
+        "rollback_triggered": (
+            bool(rollback_triggered) if rollback_triggered is not None else None
+        ),
+        "mttr_minutes": float(mttr_minutes) if mttr_minutes is not None else None,
+        "p0_fasttrack": bool(p0_fasttrack) if p0_fasttrack is not None else None,
+    }

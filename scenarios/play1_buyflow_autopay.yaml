@@ -1,0 +1,232 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+play:
+  play_id: P1-BUYFLOW-001
+  title: SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo
+  customer: SimpleTelecom
+  domain: simpletelecom.com
+  target_service: simpletelecom-buyflow
+  initial_stage: 02_DEFINE
+  status: ACTIVE
+  synthetic_funnel_baseline:
+    checkout_step_3_abandonment_pct: 38.0
+    current_bundle_attach_rate_pct: 11.5
+    current_autopay_attach_rate_pct: 42.0
+    target_bundle_attach_rate_pct: 24.0
+    promo_terms:
+      autopay_discount_usd: 10.00
+      bundle_bonus_usd: 15.00
+      total_monthly_savings_usd: 25.00
+      duration_months: 24
+      mobile_addon_usd: 35.00
+
+model_routing:
+  orchestrator: gemini-4-carbon
+  coding: gemini-4-neon
+  fast_agent: gemini-4-hydrogen
+  eval_batch: gemini-3.8-flash
+  router: gemini-3.5-flash-lite
+  embedding: gemini-embedding-001
+  secondary: claude-sonnet-5-5
+  vertex_location: global
+  claude_region: global
+
+stages:
+  - order: "01"
+    key: 01_DISCOVER
+    slug: 01-discover
+    label: 01 Discover
+    surface: GEMINI_ENTERPRISE
+    default_model: gemini-3.8-flash
+    default_agent: Funnel Analyst
+    initial_status: COMPLETED
+  - order: "02"
+    key: 02_DEFINE
+    slug: 02-define
+    label: 02 Define
+    surface: GEMINI_ENTERPRISE
+    default_model: gemini-4-neon
+    default_agent: Spec Writer
+    initial_status: IN_PROGRESS
+  - order: "03"
+    key: 03_DESIGN
+    slug: 03-design
+    label: 03 Design
+    surface: GEMINI_ENTERPRISE
+    default_model: gemini-3.8-flash
+    default_agent: UX & A11y Designer
+    initial_status: PENDING
+  - order: "04"
+    key: 04_ARCHITECT
+    slug: 04-architect
+    label: 04 Architect
+    surface: ANTIGRAVITY
+    default_model: gemini-4-carbon
+    default_agent: Architecture Review
+    initial_status: PENDING
+  - order: "05"
+    key: 05_BUILD
+    slug: 05-build
+    label: 05 Build
+    surface: ANTIGRAVITY
+    default_model: gemini-4-neon
+    default_agent: Implementation
+    initial_status: PENDING
+  - order: "06"
+    key: 06_VERIFY
+    slug: 06-verify
+    label: 06 Verify
+    surface: ANTIGRAVITY
+    default_model: gemini-4-hydrogen
+    default_agent: Test Automation
+    initial_status: PENDING
+  - order: "07"
+    key: 07_RELEASE
+    slug: 07-release
+    label: 07 Release
+    surface: ANTIGRAVITY
+    default_model: gemini-3.5-flash-lite
+    default_agent: Release Coordinator
+    initial_status: PENDING
+  - order: "08"
+    key: 08_COMMERCIALIZE
+    slug: 08-commercialize
+    label: 08 Commercialize
+    surface: GEMINI_ENTERPRISE
+    default_model: gemini-4-hydrogen
+    default_agent: Offer Modeler
+    initial_status: PENDING
+  - order: "09"
+    key: 09_OPERATE
+    slug: 09-operate
+    label: 09 Operate
+    surface: CONTROL_TOWER
+    default_model: gemini-3.5-flash-lite
+    default_agent: Guardrail Watch
+    initial_status: PENDING
+  - order: "10"
+    key: 10_LEARN
+    slug: 10-learn
+    label: 10 Learn
+    surface: CONTROL_TOWER
+    default_model: gemini-3.8-flash
+    default_agent: Eval Sentinel
+    initial_status: PENDING
+
+gates:
+  - gate_code: P1.3
+    blast_radius: MEDIUM
+    gate_tier: 2
+    owner_role: PRODUCT_LEAD
+    summary: Play 1 PRD Scope & Commercial Promo Terms (Async SLA)
+    seeded: true
+    initial_decision: PENDING
+  - gate_code: P1.5
+    blast_radius: LOW
+    gate_tier: 1
+    owner_role: AUTO_GOVERNANCE
+    summary: Tier 1 Automated Policy, A11y & Lint Check
+    seeded: true
+    initial_decision: AUTO_PASSED
+  - gate_code: P1.6_PM
+    parent_gate_code: P1.6
+    required_pair: [P1.6_PM, P1.6_ARCH]
+    blast_radius: HIGH
+    gate_tier: 3
+    owner_role: PM_LEAD
+    summary: Architecture & Commercial Blast-Radius Sign-Off (PM)
+    seeded: true
+    initial_decision: PENDING
+  - gate_code: P1.6_ARCH
+    parent_gate_code: P1.6
+    required_pair: [P1.6_PM, P1.6_ARCH]
+    blast_radius: HIGH
+    gate_tier: 3
+    owner_role: STAFF_ARCHITECT
+    summary: Architecture & Technical Blast-Radius Sign-Off (Staff Architect)
+    seeded: true
+    initial_decision: PENDING
+  - gate_code: P1.8
+    blast_radius: MEDIUM
+    gate_tier: 2
+    owner_role: ENG_LEAD
+    summary: Maker-Checker PR & Security Review Gate
+    seeded: false
+  - gate_code: P1.9
+    blast_radius: HIGH
+    gate_tier: 3
+    owner_role: RELEASE_LEAD
+    summary: Production Cloud Run Release Sign-Off
+    seeded: false
+  - gate_code: P1.10
+    blast_radius: LOW
+    gate_tier: 1
+    owner_role: AUTO_GOVERNANCE
+    summary: Post-Release Commercialization Telemetry Verification
+    seeded: false
+  - gate_code: P1.11
+    blast_radius: LOW
+    gate_tier: 1
+    owner_role: AUTO_GOVERNANCE
+    summary: Stage 10 Quality Flywheel Retrospective Closure
+    seeded: false
+
+eval_sentinel:
+  thresholds:
+    shadow_to_assist:
+      min_runs: 20
+      min_agreement_pct: 85.0
+      max_critical_policy_blocks: 0
+    assist_to_act:
+      min_runs: 50
+      min_no_rework_pct: 92.0
+      max_critical_policy_blocks: 0
+      requires_exec_approver: true
+  initial_agents:
+    - agent_name: Spec Writer
+      stage: 02_DEFINE
+      current_tier: SHADOW
+      total_runs: 18
+      avg_agreement_pct: 86.2
+      no_rework_pct: 94.44
+      critical_policy_blocks: 0
+    - agent_name: Offer Modeler
+      stage: 08_COMMERCIALIZE
+      current_tier: ASSIST
+      total_runs: 48
+      avg_agreement_pct: 90.5
+      no_rework_pct: 93.75
+      critical_policy_blocks: 0
+    - agent_name: Implementation
+      stage: 05_BUILD
+      current_tier: ASSIST
+      total_runs: 32
+      avg_agreement_pct: 90.0
+      no_rework_pct: 93.75
+      critical_policy_blocks: 0
+    - agent_name: Test Automation
+      stage: 06_VERIFY
+      current_tier: SHADOW
+      total_runs: 12
+      avg_agreement_pct: 82.5
+      no_rework_pct: 91.67
+      critical_policy_blocks: 0
+    - agent_name: PR Review
+      stage: 06_VERIFY
+      current_tier: SHADOW
+      total_runs: 14
+      avg_agreement_pct: 84.0
+      no_rework_pct: 92.86
+      critical_policy_blocks: 0

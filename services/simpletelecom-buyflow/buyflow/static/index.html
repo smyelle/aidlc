@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SimpleTelecom Buyflow — Fiber Internet &amp; 5G Mobile Checkout</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/buyflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">ST</div>
+        <div>
+          <p class="brand-name">SimpleTelecom</p>
+          <p class="brand-sub">Fiber Broadband &amp; Unlimited 5G Buyflow</p>
+        </div>
+      </div>
+      <div class="topbar-badges">
+        <span id="buyflow-version-badge" data-testid="buyflow-version-badge" class="badge badge-version">Buyflow v2</span>
+        <span id="verify-health-badge" data-testid="verify-health-badge" class="badge badge-pass">Verify: PASS</span>
+        <span class="badge badge-play">Play P1-BUYFLOW-001</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <section class="checkout-column" aria-label="Plan configuration and customer checkout">
+      <div class="hero-banner">
+        <p class="eyebrow">Step 3 of 3 &middot; Configure &amp; Confirm</p>
+        <h1>Build Your SimpleTelecom Plan</h1>
+        <p class="hero-copy">
+          Transparent monthly pricing with no annual contracts. Combine symmetrical Fiber Internet
+          with an Unlimited 5G Mobile line and Auto-Pay for maximum monthly savings.
+        </p>
+      </div>
+
+      <section class="card" aria-labelledby="plans-heading">
+        <div class="card-header">
+          <h2 id="plans-heading">1. Select Your Fiber Internet Plan</h2>
+          <span class="step-tag">Required</span>
+        </div>
+        <div id="plan-grid" data-testid="plan-grid" class="plan-grid" role="radiogroup" aria-labelledby="plans-heading">
+          <label class="plan-card" data-testid="plan-card-fiber-300" for="plan-fiber-300">
+            <input type="radio" id="plan-fiber-300" name="plan_id" value="fiber-300" class="plan-radio">
+            <span class="plan-top">
+              <span class="plan-name">Fiber 300 Mbps</span>
+              <span class="plan-pill">Essential</span>
+            </span>
+            <span class="plan-price">$49.99<span class="price-unit">/mo</span></span>
+            <span class="plan-speed">300 Mbps symmetrical</span>
+            <span class="plan-desc">Reliable everyday streaming, remote work, and smart home Wi-Fi.</span>
+          </label>
+
+          <label class="plan-card is-selected" data-testid="plan-card-fiber-500" for="plan-fiber-500">
+            <input type="radio" id="plan-fiber-500" name="plan_id" value="fiber-500" class="plan-radio" checked>
+            <span class="plan-top">
+              <span class="plan-name">Fiber 500 Mbps</span>
+              <span class="plan-pill plan-pill-accent">Most Popular</span>
+            </span>
+            <span class="plan-price">$69.99<span class="price-unit">/mo</span></span>
+            <span class="plan-speed">500 Mbps symmetrical</span>
+            <span class="plan-desc">Multi-device 4K streaming, cloud backups, and low-latency calls.</span>
+          </label>
+
+          <label class="plan-card" data-testid="plan-card-fiber-1000" for="plan-fiber-1000">
+            <input type="radio" id="plan-fiber-1000" name="plan_id" value="fiber-1000" class="plan-radio">
+            <span class="plan-top">
+              <span class="plan-name">Fiber 1 Gig</span>
+              <span class="plan-pill">Fastest</span>
+            </span>
+            <span class="plan-price">$89.99<span class="price-unit">/mo</span></span>
+            <span class="plan-speed">1,000 Mbps symmetrical</span>
+            <span class="plan-desc">Maximum gigabit throughput for power households and creators.</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="addons-heading">
+        <div class="card-header">
+          <h2 id="addons-heading">2. Bundle Mobile &amp; Enroll in Auto-Pay</h2>
+          <span class="step-tag step-tag-savings">Save up to $25/mo</span>
+        </div>
+
+        <div class="toggle-stack">
+          <label class="toggle-card" data-testid="bundle-mobile-card" for="bundle-mobile-toggle">
+            <div class="toggle-info">
+              <div class="toggle-title-row">
+                <span class="toggle-title">Add Unlimited 5G Mobile Line</span>
+                <span class="addon-price">+$35.00/mo</span>
+              </div>
+              <p class="toggle-desc">
+                Unlimited 5G talk, text, and nationwide data on SimpleTelecom Mobile. Pair with Auto-Pay to unlock the $15/mo Bundle bonus.
+              </p>
+            </div>
+            <div class="switch-wrap">
+              <input type="checkbox" id="bundle-mobile-toggle" data-testid="bundle-mobile-toggle" class="switch-input">
+              <span class="switch-track" aria-hidden="true"></span>
+            </div>
+          </label>
+
+          <label class="toggle-card" data-testid="autopay-card" for="autopay-toggle">
+            <div class="toggle-info">
+              <div class="toggle-title-row">
+                <span class="toggle-title">Enroll in Paperless Auto-Pay</span>
+                <span class="savings-pill">-$10.00/mo (+$15 Bundle bonus)</span>
+              </div>
+              <p class="toggle-desc">
+                Automatic monthly payment saves $10.00/mo on broadband and unlocks an extra $15.00/mo when bundled with Unlimited 5G Mobile.
+              </p>
+            </div>
+            <div class="switch-wrap">
+              <input type="checkbox" id="autopay-toggle" data-testid="autopay-toggle" class="switch-input">
+              <span class="switch-track" aria-hidden="true"></span>
+            </div>
+          </label>
+        </div>
+
+        <div id="eligibility-banner" data-testid="eligibility-banner" class="eligibility-banner" aria-live="polite">
+          <span id="eligibility-badge" class="eligibility-tag">PROMO INFO</span>
+          <p id="eligibility-copy" data-testid="eligibility-copy" class="eligibility-text">
+            Calculating current SimpleTelecom promo eligibility...
+          </p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="customer-heading">
+        <div class="card-header">
+          <h2 id="customer-heading">3. Customer Details &amp; Confirmation</h2>
+          <span class="step-tag">Synthetic Demo</span>
+        </div>
+
+        <form id="checkout-form" data-testid="checkout-form" novalidate>
+          <div class="form-grid">
+            <div class="field">
+              <label for="customer-name" class="field-label">Full Name</label>
+              <span id="customer-name-hint" class="field-hint">Enter a synthetic customer name (minimum 2 characters)</span>
+              <input
+                type="text"
+                id="customer-name"
+                name="customer_name"
+                data-testid="customer-name"
+                class="text-input"
+                required
+                minlength="2"
+                maxlength="100"
+                autocomplete="name"
+                placeholder="Alex Rivera"
+                aria-describedby="customer-name-hint"
+                aria-errormessage="customer-name-error"
+              >
+              <p id="customer-name-error" class="field-error">Please enter at least 2 characters for the customer name.</p>
+            </div>
+
+            <div class="field">
+              <label for="customer-email" class="field-label">Email Address</label>
+              <span id="customer-email-hint" class="field-hint">Format: alex.rivera@simpletelecom.com (synthetic demo email)</span>
+              <input
+                type="email"
+                id="customer-email"
+                name="customer_email"
+                data-testid="customer-email"
+                class="text-input"
+                required
+                maxlength="150"
+                autocomplete="email"
+                placeholder="alex.rivera@simpletelecom.com"
+                aria-describedby="customer-email-hint"
+                aria-errormessage="customer-email-error"
+              >
+              <p id="customer-email-error" class="field-error">Please enter a valid email address.</p>
+            </div>
+          </div>
+
+          <div id="checkout-error" data-testid="checkout-error" class="form-alert is-hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="submit-checkout-btn" data-testid="submit-checkout-btn" class="btn-primary">
+              Complete SimpleTelecom Order
+            </button>
+            <p class="checkout-footnote">
+              Submitting emits a live <code>CONVERSION_TELEMETRY</code> event to Stage 09 Operate (BigQuery &amp; Pub/Sub).
+            </p>
+          </div>
+        </form>
+      </section>
+
+      <section id="order-confirmation" data-testid="order-confirmation" class="card confirmation-card is-hidden" aria-live="polite">
+        <div class="confirmation-header">
+          <span class="confirm-check" aria-hidden="true">&#10003;</span>
+          <div>
+            <h2>Order Confirmed</h2>
+            <p class="confirm-sub">Thank you, <span id="confirmation-customer-name"></span>. Your SimpleTelecom order is active.</p>
+          </div>
+        </div>
+        <dl class="confirm-grid">
+          <div class="confirm-item">
+            <dt>Order ID</dt>
+            <dd id="confirmation-order-id" data-testid="confirmation-order-id" class="mono-val">--</dd>
+          </div>
+          <div class="confirm-item">
+            <dt>Plan &amp; Options</dt>
+            <dd id="confirmation-plan-summary">--</dd>
+          </div>
+          <div class="confirm-item">
+            <dt>Monthly Total</dt>
+            <dd id="confirmation-monthly-total" data-testid="confirmation-monthly-total" class="confirm-total">--</dd>
+          </div>
+          <div class="confirm-item">
+            <dt>Monthly Savings</dt>
+            <dd id="confirmation-savings" data-testid="confirmation-savings" class="confirm-savings">--</dd>
+          </div>
+        </dl>
+        <div id="confirmation-telemetry-badge" data-testid="confirmation-telemetry-badge" class="telemetry-confirm-badge">
+          Conversion telemetry recorded
+        </div>
+        <div class="confirm-actions">
+          <button type="button" id="new-order-btn" data-testid="new-order-btn" class="btn-secondary">
+            Configure Another Order
+          </button>
+        </div>
+      </section>
+    </section>
+
+    <aside class="summary-column" aria-label="Live order pricing and conversion telemetry">
+      <section class="card summary-card" data-testid="quote-summary" aria-live="polite">
+        <div class="card-header">
+          <h2>Monthly Order Summary</h2>
+          <span id="quote-promo-badge" data-testid="quote-promo-badge" class="badge badge-muted">Standard Rate</span>
+        </div>
+
+        <dl class="price-lines">
+          <div class="price-row">
+            <dt id="quote-plan-label">Fiber 500 Mbps</dt>
+            <dd id="quote-base-price" data-testid="quote-base-price">$69.99</dd>
+          </div>
+          <div class="price-row">
+            <dt>Unlimited 5G Mobile Line</dt>
+            <dd id="quote-mobile-price" data-testid="quote-mobile-price">$0.00</dd>
+          </div>
+          <div class="price-row price-row-subtotal">
+            <dt>Monthly Subtotal</dt>
+            <dd id="quote-subtotal" data-testid="quote-subtotal">$69.99</dd>
+          </div>
+          <div class="price-row price-row-discount">
+            <dt>Auto-Pay Discount</dt>
+            <dd id="quote-autopay-discount" data-testid="quote-autopay-discount">-$0.00</dd>
+          </div>
+          <div class="price-row price-row-discount">
+            <dt>Internet + Mobile Bundle Bonus</dt>
+            <dd id="quote-bundle-discount" data-testid="quote-bundle-discount">-$0.00</dd>
+          </div>
+          <div class="price-row price-row-savings">
+            <dt>Total Monthly Savings</dt>
+            <dd id="quote-total-discount" data-testid="quote-total-discount">$0.00/mo</dd>
+          </div>
+        </dl>
+
+        <div class="total-bar">
+          <div>
+            <p class="total-label">Estimated Monthly Total</p>
+            <p class="total-sub">Taxes &amp; regulatory fees excluded &middot; 24-mo promo lock</p>
+          </div>
+          <p id="quote-monthly-total" data-testid="quote-monthly-total" class="total-amount">$69.99</p>
+        </div>
+      </section>
+
+      <section id="telemetry-panel" data-testid="telemetry-panel" class="card telemetry-card" aria-labelledby="telemetry-heading">
+        <div class="card-header">
+          <h2 id="telemetry-heading">Stage 09 Conversion Telemetry</h2>
+          <span id="telemetry-mode-badge" class="badge badge-info">LIVE</span>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <span class="kpi-label">Orders</span>
+            <span id="telemetry-order-count" data-testid="telemetry-order-count" class="kpi-value">0</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Bundle Attach</span>
+            <span id="telemetry-bundle-rate" data-testid="telemetry-bundle-rate" class="kpi-value">0.0%</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Auto-Pay Attach</span>
+            <span id="telemetry-autopay-rate" data-testid="telemetry-autopay-rate" class="kpi-value">0.0%</span>
+          </div>
+          <div class="kpi-box">
+            <span class="kpi-label">Promo Attach</span>
+            <span id="telemetry-promo-rate" data-testid="telemetry-promo-rate" class="kpi-value">0.0%</span>
+          </div>
+        </div>
+
+        <h3 class="recent-heading">Recent Conversion Events</h3>
+        <ul id="telemetry-events-list" data-testid="telemetry-events-list" class="telemetry-list">
+          <li class="telemetry-empty">No checkout conversions recorded yet.</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>SimpleTelecom Synthetic Reference Microservice &middot; AI-DLC Demo 3 (Google Antigravity)</p>
+      <p>Telemetry sink: <code>aidlc_telemetry.stage_events</code> (<code>09_OPERATE</code>)</p>
+    </div>
+  </footer>
+
+  <script src="/static/buyflow.js" defer></script>
+</body>
+</html>

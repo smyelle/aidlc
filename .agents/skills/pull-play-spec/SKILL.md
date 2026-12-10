@@ -1,0 +1,52 @@
+---
+name: pull-play-spec
+description: >
+  Pull the canonical Play 1 Markdown specification from the shared aidlc-mcp-server
+  Context Steward via get_latest_artifact, verify SHA-256 integrity, and summarize
+  exact pricing, promo copy, and telemetry acceptance criteria for SimpleTelecom
+  Buyflow development. Trigger on: starting a Buyflow feature task, running
+  /pull-play-spec, syncing the latest Play 1 PRD from Gemini Enterprise, or
+  verifying artifact SHA-256 integrity before coding. Do NOT trigger for:
+  independent security reviews (use maker-checker-review) or live P0 production
+  outages (use p0-hotfix-fasttrack).
+---
+
+# Pull Play Spec (`Context Steward` Zero-Retype Handoff)
+
+Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pull the canonical Markdown specification published by **Gemini Enterprise** / **Gemini Agent** without retyping requirements.
+
+## Workflow
+
+1. **Resolve Target Play & Artifact**
+   - Default `play_id`: `P1-BUYFLOW-001`
+   - Default `artifact_type`: `prd` (also supports `architecture`, `ux_audit`, `release_notes`)
+   - Endpoint: IAM-authenticated `aidlc-mcp-server` (`${MCP_SERVER_URL}`), called via MCP tool `get_latest_artifact` (or OIDC-authenticated `POST ${MCP_SERVER_URL}/api/tools/get_latest_artifact`).
+
+2. **Invoke `get_latest_artifact`**
+   ```json
+   {
+     "play_id": "P1-BUYFLOW-001",
+     "artifact_type": "prd"
+   }
+   ```
+   - Verify the response returns `"status": "OK"` and `"integrity_verified": true`.
+   - If `"status": "NOT_FOUND"`, stop and instruct the Product persona in **Gemini Enterprise** to publish the Play 1 PRD via `publish_artifact`.
+   - If `"integrity_verified": false`, halt immediately and report a Context Steward SHA-256 mismatch.
+
+3. **Record Provenance & Extract Acceptance Criteria**
+   - Capture `artifact_uri`, `gcs_generation`, `sha256`, `version`, and `author_role`.
+   - Extract verbatim requirements for `services/simpletelecom-buyflow`:
+     - Broadband tiers: `fiber-300` (`$49.99/mo`), `fiber-500` (`$69.99/mo`), `fiber-1000` (`$89.99/mo`)
+     - Mobile add-on: `Unlimited 5G Mobile Line` (`$35.00/mo`)
+     - Auto-Pay discount: `-$10.00/mo`
+     - Internet + Mobile Bundle Auto-Pay Promo (`v2`): additional `-$15.00/mo` (`$25.00/mo` total savings, `promo_code="AUTOPAY_BUNDLE_25"`)
+     - Verbatim eligibility copy: *"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: Save $25.00/mo ($10 Auto-Pay + $15 Bundle bonus) for 24 months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."*
+     - Telemetry target: `CONVERSION_TELEMETRY` to BigQuery `aidlc_telemetry.stage_events` (`stage="09_OPERATE"`) and Pub/Sub `aidlc-stage-events`.
+
+4. **Publish Stage Alignment (Optional)**
+   - When transitioning into `05 Build` using **Gemini 4 Neon** (`gemini-4-neon`), reference the exact `sha256` and `gcs_generation` in the implementation plan and hand off to `maker-checker-review` once unit tests pass.
+
+## Guardrails
+- Never mutate `services/simpletelecom-buyflow` before confirming `integrity_verified: true`.
+- Never copy customer NDA terms; accept only synthetic `SimpleTelecom` (`simpletelecom.com`) specifications.
+- Run local verification strictly with `AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)"`.

@@ -1,0 +1,269 @@
+# Live Demo Runbook: 3-Demo AI-DLC Reference Architecture on Google Cloud
+
+**Project:** `aidlc-517320` (Project Number: `1076501109559`, Region: `us-central1`, Vertex AI Model Location: `global`)  
+**Play Anchor:** `P1-BUYFLOW-001` — *SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo* (`simpletelecom.com`, Buyflow Step 3 Checkout)  
+**Google Cloud Stack:** **Gemini Platform** (**Gemini Enterprise** / **Gemini for business**, universal **Gemini Agent**, **Google Antigravity**, **Model Garden**, **Model Armor**, **Quality Flywheel**, and **Agentic Data Cloud**: Cloud Run, Cloud Pub/Sub, Firestore, Versioned GCS `Context Steward`, and BigQuery `aidlc_telemetry`)  
+**Estimated Live Demo Runtime:** 15–20 minutes (all 4 live proof moments + interactive Q&A)
+
+---
+
+## 1. Live Deployed Cloud Run Inventory
+
+All three Cloud Run services are deployed with `--no-allow-unauthenticated` (strict IAM authentication; zero public ingress). Interactive browser sessions authenticate over local loopback ports via `gcloud run services proxy`.
+
+| Service | Role / Surface | Deployed IAM-Authenticated Cloud Run URL | Local Demo Proxy URL |
+| :--- | :--- | :--- | :--- |
+| **`aidlc-mcp-server`** | Shared FastMCP Streamable HTTP Server (6 tools + Model Armor + Model Garden) | `https://aidlc-mcp-server-1076501109559.us-central1.run.app` *(MCP endpoint: `/mcp`)* | *(Invoked via IAM OIDC by Gemini Enterprise, Control Tower & Google Antigravity)* |
+| **`control-tower`** | **Demo 1:** Stage 00 Control Tower (10-stage SDLC graph + live Pub/Sub -> SSE) | `https://control-tower-66ssbqkdfq-uc.a.run.app` *(deterministic alias: `https://control-tower-1076501109559.us-central1.run.app`)* | `http://127.0.0.1:8081` |
+| **`simpletelecom-buyflow`** | **Demo 3:** Target SimpleTelecom Buyflow v2 Checkout Microservice | `https://simpletelecom-buyflow-1076501109559.us-central1.run.app` | `http://127.0.0.1:8082` |
+
+---
+
+## 2. Pre-Demo Checklist (5 Minutes Before Presenting)
+
+### 2.1 Verify Active `gcloud` Auth & Project
+
+```bash
+gcloud config set project aidlc-517320
+gcloud auth list --filter=status:ACTIVE --format="value(account)"
+```
+
+Expected active account: `admin@scottmyelle.altostrat.com` (with `roles/run.invoker` on all 3 services).
+
+### 2.2 Start IAM-Authenticated Local Browser Proxies (Two Terminals)
+
+Because all 3 Cloud Run services enforce `--no-allow-unauthenticated`, launch `gcloud run services proxy` in two dedicated terminals so Chrome and SSE `EventSource` streams authenticate transparently over loopback:
+
+**Terminal 1 — Stage 00 Control Tower (`http://127.0.0.1:8081`):**
+```bash
+gcloud run services proxy control-tower \
+  --project=aidlc-517320 \
+  --region=us-central1 \
+  --port=8081
+```
+
+**Terminal 2 — SimpleTelecom Buyflow (`http://127.0.0.1:8082`):**
+```bash
+gcloud run services proxy simpletelecom-buyflow \
+  --project=aidlc-517320 \
+  --region=us-central1 \
+  --port=8082
+```
+
+### 2.3 Verify Live Health Checks (HTTP 200)
+
+In Terminal 3, verify both local proxies and the live IAM-authenticated MCP server return HTTP `200`:
+
+```bash
+# Control Tower via loopback proxy
+curl -sf http://127.0.0.1:8081/health | python3 -m json.tool
+
+# SimpleTelecom Buyflow via loopback proxy (confirm version: "v2", verify_fail_mode: false)
+curl -sf http://127.0.0.1:8082/health | python3 -m json.tool
+
+# Shared MCP Server via IAM identity token
+ID_TOKEN="$(gcloud auth print-identity-token)"
+curl -sf -H "Authorization: Bearer ${ID_TOKEN}" \
+  https://aidlc-mcp-server-1076501109559.us-central1.run.app/health | python3 -m json.tool
+```
+
+### 2.4 Reset Demo State to Clean Baseline
+
+Reset Firestore and the baseline Context Steward PRD v1 so every gate, Eval Sentinel counter, and retry badge starts at the deterministic Play 1 baseline (`P1-BUYFLOW-001` at `02_DEFINE`, `Retry 0/2`, `P1.5` `AUTO_PASSED`, `P1.3` `PENDING`, `P1.6_PM` + `P1.6_ARCH` `PENDING`, `Spec Writer` at `18 runs / SHADOW`, `Offer Modeler` at `48 runs / ASSIST`):
+
+- **Option A (UI 1-Click):** Open `http://127.0.0.1:8081` in Chrome and click **`Reset Demo State`** in the top right.
+- **Option B (CLI):**
+  ```bash
+  cd /Users/scottmyelle/dev/aidlc
+  PYTHONPATH="services/control-tower" .venv/bin/python infra/03_seed_demo_state.py
+  ```
+
+### 2.5 Arrange Browser Windows & Network Resilience Toggle
+
+- **Window 1 (Left):** `http://127.0.0.1:8081` — **Stage 00 Control Tower** (verify top bar displays `P1-BUYFLOW-001`, `ACTIVE`, `gemini-4-neon`, and `SSE: Connected`, with `Offline Demo Fallback` **unchecked**).
+- **Window 2 (Right, Tab 1):** **Gemini Enterprise** workspace app (Demo 2 — see `docs/GEMINI_ENTERPRISE_SETUP.md` for one-time Console click-through).
+- **Window 3 (Right, Tab 2):** `http://127.0.0.1:8082` — **SimpleTelecom Buyflow v2** checkout UI.
+- **Window 4 (Optional IDE):** **Google Antigravity** workspace open to `/Users/scottmyelle/dev/aidlc`.
+- **Conference Wi-Fi Fallback (`UJ-6`):** If conference Wi-Fi drops mid-demo, toggle the discreet **`Offline Demo Fallback`** switch in the Control Tower top bar. All UI controls and SSE updates immediately switch to isolated per-session local offline state without crashing or mutating live GCP data; toggle it back off once connectivity returns.
+
+---
+
+## 3. Proof Moment 1 — UJ-1 & UJ-5: Zero-Retype Cross-Surface Handoff (Gemini Enterprise -> Google Antigravity -> Buyflow -> Control Tower)
+
+**Executive Narrative:** *"Business stakeholders in Gemini Enterprise and engineers in Google Antigravity never copy-paste specs across chat windows. Every artifact flows through one governed MCP server, gets scanned by Model Armor, lands as cryptographically hashed Markdown in GCS Context Steward, and drives real-time visibility in Stage 00 Control Tower."*
+
+### Step 1.1 — Business Surface (Demo 2: Gemini Enterprise)
+1. In **Gemini Enterprise**, open the **`SimpleTelecom AI-DLC Product & Commercialize Agent`** grounded on the 3 synthetic `SimpleTelecom` docs (`scenarios/docs/simpletelecom_*.md`) and connected to `https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp`.
+2. Paste **Live Demo Prompt 1** from `docs/GEMINI_ENTERPRISE_SETUP.md` §6.2 to synthesize the Play 1 PRD and call:
+   - `publish_artifact(play_id="P1-BUYFLOW-001", stage="02_DEFINE", artifact_type="prd", ...)`
+   - `request_gate_approval(play_id="P1-BUYFLOW-001", gate_code="P1.3", blast_radius="MEDIUM", ...)`
+3. **Live Visual Proof (Control Tower — `http://127.0.0.1:8081`):**
+   - Without refreshing the page, SSE pushes the Pub/Sub `aidlc-stage-events` and `aidlc-gate-events` updates live.
+   - Stage **`02 Define`** updates with the new GCS artifact version and 64-char SHA-256 hash, and the **Real-Time Event Stream (Pub/Sub -> SSE)** logs `ARTIFACT_PUBLISHED`.
+
+*(CLI Backup if Demo 2 Console setup is skipped during a shorter talk track: invoke `publish_artifact` via IAM-authenticated `curl` against `https://aidlc-mcp-server-1076501109559.us-central1.run.app/api/tools/publish_artifact` to trigger the exact same live GCS + BigQuery + Pub/Sub -> Control Tower SSE cascade.)*
+
+### Step 1.2 — Developer Surface (Demo 3: Google Antigravity)
+1. In **Google Antigravity** (open on `/Users/scottmyelle/dev/aidlc`), run the repo-native skill `/pull-play-spec`.
+2. Point out that Antigravity calls `get_latest_artifact(play_id="P1-BUYFLOW-001", artifact_type="prd")` on the **exact same `aidlc-mcp-server`**, recomputes SHA-256 (`integrity_verified: true`), and reads the exact PRD requirements authored seconds earlier in Gemini Enterprise.
+3. Highlight maker-checker governance in `.agents/rules/buyflow_rules.md` and `.agents/skills/maker-checker-review/SKILL.md` (independent PR Review + Security Review + `pytest` before Cloud Run v2 promotion).
+
+### Step 1.3 — Live Target App Checkout & Telemetry (`UJ-5`)
+1. Switch to **SimpleTelecom Buyflow v2** (`http://127.0.0.1:8082`).
+2. Select **`Fiber 500 Mbps` (`$69.99/mo`)**, check **`Add Unlimited 5G Mobile Line (+$35.00/mo)`**, and check **`Enroll in Auto-Pay`**.
+3. **Live Visual Proof:**
+   - The real-time `POST /api/quote` summary updates immediately:
+     - Subtotal: `$104.99/mo`
+     - Auto-Pay Discount: `-$10.00/mo`
+     - Bundle Auto-Pay Bonus: `-$15.00/mo`
+     - Total Savings: **`-$25.00/mo`**
+     - Estimated Monthly Total: **`$79.99/mo`**
+   - Exact legal eligibility copy appears: *"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: Save $25.00/mo ($10 Auto-Pay + $15 Bundle bonus) for 24 months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."*
+4. Enter synthetic customer details (e.g., `Alex Rivera`, `alex.rivera@simpletelecom.com`) and submit checkout.
+5. **Live Visual Proof:**
+   - Confirmation card displays the generated `ST-...` Order ID and confirms `CONVERSION_TELEMETRY` emitted.
+   - Open `http://127.0.0.1:8082/api/telemetry` (or show the telemetry counter) and glance back at **Control Tower** to see the `CONVERSION_TELEMETRY` (`09_OPERATE`) event arrive live over Pub/Sub -> SSE and persist to BigQuery `aidlc_telemetry.stage_events`.
+
+---
+
+## 4. Proof Moment 2 — UJ-2: Tier 1 / 2 / 3 Blast-Radius Governance Gates
+
+**Executive Narrative:** *"Autonomy scales with blast radius. Low-risk design checks auto-pass with full auditability; medium-risk scope gates use async SLAs; high-risk architecture and commercial blast-radius gates enforce a hard pause requiring split dual sign-off from both Product and Staff Engineering."*
+
+All actions below run live inside **Stage 00 Control Tower** (`http://127.0.0.1:8081`) -> **Tier 1 / 2 / 3 Blast-Radius Gate Queue**:
+
+1. **Tier 1 (`LOW` Blast Radius — `P1.5`):**
+   - Point out **`P1.5`** already marked **`AUTO_PASSED`** (`AUTO_GOVERNANCE`, `wait_seconds=0`) with full audit record in BigQuery `aidlc_telemetry.gate_decisions`.
+2. **Tier 2 (`MEDIUM` Blast Radius — `P1.3` Async SLA):**
+   - Enter an approver name (e.g., `Maya Chen, Product Lead`) and note (`Approved Play 1 $25/mo Bundle Auto-Pay promo scope`).
+   - Click **`Approve`** on **`P1.3`**.
+   - **Live Visual Proof:** `P1.3` flips immediately to **`APPROVED`** via live SSE, logging a `gate_decisions` row in BigQuery while keeping play execution unblocked.
+3. **Tier 3 (`HIGH` Blast Radius — Split Dual Sign-Off `P1.6_PM` + `P1.6_ARCH`):**
+   - Point out the header badge **`P1.6 Dual Lock: 0/2 Approved`** in the Gate Queue (immediately after `Reset Demo State`, play status starts at **`ACTIVE`** so upstream Stage `02 Define` flows freely; the play enters **`PAUSED_GATE`** once `P1.6` is newly requested via `request_gate_approval` or when the first partial sign-off is submitted).
+   - **First Approval (`P1.6_PM`):** Approve **`P1.6_PM`** as `Maya Chen, PM Lead`.
+     - **Live Visual Proof:** Lock badge advances to **`P1.6 Dual Lock: 1/2 Approved — Still Paused`** and play status enters/remains **`PAUSED_GATE`** — a single persona cannot unilaterally bypass a Tier 3 high-blast-radius gate!
+   - **Second Approval (`P1.6_ARCH`):** Update Approver Identity to `Devon Patel, Staff Architect` and approve **`P1.6_ARCH`**.
+     - **Live Visual Proof:** Lock badge transitions to **`2/2 Released`**, Pub/Sub emits `GATE_PAIR_RELEASED`, and Play status flips live to **`ACTIVE`**.
+   - *(Optional Rejection Demonstration: If an audience member asks what happens on rejection, reset or reject a Tier 3 gate with rationale -> play status immediately transitions to **`HALTED_GATE`**, recording rationale in Firestore and BigQuery, and stays `HALTED_GATE` even if a sibling gate is later approved.)*
+
+---
+
+## 5. Proof Moment 3 — UJ-3: Eval Sentinel (`SHADOW -> ASSIST -> ACT`), Model Garden Toggle & Model Armor Defense
+
+**Executive Narrative:** *"Agents earn autonomy strictly through empirical metrics logged to BigQuery — never vibes. Enterprises also keep full multi-model choice across Gemini 4 and Claude Sonnet 5.5, all behind one unified Model Armor Policy Gateway."*
+
+### Step 3.1 — Eval Sentinel Graduation with Streaming Progress Stepper
+1. In the **Eval Sentinel (`SHADOW -> ASSIST -> ACT`)** panel on `http://127.0.0.1:8081`:
+   - Point out **`Spec Writer`** starts at **`SHADOW` (`18 runs`, `86.2%` agreement, `0` critical policy blocks)** — below the 20-run graduation threshold (`>=20` runs, `>=85.0%` agreement, `0` critical blocks).
+   - Select **`Spec Writer`**, **`Batch Runs: 5 runs`**, and click **`Run Shadow Eval Batch`**.
+   - **Live Visual Proof:**
+     - The **streaming NDJSON progress stepper** and live **elapsed timer (`0.0s`...)** animate step-by-step as **Gemini 3.8 Flash** (`gemini-3.8-flash`) evaluates each trajectory run and writes to BigQuery `aidlc_telemetry.eval_scores`.
+     - Upon crossing `20+` runs with `>=85%` agreement and `0` blocks, **`Spec Writer`** automatically promotes **`SHADOW -> ASSIST`** (`promoted_by: EVAL_SENTINEL`) and never skips directly to `ACT`.
+2. Demonstrate **`ASSIST -> ACT` Exec/Eng Lead Gate**:
+   - Point out **`Offer Modeler`** starts at **`ASSIST` (`48 runs`, `93.75%` no-rework, `0` critical blocks)** — threshold for `ACT` is `>=50` runs, `>=92.0%` no-rework, `0` blocks, **plus named Exec/Eng Lead sign-off**.
+   - Leave `Exec / Eng Lead Sign-Off` blank and note that promotion to `ACT` remains blocked without named executive accountability.
+   - Enter **`Jordan Rivera, VP Eng`** in **`Exec / Eng Lead Sign-Off (ASSIST -> ACT)`**, select **`Offer Modeler`**, **`Batch Runs: 2 runs`**, and click **`Run Shadow Eval Batch`**.
+   - **Live Visual Proof:** `Offer Modeler` reaches `50` runs (`>=92%` no-rework, `0` blocks) and graduates live **`ASSIST -> ACT`** (`promoted_by: Jordan Rivera, VP Eng`).
+
+### Step 3.2 — Model Garden Multi-Model Toggle (Gemini 4 <-> Claude Sonnet 5.5)
+1. In the **Model Garden & Model Armor Defense** panel:
+   - Show default component routing: **Gemini 4 Carbon** (`gemini-4-carbon`) for Stage 00 orchestration, **Gemini 4 Neon** (`gemini-4-neon`) for coding/specs, **Gemini 4 Hydrogen** (`gemini-4-hydrogen`) for fast tool execution, **Gemini 3.8 Flash** (`gemini-3.8-flash`) for evals, and **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`) for routing.
+   - Click **`Claude Sonnet 5.5 (global)`**.
+   - **Live Visual Proof:** `aidlc-mcp-server` probes `claude-sonnet-5-5` in `region="global"`. If Anthropic quota/entitlement is enabled, the active model switches to `claude-sonnet-5-5`; if quota is not yet enabled on the Argolis sandbox, the router gracefully falls back to **`gemini-4-neon`**, displays the **`Fallback Active`** badge with the exact reason, and logs `MODEL_TOGGLED` to Pub/Sub/SSE with zero downtime.
+   - Click **`Gemini 4 Neon / Carbon`** to toggle cleanly back to primary Gemini 4 routing.
+
+### Step 3.3 — Model Armor Live Policy Defense (`aidlc-policy-guard`)
+1. In the **Model Armor Policy Guard** tester (same panel), point out the pre-loaded synthetic prompt-injection + synthetic PII payload targeting `aidlc-policy-guard`.
+2. Click **`Test Model Armor PII/Injection Block`**.
+3. **Live Visual Proof:**
+   - Live Vertex **Model Armor** (`us-central1/templates/aidlc-policy-guard`) returns `MATCH_FOUND`.
+   - `aidlc-mcp-server` **refuses the GCS write**, persists `policy_status = "BLOCKED_MODEL_ARMOR"` in BigQuery `aidlc_telemetry.stage_events` and Firestore `model_armor_blocks`, and publishes `MODEL_ARMOR_BLOCKED`.
+   - Within ~1 second, the red block entry with matched filter tags appears live in the **Live Model Armor Block Feed**!
+4. Click **`Test Clean PRD Pass`** immediately afterward to show clean `SimpleTelecom` artifacts sail through with `policy_status = "PASS"` and a verified SHA-256.
+
+---
+
+## 6. Proof Moment 4 — UJ-4: Verify -> Build 2-Retry Circuit Breaker & Guardrail Watch P0 Hotfix Fast-Track
+
+**Executive Narrative:** *"Autonomous self-healing must never spiral into infinite token loops, and production incidents must never wait behind 4 stages of discovery paperwork."*
+
+### Step 4.1 — Verify -> Build 2-Retry Circuit Breaker (`VERIFY_FAIL`)
+1. *(Optional Buyflow Toggle)* Demonstrate the live target microservice verification probe on `http://127.0.0.1:8082`:
+   ```bash
+   # Enable simulated promo calculation regression on simpletelecom-buyflow
+   curl -sf -X POST http://127.0.0.1:8082/api/verify/toggle-failure \
+     -H "Content-Type: application/json" \
+     -d '{"enabled": true}' | python3 -m json.tool
+
+   # Verify probe returns HTTP 503 VERIFY_FAIL
+   curl -i http://127.0.0.1:8082/api/verify/check
+   ```
+2. In **Stage 00 Control Tower** (`http://127.0.0.1:8081`) -> **Back-Loop Circuit Breaker & Guardrail Watch**:
+   - **Click #1 (`Simulate Verify Failure (Retry)`):** Badge moves `Retry 0/2 -> Retry 1/2`; play automatically routes back to Stage **`05 Build`** (`status: ACTIVE`).
+   - **Click #2 (`Simulate Verify Failure (Retry)`):** Badge moves `Retry 1/2 -> Retry 2/2`; play routes back to Stage **`05 Build`** one final time.
+   - **Click #3 (`Simulate Verify Failure (Retry)`):** **Circuit Breaker Trips!**
+     - **Live Visual Proof:** Badge shows **`CIRCUIT BREAKER OPEN`**, Play status switches to **`ESCALATED_HUMAN`**, Stage **`06 Verify`** shows **`BLOCKED`**, and a new Tier 3 human escalation gate (**`P1.CB`**, `ENG_LEAD`) automatically appears in the Gate Queue.
+3. Restore `simpletelecom-buyflow` verification health (if toggled in step 1):
+   ```bash
+   curl -sf -X POST http://127.0.0.1:8082/api/verify/toggle-failure \
+     -H "Content-Type: application/json" \
+     -d '{"enabled": false}' | python3 -m json.tool
+   ```
+   Approve **`P1.CB`** in the Control Tower Gate Queue to show human-in-the-loop circuit breaker recovery (`circuit_breaker_open = false`, `Retry 0/2`, `ACTIVE`).
+
+### Step 4.2 — Guardrail Watch P0 Hotfix Fast-Track (`P0_HOTFIX`)
+1. Click **`Simulate Guardrail Watch Breach (P0 Hotfix)`** in the Control Tower panel (simulating a `>15%` checkout conversion drop detected in Stage `09 Operate`).
+2. **Live Visual Proof:**
+   - Stages **`01 Discover`** through **`04 Architect`** are explicitly marked **`SKIPPED_P0`** (or retained if already `COMPLETED`).
+   - Play jumps immediately to Stage **`05 Build`** with status **`P0_HOTFIX`** (`p0_fasttrack = true`).
+   - Full post-hoc audit telemetry writes to Firestore `incidents`, BigQuery `aidlc_telemetry.dora_metrics` (`deploy_version="p0-hotfix"`, `p0_fasttrack=true`, `mttr_minutes=12.5`), BigQuery `stage_events`, and Pub/Sub `aidlc-incident-events`.
+   - Reference `.agents/skills/p0-hotfix-fasttrack/SKILL.md` in **Google Antigravity** for the developer-side hotfix execution and post-hoc compliance review.
+
+---
+
+## 7. Optional BigQuery Live Audit Queries (Executive Proof)
+
+Run in Terminal 3 at any point to prove every demo click wrote real structured rows to `aidlc-517320:aidlc_telemetry`:
+
+```bash
+bq query --project_id=aidlc-517320 --use_legacy_sql=false '
+SELECT "stage_events" AS tbl, COUNT(*) AS rows FROM `aidlc-517320.aidlc_telemetry.stage_events`
+UNION ALL
+SELECT "gate_decisions", COUNT(*) FROM `aidlc-517320.aidlc_telemetry.gate_decisions`
+UNION ALL
+SELECT "eval_scores", COUNT(*) FROM `aidlc-517320.aidlc_telemetry.eval_scores`
+UNION ALL
+SELECT "dora_metrics", COUNT(*) FROM `aidlc-517320.aidlc_telemetry.dora_metrics`;'
+```
+
+---
+
+## 8. Post-Demo Cleanup
+
+1. **Reset Demo State** so the environment is clean for the next session:
+   - Click **`Reset Demo State`** in Control Tower (`http://127.0.0.1:8081`), OR run:
+     ```bash
+     cd /Users/scottmyelle/dev/aidlc
+     PYTHONPATH="services/control-tower" .venv/bin/python infra/03_seed_demo_state.py
+     ```
+2. **Ensure Buyflow verify-failure toggle is OFF:**
+   ```bash
+   curl -sf -X POST http://127.0.0.1:8082/api/verify/toggle-failure \
+     -H "Content-Type: application/json" \
+     -d '{"enabled": false}' >/dev/null
+   ```
+3. **Terminate local `gcloud run services proxy` processes:**
+   - Press `Ctrl+C` in Terminals 1 and 2, or verify no lingering proxy listeners remain on ports `8081`/`8082`:
+     ```bash
+     lsof -iTCP:8081,8082 -sTCP:LISTEN || echo "Ports 8081 and 8082 are clean."
+     ```
+
+---
+
+## 9. Manual Gemini Enterprise Console Setup Reference (Demo 2)
+
+Cloud Run deployment, IAM `roles/run.invoker` bindings, Pub/Sub OIDC push subscriptions, and the 3 synthetic SimpleTelecom docs (`scenarios/docs/simpletelecom_*.md`) are automated and ready. Complete the one-time **Gemini Enterprise** Console click-through steps in **`docs/GEMINI_ENTERPRISE_SETUP.md`** before running Demo 2 interactively:
+
+1. Upload or sync the 3 synthetic `SimpleTelecom` docs into the `simpletelecom-play1-knowledge` Data Store (`docs/GEMINI_ENTERPRISE_SETUP.md` §3).
+2. Register `https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp` as a custom Streamable HTTP MCP tool authenticated via `service-1076501109559@gcp-sa-discoveryengine.iam.gserviceaccount.com` (`docs/GEMINI_ENTERPRISE_SETUP.md` §4).
+3. Create the **`SimpleTelecom AI-DLC Product & Commercialize Agent`** using the ready-to-paste system instructions and prompts (`docs/GEMINI_ENTERPRISE_SETUP.md` §6).
