@@ -1,0 +1,29 @@
+# Internal planning & local environment files (never push to external GitHub)
+PLAN.md
+.env
+.env.local
+.env.*.local
+
+# Credentials & secrets
+*.json.key
+*credentials*.json
+*service-account*.json
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.next/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
