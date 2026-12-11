@@ -124,6 +124,55 @@ body {
   font-weight: 500;
   border: 1px solid var(--border);
   background-color: var(--surface-alt);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.action-banner-text {
+  flex: 1;
+}
+
+.banner-dismiss-btn {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.banner-dismiss-btn:hover {
+  opacity: 1;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.sub-heading-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sub-heading-row .sub-heading {
+  margin: 0;
+}
+
+.btn-compact {
+  padding: 3px 10px;
+  font-size: 0.74rem;
+}
+
+.btn-loading {
+  opacity: 0.78;
+  cursor: wait;
+  border-color: var(--accent);
 }
 
 .action-banner.banner-success {

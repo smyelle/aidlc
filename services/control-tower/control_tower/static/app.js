@@ -74,7 +74,12 @@
     if (!banner) {
       return;
     }
-    banner.textContent = message;
+    const textNode = document.getElementById("action-banner-text");
+    if (textNode) {
+      textNode.textContent = message;
+    } else {
+      banner.textContent = message;
+    }
     banner.classList.remove("hidden", "banner-success", "banner-warning", "banner-danger");
     if (tone === "success") {
       banner.classList.add("banner-success");
@@ -82,6 +87,13 @@
       banner.classList.add("banner-warning");
     } else if (tone === "danger") {
       banner.classList.add("banner-danger");
+    }
+  }
+
+  function hideBanner() {
+    const banner = document.getElementById("action-banner");
+    if (banner) {
+      banner.classList.add("hidden");
     }
   }
 
@@ -739,18 +751,36 @@
   }
 
   let latestLiveEventId = null;
+  let eventFeedClearedBeforeTs = null;
 
   function renderEvents(events) {
     const feed = document.getElementById("event-feed");
     if (!feed) {
       return;
     }
-    if (!events || events.length === 0) {
-      feed.replaceChildren(el("div", "empty-state", "Waiting for live Pub/Sub -> SSE events..."));
+    const visibleEvents = (events || []).filter(function (ev) {
+      if (!eventFeedClearedBeforeTs) {
+        return true;
+      }
+      if (!ev || !ev.event_ts) {
+        return true;
+      }
+      return String(ev.event_ts) >= eventFeedClearedBeforeTs;
+    });
+    if (visibleEvents.length === 0) {
+      feed.replaceChildren(
+        el(
+          "div",
+          "empty-state",
+          eventFeedClearedBeforeTs
+            ? "Event stream cleared. Waiting for new live Pub/Sub -> SSE events..."
+            : "Waiting for live Pub/Sub -> SSE events..."
+        )
+      );
       return;
     }
 
-    const items = events.slice(0, 15).map(function (ev) {
+    const items = visibleEvents.slice(0, 15).map(function (ev) {
       const info = describeEvent(ev);
       const isFresh = Boolean(latestLiveEventId && ev.event_id && ev.event_id === latestLiveEventId);
       const item = el("div", "feed-item " + info.tone + (isFresh ? " feed-item-new" : ""));
@@ -1090,18 +1120,54 @@
     }
   }
 
+  function handleClearEvents() {
+    eventFeedClearedBeforeTs = new Date().toISOString();
+    latestLiveEventId = null;
+    renderEvents((currentState && currentState.recent_events) || []);
+  }
+
   async function handleDemoReset() {
+    const btn = document.getElementById("reset-demo-btn");
+    const startedAt = Date.now();
+    let timerHandle = null;
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add("btn-loading");
+      btn.textContent = "Resetting… 0.0s";
+      timerHandle = window.setInterval(function () {
+        const secs = ((Date.now() - startedAt) / 1000).toFixed(1);
+        btn.textContent = "Resetting… " + secs + "s";
+      }, 100);
+    }
+    showBanner("Restoring Play 1 baseline state (Firestore, GCS Stage 01 Discover docs & gates)…", "warning");
+
     try {
       const res = await apiJson("/api/demo/reset", { method: "POST" });
+      const resetTs =
+        (res && res.seed && res.seed.event && res.seed.event.event_ts) ||
+        new Date(startedAt).toISOString();
+      eventFeedClearedBeforeTs = resetTs;
+      latestLiveEventId =
+        (res && res.seed && res.seed.event && res.seed.event.event_id) || null;
       if (res.state) {
         currentState = res.state;
         renderDashboard(res.state);
       } else {
         await refreshState();
       }
-      showBanner("Demo state cleanly restored to Play 1 baseline.", "success");
+      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+      showBanner("Demo state cleanly restored to Play 1 baseline (" + elapsed + "s).", "success");
     } catch (err) {
       showBanner("Reset Demo State error: " + err.message, "danger");
+    } finally {
+      if (timerHandle !== null) {
+        window.clearInterval(timerHandle);
+      }
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove("btn-loading");
+        btn.textContent = "Reset Demo State";
+      }
     }
   }
 
@@ -1207,6 +1273,16 @@
     const resetBtn = document.getElementById("reset-demo-btn");
     if (resetBtn) {
       resetBtn.addEventListener("click", handleDemoReset);
+    }
+
+    const dismissBtn = document.getElementById("action-banner-dismiss");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", hideBanner);
+    }
+
+    const clearEventsBtn = document.getElementById("clear-events-btn");
+    if (clearEventsBtn) {
+      clearEventsBtn.addEventListener("click", handleClearEvents);
     }
 
     const evalBtn = document.getElementById("run-eval-batch-btn");

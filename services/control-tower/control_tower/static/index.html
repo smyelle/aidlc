@@ -36,7 +36,12 @@
     </div>
   </header>
 
-  <div class="action-banner hidden" id="action-banner" data-testid="action-banner" role="status" aria-live="polite"></div>
+  <div class="action-banner hidden" id="action-banner" data-testid="action-banner" role="status" aria-live="polite">
+    <span class="action-banner-text" id="action-banner-text"></span>
+    <button type="button" class="banner-dismiss-btn" id="action-banner-dismiss" data-testid="action-banner-dismiss" aria-label="Dismiss notification">
+      &times; Dismiss
+    </button>
+  </div>
 
   <main class="dashboard">
     <!-- Section 0: 4-Layer Secured Agentic SDLC Posture Strip -->
@@ -227,7 +232,12 @@
       <h3 class="sub-heading">Incidents &amp; Circuit Breaker Log</h3>
       <div class="feed-list" id="incident-feed" data-testid="incident-feed"></div>
 
-      <h3 class="sub-heading">Real-Time Event Stream (Pub/Sub &rarr; SSE)</h3>
+      <div class="sub-heading-row">
+        <h3 class="sub-heading">Real-Time Event Stream (Pub/Sub &rarr; SSE)</h3>
+        <button type="button" class="btn btn-secondary btn-compact" id="clear-events-btn" data-testid="clear-events-btn">
+          Clear Feed
+        </button>
+      </div>
       <div class="feed-list" id="event-feed" data-testid="event-feed"></div>
     </section>
   </main>
