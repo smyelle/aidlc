@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "play_id": "P1-BUYFLOW-001",
+  "artifact_role": "VDG Input Golden Fixture (Artifact 3 of 5)",
+  "synthetic_data_only": true,
+  "cases": [
+    {
+      "case_id": "v2_fiber-300_bundle-0_autopay-0",
+      "version": "v2",
+      "plan_id": "fiber-300",
+      "bundle_mobile": false,
+      "autopay_enabled": false
+    },
+    {
+      "case_id": "v2_fiber-300_bundle-0_autopay-1",
+      "version": "v2",
+      "plan_id": "fiber-300",
+      "bundle_mobile": false,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v2_fiber-300_bundle-1_autopay-0",
+      "version": "v2",
+      "plan_id": "fiber-300",
+      "bundle_mobile": true,
+      "autopay_enabled": false
+    },
+    {
+      "case_id": "v2_fiber-300_bundle-1_autopay-1",
+      "version": "v2",
+      "plan_id": "fiber-300",
+      "bundle_mobile": true,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v2_fiber-500_bundle-0_autopay-0",
+      "version": "v2",
+      "plan_id": "fiber-500",
+      "bundle_mobile": false,
+      "autopay_enabled": false
+    },
+    {
+      "case_id": "v2_fiber-500_bundle-0_autopay-1",
+      "version": "v2",
+      "plan_id": "fiber-500",
+      "bundle_mobile": false,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v2_fiber-500_bundle-1_autopay-0",
+      "version": "v2",
+      "plan_id": "fiber-500",
+      "bundle_mobile": true,
+      "autopay_enabled": false
+    },
+    {
+      "case_id": "v2_fiber-500_bundle-1_autopay-1",
+      "version": "v2",
+      "plan_id": "fiber-500",
+      "bundle_mobile": true,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v2_fiber-1000_bundle-0_autopay-0",
+      "version": "v2",
+      "plan_id": "fiber-1000",
+      "bundle_mobile": false,
+      "autopay_enabled": false
+    },
+    {
+      "case_id": "v2_fiber-1000_bundle-0_autopay-1",
+      "version": "v2",
+      "plan_id": "fiber-1000",
+      "bundle_mobile": false,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v2_fiber-1000_bundle-1_autopay-0",
+      "version": "v2",
+      "plan_id": "fiber-1000",
+      "bundle_mobile": true,
+      "autopay_enabled": false
+    },
+    {
+      "case_id": "v2_fiber-1000_bundle-1_autopay-1",
+      "version": "v2",
+      "plan_id": "fiber-1000",
+      "bundle_mobile": true,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v1_fiber-300_bundle-1_autopay-1",
+      "version": "v1",
+      "plan_id": "fiber-300",
+      "bundle_mobile": true,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v1_fiber-500_bundle-1_autopay-1",
+      "version": "v1",
+      "plan_id": "fiber-500",
+      "bundle_mobile": true,
+      "autopay_enabled": true
+    },
+    {
+      "case_id": "v1_fiber-1000_bundle-1_autopay-1",
+      "version": "v1",
+      "plan_id": "fiber-1000",
+      "bundle_mobile": true,
+      "autopay_enabled": true
+    }
+  ]
+}

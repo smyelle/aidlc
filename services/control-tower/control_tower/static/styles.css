@@ -193,6 +193,106 @@ body {
   letter-spacing: 0.04em;
 }
 
+.security-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.security-layer-card {
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.security-layer-card.tone-success {
+  border-top: 3px solid var(--success);
+}
+
+.security-layer-card.tone-info {
+  border-top: 3px solid var(--accent);
+}
+
+.security-layer-card.tone-warning {
+  border-top: 3px solid var(--warning);
+}
+
+.security-layer-card.tone-danger {
+  border-top: 3px solid var(--danger);
+}
+
+.security-layer-card.tone-purple {
+  border-top: 3px solid var(--purple);
+}
+
+.security-layer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.security-layer-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.security-layer-detail {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.security-layer-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+}
+
+.track-selector-box {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.track-selector-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.btn-track {
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  border-radius: 6px;
+}
+
+.btn-track.is-selected {
+  background-color: rgba(79, 156, 255, 0.24);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.track-summary-bar {
+  font-size: 0.78rem;
+  color: #bfd7ff;
+  background-color: #0e162a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 11px;
+}
+
 .graph-legend {
   display: flex;
   flex-wrap: wrap;
@@ -658,6 +758,10 @@ textarea {
     grid-template-columns: 1fr;
   }
 
+  .security-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .stage-graph {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -668,6 +772,7 @@ textarea {
 }
 
 @media (max-width: 640px) {
+  .security-strip,
   .stage-graph,
   .eval-agents-grid,
   .model-status-grid,

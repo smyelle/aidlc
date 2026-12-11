@@ -217,7 +217,16 @@ def test_control_tower_browser_e2e(proxy_urls: dict[str, str]) -> None:
         try:
             page.goto(tower_url, wait_until="domcontentloaded", timeout=30000)
 
-            # 1. 10-stage SDLC graph rendered & live SSE connected
+            # 1. 4-Layer Secured Agentic SDLC posture strip, Right-Sized Track & 10-stage graph
+            expect(page.get_by_test_id("security-posture-strip")).to_be_visible(timeout=20000)
+            for layer_id in ("L1", "L2", "L3", "L4"):
+                expect(page.get_by_test_id(f"security-layer-{layer_id}")).to_be_visible(
+                    timeout=15000
+                )
+            expect(page.get_by_test_id("l3-codemender-badge")).to_contain_text("CodeMender")
+            expect(page.get_by_test_id("l3-iam-mcp-badge")).to_contain_text("IAM-Auth MCP")
+            expect(page.get_by_test_id("l4-avdh-badge")).to_contain_text("AVDH")
+
             stage_cards = page.locator("[data-testid^='stage-card-']")
             expect(stage_cards).to_have_count(10, timeout=20000)
             expect(page.get_by_test_id("sse-status-badge")).to_have_text(
@@ -229,8 +238,31 @@ def test_control_tower_browser_e2e(proxy_urls: dict[str, str]) -> None:
             expect(page.get_by_test_id("action-banner")).to_contain_text(
                 "restored", timeout=25000
             )
+            expect(page.get_by_test_id("play-track-badge")).to_have_text(
+                "Track: STANDARD", timeout=15000
+            )
             expect(page.get_by_test_id("p16-lock-status")).to_contain_text(
                 "0/2 Approved", timeout=15000
+            )
+
+            # 1b. Right-Sized Track selector: FAST -> DEEP (AVDH mandatory) -> STANDARD
+            page.get_by_test_id("track-btn-FAST").click()
+            expect(page.get_by_test_id("play-track-badge")).to_have_text(
+                "Track: FAST", timeout=20000
+            )
+            expect(page.get_by_test_id("track-summary-text")).to_contain_text(
+                "0 sync pauses", timeout=15000
+            )
+            page.get_by_test_id("track-btn-DEEP").click()
+            expect(page.get_by_test_id("play-track-badge")).to_have_text(
+                "Track: DEEP", timeout=20000
+            )
+            expect(page.get_by_test_id("l4-avdh-badge")).to_contain_text(
+                "MANDATORY_GATE", timeout=15000
+            )
+            page.get_by_test_id("track-btn-STANDARD").click()
+            expect(page.get_by_test_id("play-track-badge")).to_have_text(
+                "Track: STANDARD", timeout=20000
             )
 
             # 2. Tier 2 (P1.3) approval live update
@@ -288,7 +320,7 @@ def test_control_tower_browser_e2e(proxy_urls: dict[str, str]) -> None:
                 "gemini-4-neon", timeout=30000
             )
 
-            # 6. Live Model Armor block feed entry
+            # 6. Live Model Armor block feed entry & L3 posture count update
             page.get_by_test_id("test-model-armor-block-btn").click()
             expect(
                 page.get_by_test_id("model-armor-block-item").first
@@ -296,11 +328,17 @@ def test_control_tower_browser_e2e(proxy_urls: dict[str, str]) -> None:
             expect(page.get_by_test_id("model-armor-feed")).to_contain_text(
                 "BLOCKED_MODEL_ARMOR", timeout=15000
             )
+            expect(page.get_by_test_id("l3-model-armor-count")).to_contain_text(
+                "Model Armor Blocks: 1", timeout=15000
+            )
 
-            # 7. Simulate Guardrail Watch Breach (P0 Hotfix)
+            # 7. Simulate Guardrail Watch Breach (P0 Hotfix) & L4 AVDH retest alert
             page.get_by_test_id("trigger-p0-hotfix-btn").click()
             expect(page.get_by_test_id("play-status-badge")).to_have_text(
                 "P0_HOTFIX", timeout=20000
+            )
+            expect(page.get_by_test_id("l4-avdh-badge")).to_contain_text(
+                "RETEST_REQUIRED", timeout=15000
             )
             expect(page.get_by_test_id("stage-card-05_BUILD")).to_contain_text(
                 "P0 FAST-TRACK ACTIVE", timeout=15000

@@ -33,8 +33,12 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
    - If `"status": "NOT_FOUND"`, stop and instruct the Product persona in **Gemini Enterprise** to publish the Play 1 PRD via `publish_artifact`.
    - If `"integrity_verified": false`, halt immediately and report a Context Steward SHA-256 mismatch.
 
-3. **Record Provenance & Extract Acceptance Criteria**
+3. **Pin SHA-256 Source Twins under `.sdd/source_twins/` & Extract Acceptance Criteria**
    - Capture `artifact_uri`, `gcs_generation`, `sha256`, `version`, and `author_role`.
+   - Pin the bounded Markdown **Source Twins** so commercial rules never rot in ephemeral chat context:
+     - `.sdd/source_twins/intent.md` (Play 1 business objective, funnel KPIs, Guardrail Watch thresholds)
+     - `.sdd/source_twins/pricing_contract.md` (exact SKU catalog, stacking discounts, verbatim eligibility copy, 12-row truth table)
+     - `.sdd/source_twins/manifest.json` (exact `source_prd_sha256` plus SHA-256 digests of `intent.md` and `pricing_contract.md`)
    - Extract verbatim requirements for `services/simpletelecom-buyflow`:
      - Broadband tiers: `fiber-300` (`$49.99/mo`), `fiber-500` (`$69.99/mo`), `fiber-1000` (`$89.99/mo`)
      - Mobile add-on: `Unlimited 5G Mobile Line` (`$35.00/mo`)
@@ -43,8 +47,8 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
      - Verbatim eligibility copy: *"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: Save $25.00/mo ($10 Auto-Pay + $15 Bundle bonus) for 24 months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."*
      - Telemetry target: `CONVERSION_TELEMETRY` to BigQuery `aidlc_telemetry.stage_events` (`stage="09_OPERATE"`) and Pub/Sub `aidlc-stage-events`.
 
-4. **Publish Stage Alignment (Optional)**
-   - When transitioning into `05 Build` using **Gemini 4 Neon** (`gemini-4-neon`), reference the exact `sha256` and `gcs_generation` in the implementation plan and hand off to `maker-checker-review` once unit tests pass.
+4. **Publish Stage Alignment & VDG Hand-Off (Optional)**
+   - When transitioning into `05 Build` using **Gemini 4 Neon** (`gemini-4-neon`), reference the exact `sha256`, `.sdd/source_twins/manifest.json` pins, and `services/simpletelecom-buyflow/testdata/output_golden.json` (VDG Golden Provenance Rule) before handing off to an isolated **Elephant-Goldfish** `maker-checker-review` pass.
 
 ## Guardrails
 - Never mutate `services/simpletelecom-buyflow` before confirming `integrity_verified: true`.

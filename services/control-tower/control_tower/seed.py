@@ -23,6 +23,7 @@ from typing import Any
 from control_tower.constants import (
     DEFAULT_PLAY_ID,
     DEFAULT_PLAY_TITLE,
+    DEFAULT_TRACK,
     MODEL_ROUTING,
     SDLC_STAGES,
     build_stage_event_row,
@@ -95,6 +96,7 @@ def build_baseline_documents(now: str | None = None) -> dict[str, Any]:
     play_doc = {
         "play_id": DEFAULT_PLAY_ID,
         "title": DEFAULT_PLAY_TITLE,
+        "track": DEFAULT_TRACK,
         "current_stage": "02_DEFINE",
         "status": "ACTIVE",
         "retry_count": 0,

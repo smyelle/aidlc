@@ -55,6 +55,7 @@ from control_tower.storage import (
     score_eval_rubric_live,
     toggle_model_garden_local,
     trigger_backloop_or_p0_local,
+    update_play_track_local,
 )
 
 logger = logging.getLogger(__name__)
@@ -182,6 +183,11 @@ class IncidentTriggerPayload(BaseModel):
     play_id: str = DEFAULT_PLAY_ID
     mode: str = "VERIFY_FAIL"
     reason: str = ""
+
+
+class PlayTrackPayload(BaseModel):
+    play_id: str = DEFAULT_PLAY_ID
+    track: str = "STANDARD"
 
 
 # --- Core UI & Health Routes ---
@@ -927,6 +933,28 @@ async def api_incidents_trigger(
     )
     for ev in events:
         await broadcaster.broadcast(channel, ev)
+    return result
+
+
+@app.post("/api/play/track")
+async def api_play_track(
+    payload: PlayTrackPayload, request: Request
+) -> dict[str, Any]:
+    """Update the active Play's Right-Sized Track (FAST / STANDARD / DEEP)."""
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+
+    try:
+        result, event = await asyncio.to_thread(
+            update_play_track_local,
+            play_id=payload.play_id,
+            track=payload.track,
+            offline=is_offline,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    await broadcaster.broadcast(channel, event)
     return result
 
 

@@ -38,9 +38,11 @@ from control_tower.constants import (
     ALLOWED_BQ_TABLES,
     DEFAULT_PLAY_ID,
     DEFAULT_PLAY_TITLE,
+    DEFAULT_TRACK,
     MODEL_ROUTING,
     P0_BYPASSED_STAGES,
     PUBSUB_TOPICS,
+    RIGHT_SIZED_TRACKS,
     SAFE_GCP_ID_RE,
     SDLC_STAGES,
     STAGE_BY_KEY,
@@ -48,9 +50,11 @@ from control_tower.constants import (
     build_dora_metric_row,
     build_eval_score_row,
     build_gate_decision_row,
+    build_security_posture,
     build_stage_event_row,
     check_promotion_eligibility,
     normalize_stage,
+    normalize_track,
     stage_to_slug,
     utc_now_iso,
     validate_identifier,
@@ -876,8 +880,24 @@ def get_dashboard_state(
         enriched_agents.append(item)
 
     stages = _assemble_stages(play_doc, artifacts, model_config)
+    track_key = str(play_doc.get("track") or DEFAULT_TRACK).upper()
+    if track_key not in RIGHT_SIZED_TRACKS:
+        track_key = DEFAULT_TRACK
+    play_doc = dict(play_doc)
+    play_doc["track"] = track_key
+    track_metadata = RIGHT_SIZED_TRACKS[track_key]
+    security_posture = build_security_posture(
+        play_doc=play_doc,
+        model_armor_blocks=blocks,
+        eval_agents=enriched_agents,
+        mcp_server_url=env["mcp_server_url"],
+        offline=offline,
+    )
     return {
         "play": play_doc,
+        "track_metadata": track_metadata,
+        "available_tracks": list(RIGHT_SIZED_TRACKS.values()),
+        "security_posture": security_posture,
         "stages": stages,
         "gates": sorted(
             gates, key=lambda g: (int(g.get("gate_tier", 1)), g.get("gate_code", ""))
@@ -900,6 +920,7 @@ def _default_play_doc(play_id: str, now: str | None = None) -> dict[str, Any]:
     return {
         "play_id": play_id,
         "title": DEFAULT_PLAY_TITLE,
+        "track": DEFAULT_TRACK,
         "current_stage": "02_DEFINE",
         "status": "ACTIVE",
         "retry_count": 0,
@@ -2847,3 +2868,81 @@ def toggle_model_garden_local(
         )
 
     return (config, event)
+
+
+def update_play_track_local(
+    *,
+    play_id: str = DEFAULT_PLAY_ID,
+    track: str,
+    offline: bool = False,
+    offline_dir: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Update the active play's Right-Sized Track (FAST / STANDARD / DEEP)."""
+    safe_play = validate_identifier(play_id, "play_id")
+    norm_track = normalize_track(track)
+    track_meta = RIGHT_SIZED_TRACKS[norm_track]
+    now = utc_now_iso()
+    event_id = str(uuid.uuid4())
+
+    stage_row = build_stage_event_row(
+        event_id=event_id,
+        event_ts=now,
+        play_id=safe_play,
+        stage="00_CONTROL_TOWER",
+        agent_name="Play Conductor",
+        actor_surface="CONTROL_TOWER",
+        model_id=MODEL_ROUTING["router"],
+        policy_status="PASS",
+        latency_ms=0,
+        details={
+            "event": "TRACK_UPDATED",
+            "track": norm_track,
+            "total_gates": track_meta["total_gates"],
+            "sync_gates": track_meta["sync_gates"],
+        },
+    )
+    event = {
+        "event_type": "TRACK_UPDATED",
+        "event_id": event_id,
+        "event_ts": now,
+        "play_id": safe_play,
+        "stage": "00_CONTROL_TOWER",
+        "agent_name": "Play Conductor",
+        "actor_surface": "CONTROL_TOWER",
+        "model_id": MODEL_ROUTING["router"],
+        "track": norm_track,
+        "track_metadata": track_meta,
+    }
+
+    if offline:
+        store = get_offline_store(offline_dir)
+        with _OFFLINE_LOCK:
+            data = store.load_seeded()
+            play_doc = data["plays"].get(safe_play) or _default_play_doc(safe_play, now)
+            play_doc["track"] = norm_track
+            play_doc["updated_at"] = now
+            data["plays"][safe_play] = play_doc
+            data.setdefault("bq", {}).setdefault("stage_events", []).append(stage_row)
+            data["recent_events"].append(event)
+            store.save_state(data)
+    else:
+        backend = get_live_backend()
+        play_ref = backend.firestore_client.collection("plays").document(safe_play)
+        with _LIVE_TX_LOCK:
+            snap = play_ref.get()
+            play_doc = snap.to_dict() if snap.exists else _default_play_doc(safe_play, now)
+            play_doc["track"] = norm_track
+            play_doc["updated_at"] = now
+            play_ref.set(play_doc)
+        backend.insert_bq_row("stage_events", stage_row)
+        backend.publish_pubsub(
+            "stage", event, {"event_type": "TRACK_UPDATED", "play_id": safe_play}
+        )
+
+    result = {
+        "status": "UPDATED",
+        "play_id": safe_play,
+        "track": norm_track,
+        "track_metadata": track_meta,
+    }
+    return (result, event)

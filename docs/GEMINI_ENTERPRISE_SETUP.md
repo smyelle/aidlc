@@ -19,6 +19,10 @@ All endpoints and identities below are live and verified in Argolis project `aid
 | **MCP Streamable HTTP Endpoint URL** | `https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp` |
 | **Health Check URL (IAM-Authenticated)** | `https://aidlc-mcp-server-1076501109559.us-central1.run.app/health` |
 | **Gemini Enterprise / Discovery Engine Service Agent** | `service-1076501109559@gcp-sa-discoveryengine.iam.gserviceaccount.com` |
+| **Gemini Enterprise App ID (`global`)** | `simpletelecom-aidlc-enterprise-app` (`SimpleTelecom AI-DLC Enterprise App`) |
+| **Play 1 Knowledge Data Store (`3/3` docs)** | `simpletelecom-play1-knowledge` (`gs://aidlc-517320-aidlc-artifacts/knowledge/play1/`) |
+| **Agent Registry MCP Server (`global`)** | `projects/aidlc-517320/locations/global/mcpServers/agentregistry-00000000-0000-0000-ee99-015c6626b9cf` |
+| **Custom MCP Data Connector (`ACTIVE`)** | `aidlc-mcp-server-collection` (`aidlc-mcp-server-collection_mcp_data`) |
 | **Versioned Artifact Bucket (`Context Steward`)** | `gs://aidlc-517320-aidlc-artifacts` |
 | **BigQuery Telemetry Dataset** | `aidlc-517320:aidlc_telemetry` (`stage_events`, `gate_decisions`, `eval_scores`, `dora_metrics`) |
 | **Model Armor Policy Template** | `projects/aidlc-517320/locations/us-central1/templates/aidlc-policy-guard` |
@@ -410,8 +414,15 @@ Using our three uploaded SimpleTelecom Q4 2026 documents (Q4 Funnel Drop-Off Rep
 
 **Expected Live Proof Moment:**
 - **Gemini Enterprise** calls `publish_artifact` -> **Model Armor** (`aidlc-policy-guard`) returns `PASS` -> versioned Markdown lands in `gs://aidlc-517320-aidlc-artifacts/plays/P1-BUYFLOW-001/02-define/prd.md` with a 64-char SHA-256 -> `request_gate_approval` opens `P1.3` (`MEDIUM`, Tier 2).
-- Within ~1 second, the **Stage 00 Control Tower** updates live over SSE: Stage `02 Define` shows the new artifact SHA-256 and `P1.3` appears in the Tier 2 Gate Queue ready for 1-click approval.
-- Next, switch to **Google Antigravity** (Demo 3) and invoke `/pull-play-spec` -> calls `get_latest_artifact("P1-BUYFLOW-001", "prd")` and verifies the exact matching SHA-256 with zero retyping.
+- Within ~1 second, the **Stage 00 Control Tower** updates live over SSE: Stage `02 Define` shows the new artifact SHA-256, the **4-Layer Secured Agentic SDLC Posture Strip** confirms L1–L4 active posture + `Track: STANDARD`, and `P1.3` appears in the Tier 2 Gate Queue ready for 1-click approval.
+- Next, switch to **Google Antigravity** (Demo 3) and invoke `/pull-play-spec` -> calls `get_latest_artifact("P1-BUYFLOW-001", "prd")`, verifies the exact matching SHA-256, pins bounded `.sdd/source_twins/` contracts (`intent.md`, `pricing_contract.md`, `manifest.json`), validates **VDG Golden Provenance** (`services/simpletelecom-buyflow/tests/test_vdg_golden.py`), and runs an **Elephant-Goldfish** zero-context `maker-checker-review` pass.
+
+---
+
+### 6.5 Executive Closeout Beat — 4-Layer Security, VDG Goldens & Q1 2027 MVP Path
+After running Prompts 1–3 above, connect Demo 2 directly back to Stage 00 Control Tower (`http://127.0.0.1:8081`) and `docs/DEMO_RUNBOOK.md` §6B:
+1. Show how **Demo 2 (Gemini Enterprise)** feeds **L3 Runtime Defense** (**Model Armor** + IAM-authenticated **Agent Registry MCP**), while **Demo 3 (Google Antigravity)** enforces **L1 Local Harness**, **L2 Elephant-Goldfish PR Review + VDG Goldens**, and **L4 AVDH Pre-Prod Red Teaming**.
+2. Highlight the **6-to-8 week Q1 2027 MVP path**: start with 1 scoped journey (`STANDARD` track, `SHADOW -> ASSIST` graduation), measure idea-to-live-test cycle time and VDG golden pass rates in BigQuery `aidlc_telemetry`, and clear formal L1–L4 InfoSec sign-off before scaling.
 
 ---
 

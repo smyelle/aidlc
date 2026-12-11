@@ -182,6 +182,142 @@ SHADOW_TO_ASSIST_MIN_AGREEMENT = 85.0
 ASSIST_TO_ACT_MIN_RUNS = 50
 ASSIST_TO_ACT_MIN_NO_REWORK = 92.0
 
+# Right-Sized SDLC Tracks (scales gate density by blast radius instead of 41 sync gates)
+DEFAULT_TRACK = "STANDARD"
+RIGHT_SIZED_TRACKS: dict[str, dict[str, Any]] = {
+    "FAST": {
+        "track": "FAST",
+        "label": "FAST Track",
+        "blast_radius": "LOW",
+        "total_gates": 1,
+        "sync_gates": 0,
+        "summary": "Tier 1 automated policy/lint checks only (0 sync pauses) — UI copy, docs, and isolated bugfixes.",
+    },
+    "STANDARD": {
+        "track": "STANDARD",
+        "label": "STANDARD Track",
+        "blast_radius": "MEDIUM",
+        "total_gates": 4,
+        "sync_gates": 1,
+        "summary": "Tier 1 auto + Tier 2 async SLA (P1.3) + Tier 3 split P1.6 dual sign-off — Play 1 Buyflow features.",
+    },
+    "DEEP": {
+        "track": "DEEP",
+        "label": "DEEP Track",
+        "blast_radius": "HIGH",
+        "total_gates": 7,
+        "sync_gates": 3,
+        "summary": "Full Architecture, InfoSec, AVDH red-team, and Exec release gates — core billing/regulated systems.",
+    },
+}
+
+
+def normalize_track(track: str) -> str:
+    """Validate and normalize Right-Sized Track selector ('FAST', 'STANDARD', 'DEEP')."""
+    cleaned = (track or "").strip().upper()
+    if cleaned not in RIGHT_SIZED_TRACKS:
+        raise ValueError(
+            f"Unknown Right-Sized Track {track!r}; expected one of FAST, STANDARD, DEEP"
+        )
+    return cleaned
+
+
+def build_security_posture(
+    *,
+    play_doc: dict[str, Any],
+    model_armor_blocks: list[dict[str, Any]],
+    eval_agents: list[dict[str, Any]],
+    mcp_server_url: str = "",
+    offline: bool = False,
+) -> list[dict[str, Any]]:
+    """Build live 4-Layer Secured Agentic SDLC posture strip (L1-L4)."""
+    block_count = len(model_armor_blocks)
+    pr_agent = next(
+        (a for a in eval_agents if a.get("agent_key") == "pr_review"),
+        None,
+    )
+    pr_tier = (pr_agent or {}).get("current_tier", "SHADOW")
+    pr_runs = int((pr_agent or {}).get("total_runs", 0))
+
+    p0_active = bool(play_doc.get("p0_fasttrack"))
+    cb_open = bool(play_doc.get("circuit_breaker_open"))
+    track = str(play_doc.get("track") or DEFAULT_TRACK).upper()
+    if track not in RIGHT_SIZED_TRACKS:
+        track = DEFAULT_TRACK
+
+    l4_status = "RETEST_REQUIRED" if (p0_active or cb_open) else (
+        "MANDATORY_GATE" if track == "DEEP" else "ARMED"
+    )
+    l4_detail = (
+        "AVDH autonomous exploit re-simulation required before post-hoc release sign-off."
+        if (p0_active or cb_open)
+        else "AVDH (Agentic Vulnerability Discovery Harness) autonomous exploit simulation before Stage 07 Release."
+    )
+
+    iam_mcp_label = (
+        "IAM-Auth MCP (Offline Sim)"
+        if offline
+        else (
+            "IAM-Auth MCP (--no-allow-unauthenticated)"
+            if mcp_server_url
+            else "IAM-Auth MCP (Local)"
+        )
+    )
+
+    return [
+        {
+            "layer": "L1",
+            "title": "L1 Local Harness (Step 0)",
+            "status": "ENFORCED",
+            "tone": "success",
+            "detail": "Secret scan, .gitignore (PLAN.md/.env), pre-commit hooks & .sdd/ Source Twins guardrails.",
+            "badges": [
+                {"id": "l1-step0-badge", "label": "Step 0 Guardrails: PASS"},
+                {"id": "l1-secrets-badge", "label": "Secrets/NDA: 0"},
+            ],
+        },
+        {
+            "layer": "L2",
+            "title": "L2 Agentic PR Review",
+            "status": f"ELEPHANT-GOLDFISH ({pr_tier})",
+            "tone": "info",
+            "detail": (
+                f"Zero-context reviewer audits git diff against .sdd/ Source Twins "
+                f"(PR Review: {pr_runs} runs, VDG Golden Provenance enforced)."
+            ),
+            "badges": [
+                {"id": "l2-elephant-goldfish-badge", "label": "Zero-Context Audit: ON"},
+                {"id": "l2-vdg-badge", "label": "VDG Goldens: PINNED"},
+            ],
+        },
+        {
+            "layer": "L3",
+            "title": "L3 CI/CD & Runtime Defense",
+            "status": "DEFENSE_ACTIVE" if block_count > 0 else "HARDENED",
+            "tone": "warning" if block_count > 0 else "success",
+            "detail": (
+                f"CodeMender auto-remediation + Model Armor (aidlc-policy-guard: {block_count} blocks) + "
+                f"{iam_mcp_label}."
+            ),
+            "badges": [
+                {"id": "l3-codemender-badge", "label": "CodeMender: READY"},
+                {"id": "l3-model-armor-count", "label": f"Model Armor Blocks: {block_count}"},
+                {"id": "l3-iam-mcp-badge", "label": iam_mcp_label},
+            ],
+        },
+        {
+            "layer": "L4",
+            "title": "L4 Pre-Prod Red Teaming",
+            "status": l4_status,
+            "tone": "danger" if (p0_active or cb_open) else ("purple" if track == "DEEP" else "success"),
+            "detail": l4_detail,
+            "badges": [
+                {"id": "l4-avdh-badge", "label": f"AVDH Exploit Sim: {l4_status}"},
+                {"id": "l4-track-badge", "label": f"Track: {track}"},
+            ],
+        },
+    ]
+
 
 def utc_now_iso() -> str:
     """Return an ISO-8601 UTC timestamp matching BigQuery TIMESTAMP expectations."""

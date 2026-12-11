@@ -3,7 +3,7 @@
 **Project:** `aidlc-517320` (Project Number: `1076501109559`, Region: `us-central1`, Vertex AI Model Location: `global`)  
 **Play Anchor:** `P1-BUYFLOW-001` — *SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo* (`simpletelecom.com`, Buyflow Step 3 Checkout)  
 **Google Cloud Stack:** **Gemini Platform** (**Gemini Enterprise** / **Gemini for business**, universal **Gemini Agent**, **Google Antigravity**, **Model Garden**, **Model Armor**, **Quality Flywheel**, and **Agentic Data Cloud**: Cloud Run, Cloud Pub/Sub, Firestore, Versioned GCS `Context Steward`, and BigQuery `aidlc_telemetry`)  
-**Estimated Live Demo Runtime:** 15–20 minutes (all 4 live proof moments + interactive Q&A)
+**Estimated Live Demo Runtime:** 17–22 minutes (all 4 live proof moments + 2-minute v2 Security/VDG/Q1 2027 MVP readout beat + Q&A)
 
 ---
 
@@ -103,10 +103,10 @@ Reset Firestore and the baseline Context Steward PRD v1 so every gate, Eval Sent
 
 *(CLI Backup if Demo 2 Console setup is skipped during a shorter talk track: invoke `publish_artifact` via IAM-authenticated `curl` against `https://aidlc-mcp-server-1076501109559.us-central1.run.app/api/tools/publish_artifact` to trigger the exact same live GCS + BigQuery + Pub/Sub -> Control Tower SSE cascade.)*
 
-### Step 1.2 — Developer Surface (Demo 3: Google Antigravity)
+### Step 1.2 — Developer Surface (Demo 3: Google Antigravity — `.sdd/` Source Twins, Elephant-Goldfish & VDG)
 1. In **Google Antigravity** (open on `/Users/scottmyelle/dev/aidlc`), run the repo-native skill `/pull-play-spec`.
-2. Point out that Antigravity calls `get_latest_artifact(play_id="P1-BUYFLOW-001", artifact_type="prd")` on the **exact same `aidlc-mcp-server`**, recomputes SHA-256 (`integrity_verified: true`), and reads the exact PRD requirements authored seconds earlier in Gemini Enterprise.
-3. Highlight maker-checker governance in `.agents/rules/buyflow_rules.md` and `.agents/skills/maker-checker-review/SKILL.md` (independent PR Review + Security Review + `pytest` before Cloud Run v2 promotion).
+2. Point out that Antigravity calls `get_latest_artifact(play_id="P1-BUYFLOW-001", artifact_type="prd")` on the **exact same `aidlc-mcp-server`**, recomputes SHA-256 (`integrity_verified: true`), and pins the bounded Markdown **Source Twins** under `.sdd/source_twins/` (`intent.md`, `pricing_contract.md`, `manifest.json`) so commercial rules never rot in ephemeral chat context.
+3. Highlight **Elephant-Goldfish** maker-checker separation in `.agents/rules/buyflow_rules.md` and `.agents/skills/maker-checker-review/SKILL.md`: the **Goldfish** reviewer runs in a zero-context session auditing strictly against `.sdd/source_twins/`, `testdata/output_golden.json`, and `git diff` — never relying on the builder's own conversation history.
 
 ### Step 1.3 — Live Target App Checkout & Telemetry (`UJ-5`)
 1. Switch to **SimpleTelecom Buyflow v2** (`http://127.0.0.1:8082`).
@@ -218,6 +218,45 @@ All actions below run live inside **Stage 00 Control Tower** (`http://127.0.0.1:
    - Play jumps immediately to Stage **`05 Build`** with status **`P0_HOTFIX`** (`p0_fasttrack = true`).
    - Full post-hoc audit telemetry writes to Firestore `incidents`, BigQuery `aidlc_telemetry.dora_metrics` (`deploy_version="p0-hotfix"`, `p0_fasttrack=true`, `mttr_minutes=12.5`), BigQuery `stage_events`, and Pub/Sub `aidlc-incident-events`.
    - Reference `.agents/skills/p0-hotfix-fasttrack/SKILL.md` in **Google Antigravity** for the developer-side hotfix execution and post-hoc compliance review.
+
+---
+
+## 6B. Proof Moment 5 (2-Minute v2 Beat) — 4-Layer Secured Agentic SDLC, VDG Golden Provenance & Q1 2027 MVP Readout
+
+**Executive Narrative:** *"Enterprises don't adopt agentic SDLC on hope—they adopt it with defense-in-depth across 4 security layers, deterministic Verification-Driven Generation (VDG) goldens that never drift silently, and a right-sized 6-to-8 week Q1 2027 MVP tied directly to cycle time, quality, and InfoSec sign-off."*
+
+### Step 5.1 — Show the 4-Layer Security Posture Strip & Right-Sized Track Selector (`http://127.0.0.1:8081`)
+1. Point to the **4-Layer Secured Agentic SDLC Posture** strip across the top of Stage 00 Control Tower:
+   - **L1 Local Harness (Step 0):** Secret scan, `.gitignore` (`PLAN.md`/`.env`), pre-commit guardrails (*explicitly framed as guardrails, not a security sandbox*).
+   - **L2 Agentic PR Review (Elephant-Goldfish):** Zero-context security & architecture audit against pinned `.sdd/source_twins/` + `git diff` + VDG Golden Provenance.
+   - **L3 CI/CD & Runtime Defense:** **CodeMender** auto-remediation readiness + live **Model Armor** block counter (`aidlc-policy-guard`) + **IAM-Auth MCP** (`--no-allow-unauthenticated`).
+   - **L4 Pre-Prod Red Teaming (AVDH):** **AVDH** (Agentic Vulnerability Discovery Harness) autonomous exploit simulation prior to Stage `07 Release` (automatically flips to **`RETEST_REQUIRED`** on P0 hotfix or circuit-breaker escalation, and **`MANDATORY_GATE`** on the `DEEP` track).
+2. Click the **Right-Sized Track Selector** (`FAST` -> `DEEP` -> `STANDARD`) next to the 10-stage graph:
+   - **`FAST` (`LOW`):** 1 automated Tier 1 gate, `0 sync pauses` (UI copy, docs, isolated bugfixes).
+   - **`STANDARD` (`MEDIUM`):** 4 gates, `1 sync pause` (`P1.6` dual sign-off — Play 1 Buyflow features, replacing 41 legacy synchronous gates).
+   - **`DEEP` (`HIGH`):** 7 gates, `3 sync pauses` + mandatory **L4 AVDH** red-team gate (core billing / regulated changes).
+
+### Step 5.2 — Live VDG Golden Provenance Check (`tests/test_vdg_golden.py`)
+Run the deterministic **VDG 5-Artifact Grounding** check in Terminal 3 (`intent.md`, `pricing_contract.md`, `input_golden.json`, `output_golden.json`, `test_vdg_golden.py`):
+
+```bash
+cd /Users/scottmyelle/dev/aidlc && \
+PYTHONPATH="services/simpletelecom-buyflow" \
+AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)" \
+  .venv/bin/pytest -v services/simpletelecom-buyflow/tests/test_vdg_golden.py
+```
+
+**Live Visual Proof:**
+- Cryptographically confirms `.sdd/source_twins/manifest.json` SHA-256 hashes match on-disk `intent.md` and `pricing_contract.md`.
+- Confirms `testdata/output_golden.json` provenance headers match exact pinned hashes with explicit human approval metadata (**Golden Provenance Rule** — agents cannot silently regenerate goldens to hide regressions).
+- Verifies all 15 fixed pricing combinations (12 `v2` + 3 `v1`) match both `calculate_quote()` and HTTP `POST /api/quote` field-for-field.
+
+### Step 5.3 — 6-to-8 Week Q1 2027 MVP Readout (Closeout Talking Points)
+Close the demo by anchoring the concrete **Q1 2027 MVP** rollout plan (6–8 weeks, scoped to 1 high-value customer journey like Buyflow Step 3):
+- **Weeks 1–2 (Foundation & InfoSec Sign-Off):** Enable **L1 Step 0** harness, IAM-authenticated **Agent Registry / MCP**, **Model Armor** policy template, and `aidlc_telemetry` BigQuery baseline (`SHADOW` mode).
+- **Weeks 3–4 (2-Loop SDD + VDG Pilot):** Pin `.sdd/source_twins/` + VDG goldens for the target service, run **Elephant-Goldfish** zero-context PR reviews, and graduate `Spec Writer` / `Offer Modeler` from `SHADOW -> ASSIST` via empirical Eval Sentinel runs (`>=20` runs, `>=85%` agreement, `0` critical policy blocks).
+- **Weeks 5–6 (Right-Sized Tracks & L3/L4 Hardening):** Enable `FAST` / `STANDARD` / `DEEP` tracks, wire **CodeMender** + **AVDH** pre-prod red teaming, and prove **Stage 09 Guardrail Watch** (`P0_HOTFIX` fast-track).
+- **Weeks 7–8 (Executive Readout):** Present BigQuery-verified **idea-to-live-test cycle time** reduction, VDG golden regression catch rate, DORA metrics (`dora_metrics`), and formal **InfoSec L1–L4 sign-off** to authorize broader `ACT`-tier rollout.
 
 ---
 

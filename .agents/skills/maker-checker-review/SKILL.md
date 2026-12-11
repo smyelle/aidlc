@@ -1,49 +1,58 @@
 ---
 name: maker-checker-review
 description: >
-  Run an independent Maker-Checker PR Review and Security Reviewer pass on
-  services/simpletelecom-buyflow before Cloud Run deployment or Gate approval.
-  Verifies pricing math, BigQuery schema contracts, strict CSP/XSS defenses,
-  Apache-2.0 headers, Dec 2026 GA/LTS model compliance, and offline pytest
-  pass rate. Trigger on: reviewing Buyflow changes prior to v2 deployment,
-  running /maker-checker-review, validating PR/Security readiness before
-  approve_gate or request_gate_approval. Do NOT trigger for: pulling specs
+  Run an independent Elephant-Goldfish zero-context Maker-Checker PR Review and
+  Security Reviewer pass on services/simpletelecom-buyflow before Cloud Run
+  deployment or Gate approval. Audits strictly against pinned .sdd/source_twins/,
+  VDG testdata/output_golden.json fixtures, and git diff—never reusing the
+  builder's conversation context. Trigger on: reviewing Buyflow changes prior to
+  v2 deployment, running /maker-checker-review, validating PR/Security readiness
+  before approve_gate or request_gate_approval. Do NOT trigger for: pulling specs
   (use pull-play-spec) or P0 outage triage (use p0-hotfix-fasttrack).
 ---
 
-# Maker-Checker Review (Independent PR & Security Gate)
+# Maker-Checker Review (Elephant-Goldfish Zero-Context PR & Security Gate)
 
-Enforce strict Maker-Checker separation in **Google Antigravity** (Stage `06 Verify` / `07 Release`) before promoting `simpletelecom-buyflow` to Cloud Run or advancing Stage 00 Control Tower gates.
+Enforce strict **Elephant-Goldfish Maker-Checker separation** (4-Layer Secured Agentic SDLC **Layer 2**) in **Google Antigravity** (Stage `06 Verify` / `07 Release`) before promoting `simpletelecom-buyflow` to Cloud Run or advancing Stage 00 Control Tower gates.
+
+## Elephant-Goldfish Separation Protocol (Mandatory)
+- **Elephant (Builder Agent):** Holds full exploratory history, intermediate debugging notes, and implementation context. The Elephant is **prohibited from self-approving** its own PR or regenerating VDG golden fixtures without human sign-off.
+- **Goldfish (Zero-Context Reviewer Pass):** MUST execute in a **fresh, isolated subagent or clean review session** with **zero prior builder chat history** and zero builder self-reported summaries.
+- **Exclusive Goldfish Inputs (Only 3 Allowed Sources):**
+  1. Pinned Markdown **Source Twins**: `.sdd/source_twins/intent.md`, `.sdd/source_twins/pricing_contract.md`, and `.sdd/source_twins/manifest.json` (verify SHA-256 pins first).
+  2. Committed **VDG Golden Fixtures**: `services/simpletelecom-buyflow/testdata/input_golden.json` and `output_golden.json` (plus `tests/test_vdg_golden.py`).
+  3. Raw repository diff (`git diff main...HEAD` or staged diff) and live test execution output.
 
 ## Recommended GA/LTS Model Routing
-- **PR Review / Architectural Check:** **Gemini 4 Neon** (`gemini-4-neon`, `location="global"`) or **Claude Sonnet 5.5** (`claude-sonnet-5-5`, `region="global"`, automatic fallback to `gemini-4-neon`)
-- **Fast Verification Checks:** **Gemini 4 Hydrogen** (`gemini-4-hydrogen`, `location="global"`)
+- **Goldfish PR Review / Architectural Audit:** **Gemini 4 Neon** (`gemini-4-neon`, `location="global"`) or **Claude Sonnet 5.5** (`claude-sonnet-5-5`, `region="global"`, automatic fallback to `gemini-4-neon`)
+- **Fast Verification & Golden Harness Checks:** **Gemini 4 Hydrogen** (`gemini-4-hydrogen`, `location="global"`)
 
-## Independent Verification Checklist
+## Zero-Context Independent Verification Checklist
 
-1. **Deterministic Unit & Contract Test Suite (Isolated Offline State)**
+1. **VDG Golden Provenance Rule & Deterministic Offline Test Suite**
    ```bash
    cd /Users/scottmyelle/dev/aidlc && \
    PYTHONPATH="services/simpletelecom-buyflow" \
    AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)" \
      .venv/bin/pytest --import-mode=importlib -v services/simpletelecom-buyflow/tests
    ```
-   - Confirm 100% pass rate covering:
-     - Broadband-only, Auto-Pay-only (`-$10/mo`), Bundle-only (`$0`), and Bundle + Auto-Pay (`-$25/mo`, `AUTOPAY_BUNDLE_25`) across `fiber-300`, `fiber-500`, and `fiber-1000`.
-     - `BUYFLOW_VERSION=v1` vs `v2` behavior and exact verbatim eligibility copy.
-     - BigQuery `stage_events` schema alignment with `infra/02_bq_schema.sql` and `insert_rows_json()` error handling.
-     - Toggleable verify-failure endpoint (`GET /api/verify/check` returning `200 VERIFY_PASS` vs `503 VERIFY_FAIL`).
+   - Confirm **`test_vdg_golden.py` passes 100%**:
+     - `.sdd/source_twins/manifest.json` SHA-256 pins match on-disk `intent.md` and `pricing_contract.md`.
+     - `testdata/output_golden.json` provenance header matches on-disk Source Twins + `input_golden.json` SHA-256 and carries explicit human approval metadata.
+     - All 15 fixed golden cases (12 `v2` + 3 `v1`) match `calculate_quote()` and HTTP `POST /api/quote` field-for-field with zero drift.
+     - **Reject immediately** if the diff modifies `testdata/output_golden.json` without an explicit human approval reference in the PR notes / Gate decision (`P1.3` / `P1.6`).
+   - Confirm full unit & adversarial suite (`test_buyflow.py`, `test_buyflow_adversarial.py`) passes 100%, including BigQuery `stage_events` contract alignment and toggleable verify-failure (`GET /api/verify/check`).
 
-2. **Security Reviewer Pass (Web, IAM & Data)**
-   - **DOM & CSP Audit:** Confirm ZERO `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, inline `<script>`, `<style>`, `on*=` attributes, or `style=` attributes in `buyflow/static/*`.
-   - **HTTP Headers:** Confirm `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer` on all routes.
-   - **Data & SQL:** Confirm customer emails are masked before BigQuery `details_json` emission, BigQuery `SELECT` queries use `ScalarQueryParameter`, and zero secrets/API keys exist in source code.
-   - **Cloud Run IAM:** Confirm deployment uses `--no-allow-unauthenticated` and `aidlc-buyflow-sa@aidlc-517320.iam.gserviceaccount.com`.
+2. **Security Reviewer Pass (4-Layer Secured Agentic SDLC Audit)**
+   - **L1 Local Harness (Step 0 Guardrails):** Confirm `tests/test_compliance.py` passes (`PLAN.md` and `.env` untracked, zero hardcoded secrets/NDA terms, 100% Apache-2.0 headers). Remember local hooks are guardrails, not a security sandbox.
+   - **L2 Web, DOM & CSP Audit:** Confirm ZERO `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, inline `<script>`, `<style>`, `on*=` attributes, or `style=` attributes in `buyflow/static/*`, plus strict `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
+   - **L3 Runtime, Data & IAM Defense:** Confirm customer emails are masked before BigQuery `details_json`, BigQuery `SELECT` queries use `ScalarQueryParameter`, Cloud Run deploys with `--no-allow-unauthenticated` and `aidlc-buyflow-sa@aidlc-517320.iam.gserviceaccount.com`, and **Model Armor** (`aidlc-policy-guard`) gates all artifact publications.
+   - **L4 Pre-Prod Red Teaming (AVDH):** Flag whether the change requires **AVDH** (Agentic Vulnerability Discovery Harness) autonomous exploit simulation prior to Stage `07 Release` (mandatory for `DEEP` track, `P0_HOTFIX`, or post-circuit-breaker releases).
 
-3. **Compliance & Naming Audit**
-   - 100% `Copyright 2026 Google LLC` Apache-2.0 license headers on `.py` and `.js` files.
-   - Zero deprecated models, zero non-official product names, and 100% synthetic `SimpleTelecom` data.
+3. **Compliance & Official Naming Audit**
+   - 100% `Copyright 2026 Google LLC` Apache-2.0 license headers on `.py`, `.sh`, `.sql`, `.js`, and `.ts` files.
+   - Zero deprecated models, zero legacy/banned product names, and 100% synthetic `SimpleTelecom` (`simpletelecom.com`) data.
 
-4. **Record Verdict & Gate Handoff**
-   - **On PASS:** Record structured review verdict (`PASS`, test count, spec SHA-256) and proceed to `publish_artifact(play_id="P1-BUYFLOW-001", stage="06_VERIFY", artifact_type="review_verdict", ...)` or Cloud Run `BUYFLOW_VERSION=v2` deployment.
-   - **On FAIL:** Do NOT deploy. Route back to `05 Build` via `trigger_backloop_or_p0(play_id="P1-BUYFLOW-001", mode="VERIFY_FAIL", reason=<concise defect summary>)` (capped at 2 retries before tripping the `P1.CB` circuit breaker).
+4. **Record Structured Goldfish Verdict & Gate Handoff**
+   - **On PASS:** Record structured zero-context verdict (`PASS`, test count, `.sdd/source_twins/manifest.json` SHA-256 pins, VDG golden status, L1-L4 audit summary) via `publish_artifact(play_id="P1-BUYFLOW-001", stage="06_VERIFY", artifact_type="review_verdict", ...)` before Cloud Run deployment.
+   - **On FAIL:** Do NOT deploy. Route back to `05 Build` via `trigger_backloop_or_p0(play_id="P1-BUYFLOW-001", mode="VERIFY_FAIL", reason=<exact defect with file:line and Source Twin / Golden citation>)` (capped at 2 retries before tripping the `P1.CB` circuit breaker).

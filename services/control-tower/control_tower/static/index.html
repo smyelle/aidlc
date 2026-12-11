@@ -20,6 +20,7 @@
     <div class="topbar-meta">
       <span class="pill pill-info" id="play-id-badge" data-testid="play-id-badge">P1-BUYFLOW-001</span>
       <span class="pill pill-active" id="play-status-badge" data-testid="play-status-badge">ACTIVE</span>
+      <span class="pill pill-info" id="play-track-badge" data-testid="play-track-badge">Track: STANDARD</span>
       <span class="pill pill-model" id="active-model-badge" data-testid="active-model-badge">gemini-4-neon</span>
       <span class="pill pill-sse-connecting" id="sse-status-badge" data-testid="sse-status-badge">SSE: Connecting</span>
     </div>
@@ -38,6 +39,21 @@
   <div class="action-banner hidden" id="action-banner" data-testid="action-banner" role="status" aria-live="polite"></div>
 
   <main class="dashboard">
+    <!-- Section 0: 4-Layer Secured Agentic SDLC Posture Strip -->
+    <section class="panel panel-wide" aria-labelledby="security-strip-heading" id="security-posture-panel" data-testid="security-posture-panel">
+      <div class="panel-header">
+        <div>
+          <h2 id="security-strip-heading">4-Layer Secured Agentic SDLC Posture</h2>
+          <p class="panel-subtitle">Defense-in-depth across L1 Local Harness, L2 Elephant-Goldfish PR Review, L3 CodeMender + Model Armor + IAM MCP, and L4 AVDH Pre-Prod Red Teaming</p>
+        </div>
+        <span class="pill pill-completed" id="security-posture-summary" data-testid="security-posture-summary">
+          4/4 Layers Active
+        </span>
+      </div>
+
+      <div class="security-strip" id="security-posture-strip" data-testid="security-posture-strip"></div>
+    </section>
+
     <!-- Section 1: 10-Stage Interactive SDLC Agent Graph -->
     <section class="panel panel-wide" aria-labelledby="graph-heading">
       <div class="panel-header">
@@ -47,6 +63,12 @@
             SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo
           </p>
         </div>
+        <div class="track-selector-box" role="group" aria-label="Right-Sized Track Selector" data-testid="track-selector">
+          <span class="track-selector-label">Right-Sized Track:</span>
+          <button type="button" class="btn btn-track" id="track-btn-FAST" data-testid="track-btn-FAST">FAST</button>
+          <button type="button" class="btn btn-track is-selected" id="track-btn-STANDARD" data-testid="track-btn-STANDARD">STANDARD</button>
+          <button type="button" class="btn btn-track" id="track-btn-DEEP" data-testid="track-btn-DEEP">DEEP</button>
+        </div>
         <div class="graph-legend">
           <span class="pill pill-completed">COMPLETED</span>
           <span class="pill pill-in-progress">IN PROGRESS</span>
@@ -54,6 +76,10 @@
           <span class="pill pill-blocked">BLOCKED</span>
           <span class="pill pill-p0">SKIPPED / P0</span>
         </div>
+      </div>
+
+      <div class="track-summary-bar" id="track-summary-text" data-testid="track-summary-text">
+        STANDARD Track (MEDIUM blast radius · 4 total gates · 1 sync pause) — Tier 1 auto + Tier 2 async SLA (P1.3) + Tier 3 split P1.6 dual sign-off.
       </div>
 
       <div class="stage-graph" id="stage-graph" data-testid="stage-graph"></div>

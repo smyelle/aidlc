@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "play_id": "P1-BUYFLOW-001",
+  "source_prd_uri": "gs://aidlc-517320-aidlc-artifacts/plays/P1-BUYFLOW-001/02-define/prd.md",
+  "source_prd_sha256": "44a37af52815f8ef7528fadeb3009ff27a2a302a64f705caafa83e47ab4191fc",
+  "pinned_by": "pull-play-spec",
+  "source_twins": {
+    "intent.md": {
+      "path": ".sdd/source_twins/intent.md",
+      "sha256": "928d6cb2c2c7b4eb9f3b1bd3196a2e64cc2f124dfe08e9213592c2db0e660bb6"
+    },
+    "pricing_contract.md": {
+      "path": ".sdd/source_twins/pricing_contract.md",
+      "sha256": "cda6c9876d56a8d8da218d1f1469dbd21afe6f56831bbe8fffb234ba335170d6"
+    }
+  }
+}

@@ -2,12 +2,13 @@
 
 These repository-native rules govern all **Google Antigravity** agentic development, verification, and release actions touching `services/simpletelecom-buyflow/**`.
 
-## 1. Context Steward Spec-First Mandate (Zero-Retype Handoff)
-- Before modifying pricing logic, promo eligibility copy, telemetry emitters, or checkout UI in `services/simpletelecom-buyflow`, ALWAYS pull the canonical Markdown specification from `aidlc-mcp-server` via `get_latest_artifact(play_id="P1-BUYFLOW-001", artifact_type="prd")`.
+## 1. Context Steward Spec-First Mandate & `.sdd/` Source Twins
+- Before modifying pricing logic, promo eligibility copy, telemetry emitters, or checkout UI in `services/simpletelecom-buyflow`, ALWAYS pull the canonical Markdown specification from `aidlc-mcp-server` via `get_latest_artifact(play_id="P1-BUYFLOW-001", artifact_type="prd")` and verify SHA-256 pins in `.sdd/source_twins/manifest.json` (`intent.md`, `pricing_contract.md`).
 - Verify `integrity_verified == true` and record the returned `artifact_uri`, `gcs_generation`, and `sha256` in PR/review notes. Never retype or paraphrase regulated commercial eligibility copy from memory.
+- **VDG Golden Provenance Rule:** Never silently overwrite `services/simpletelecom-buyflow/testdata/output_golden.json` in agent loops. Every change must pass `services/simpletelecom-buyflow/tests/test_vdg_golden.py` against committed goldens unless explicitly approved by a human reviewer.
 
-## 2. Maker-Checker Separation & Blast-Radius Gates
-- Every Buyflow change MUST pass an independent **Maker-Checker** review (`maker-checker-review` skill covering PR Review + Security Reviewer checks) before deploying to Cloud Run or requesting gate approval.
+## 2. Elephant-Goldfish Maker-Checker Separation & Blast-Radius Gates
+- Every Buyflow change MUST pass an independent **Elephant-Goldfish** zero-context review (`maker-checker-review` skill auditing strictly against `.sdd/source_twins/`, VDG goldens, and `git diff` without reusing builder chat context) before deploying to Cloud Run or requesting gate approval.
 - Respect Tier 1 / Tier 2 / Tier 3 blast-radius gates via `request_gate_approval`:
   - Tier 1 (`LOW`): Auto-passed with audit trail.
   - Tier 2 (`MEDIUM`, e.g., `P1.3`): Async SLA review.

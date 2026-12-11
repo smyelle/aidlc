@@ -174,6 +174,8 @@
       }
     }
 
+    renderSecurityPosture(state.security_posture || []);
+    renderTrackSelector(play, state.track_metadata || null);
     renderStages(state.stages || [], play);
     renderGates(state.gates || []);
     renderEvalAgents(state.eval_agents || []);
@@ -181,6 +183,103 @@
     renderModelArmorFeed(state.model_armor_blocks || []);
     renderIncidents(state.incidents || []);
     renderEvents(state.recent_events || []);
+  }
+
+  function toneToPillClass(tone) {
+    if (tone === "success") {
+      return "pill pill-completed";
+    }
+    if (tone === "warning") {
+      return "pill pill-warning";
+    }
+    if (tone === "danger") {
+      return "pill pill-danger";
+    }
+    if (tone === "purple") {
+      return "pill pill-p0";
+    }
+    return "pill pill-info";
+  }
+
+  function renderSecurityPosture(layers) {
+    const strip = document.getElementById("security-posture-strip");
+    const summary = document.getElementById("security-posture-summary");
+    if (!strip) {
+      return;
+    }
+    if (!layers || layers.length === 0) {
+      strip.replaceChildren(el("div", "empty-state", "Loading 4-Layer Security Posture..."));
+      return;
+    }
+
+    const cards = layers.map(function (layer) {
+      const tone = layer.tone || "info";
+      const card = el("article", "security-layer-card tone-" + tone);
+      card.setAttribute("data-testid", "security-layer-" + layer.layer);
+
+      const head = el("div", "security-layer-head");
+      head.appendChild(el("span", "security-layer-title", layer.title || layer.layer));
+      head.appendChild(el("span", toneToPillClass(tone), layer.status || "ACTIVE"));
+      card.appendChild(head);
+
+      card.appendChild(el("div", "security-layer-detail", layer.detail || ""));
+
+      const badgeRow = el("div", "security-layer-badges");
+      (layer.badges || []).forEach(function (badge) {
+        const chip = el("span", "mono-chip", badge.label || "");
+        if (badge.id) {
+          chip.setAttribute("data-testid", badge.id);
+        }
+        badgeRow.appendChild(chip);
+      });
+      card.appendChild(badgeRow);
+      return card;
+    });
+
+    strip.replaceChildren.apply(strip, cards);
+
+    if (summary) {
+      const hasAlert = layers.some(function (l) {
+        return l.tone === "danger";
+      });
+      summary.textContent = hasAlert ? "4/4 Layers Active — Action Required" : "4/4 Layers Active";
+      summary.className = hasAlert ? "pill pill-danger" : "pill pill-completed";
+    }
+  }
+
+  function renderTrackSelector(play, trackMeta) {
+    const activeTrack = String((play && play.track) || (trackMeta && trackMeta.track) || "STANDARD").toUpperCase();
+    const trackBadge = document.getElementById("play-track-badge");
+    if (trackBadge) {
+      trackBadge.textContent = "Track: " + activeTrack;
+      trackBadge.className = activeTrack === "FAST"
+        ? "pill pill-completed"
+        : activeTrack === "DEEP"
+          ? "pill pill-p0"
+          : "pill pill-info";
+    }
+
+    ["FAST", "STANDARD", "DEEP"].forEach(function (trackKey) {
+      const btn = document.getElementById("track-btn-" + trackKey);
+      if (btn) {
+        btn.classList.toggle("is-selected", trackKey === activeTrack);
+      }
+    });
+
+    const summaryBar = document.getElementById("track-summary-text");
+    if (summaryBar && trackMeta) {
+      const syncText = trackMeta.sync_gates === 1 ? "1 sync pause" : trackMeta.sync_gates + " sync pauses";
+      summaryBar.textContent =
+        trackMeta.label +
+        " (" +
+        trackMeta.blast_radius +
+        " blast radius · " +
+        trackMeta.total_gates +
+        " total gates · " +
+        syncText +
+        " vs 41 legacy gates) — " +
+        trackMeta.summary;
+    }
   }
 
   function renderStages(stages, play) {
@@ -814,6 +913,32 @@
     }
   }
 
+  async function handleTrackChange(track) {
+    try {
+      const res = await apiJson("/api/play/track", {
+        method: "POST",
+        body: JSON.stringify({
+          play_id: DEFAULT_PLAY_ID,
+          track: track,
+        }),
+      });
+      const meta = res.track_metadata || {};
+      showBanner(
+        "Right-Sized Track updated to " +
+          res.track +
+          " (" +
+          (meta.total_gates !== undefined ? meta.total_gates : "") +
+          " gates, " +
+          (meta.sync_gates !== undefined ? meta.sync_gates : "") +
+          " sync pauses).",
+        "success"
+      );
+      await refreshState();
+    } catch (err) {
+      showBanner("Track update error: " + err.message, "danger");
+    }
+  }
+
   async function handleDemoReset() {
     try {
       const res = await apiJson("/api/demo/reset", { method: "POST" });
@@ -965,6 +1090,15 @@
         handleIncidentTrigger("P0_HOTFIX");
       });
     }
+
+    ["FAST", "STANDARD", "DEEP"].forEach(function (trackKey) {
+      const btn = document.getElementById("track-btn-" + trackKey);
+      if (btn) {
+        btn.addEventListener("click", function () {
+          handleTrackChange(trackKey);
+        });
+      }
+    });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
