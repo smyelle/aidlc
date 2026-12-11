@@ -81,7 +81,7 @@ Reset Firestore and the baseline Context Steward PRD v1 so every gate, Eval Sent
 ### 2.5 Arrange Browser Windows & Network Resilience Toggle
 
 - **Window 1 (Left):** `http://127.0.0.1:8081` — **Stage 00 Control Tower** (verify top bar displays `P1-BUYFLOW-001`, `ACTIVE`, `gemini-4-neon`, and `SSE: Connected`, with `Offline Demo Fallback` **unchecked**).
-- **Window 2 (Right, Tab 1):** **Gemini Enterprise** workspace app (Demo 2 — see `docs/GEMINI_ENTERPRISE_SETUP.md` for one-time Console click-through).
+- **Window 2 (Right, Tab 1):** **Gemini Enterprise** workspace app (`https://business.gemini.google/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9` — `global-gemini-enterprise`, licensed via `internal_gemini_ent_plus`, grounded on `simpletelecom-play1-knowledge` + `aidlc-mcp-server-collection_mcp_data`).
 - **Window 3 (Right, Tab 2):** `http://127.0.0.1:8082` — **SimpleTelecom Buyflow v2** checkout UI.
 - **Window 4 (Optional IDE):** **Google Antigravity** workspace open to `/Users/scottmyelle/dev/aidlc`.
 - **Conference Wi-Fi Fallback (`UJ-6`):** If conference Wi-Fi drops mid-demo, toggle the discreet **`Offline Demo Fallback`** switch in the Control Tower top bar. All UI controls and SSE updates immediately switch to isolated per-session local offline state without crashing or mutating live GCP data; toggle it back off once connectivity returns.
@@ -299,10 +299,11 @@ SELECT "dora_metrics", COUNT(*) FROM `aidlc-517320.aidlc_telemetry.dora_metrics`
 
 ---
 
-## 9. Manual Gemini Enterprise Console Setup Reference (Demo 2)
+## 9. Provisioned Gemini Enterprise / Gemini Agent (Sobi) Reference (Demo 2)
 
-Cloud Run deployment, IAM `roles/run.invoker` bindings, Pub/Sub OIDC push subscriptions, and the 3 synthetic SimpleTelecom docs (`scenarios/docs/simpletelecom_*.md`) are automated and ready. Complete the one-time **Gemini Enterprise** Console click-through steps in **`docs/GEMINI_ENTERPRISE_SETUP.md`** before running Demo 2 interactively:
+All Demo 2 backend resources are provisioned and verified live in `aidlc-517320` (`global`):
 
-1. Upload or sync the 3 synthetic `SimpleTelecom` docs into the `simpletelecom-play1-knowledge` Data Store (`docs/GEMINI_ENTERPRISE_SETUP.md` §3).
-2. Register `https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp` as a custom Streamable HTTP MCP tool authenticated via `service-1076501109559@gcp-sa-discoveryengine.iam.gserviceaccount.com` (`docs/GEMINI_ENTERPRISE_SETUP.md` §4).
-3. Create the **`SimpleTelecom AI-DLC Product & Commercialize Agent`** using the ready-to-paste system instructions and prompts (`docs/GEMINI_ENTERPRISE_SETUP.md` §6).
+1. **Licensed Gemini Enterprise App:** `global-gemini-enterprise` (`PROVISION_INTENT_SOBI` complete, `experienceState: LEGACY_AND_SOBI`, 6 active Service Extension bindings, `admin@scottmyelle.altostrat.com` assigned to `internal_gemini_ent_plus`). Open at `https://business.gemini.google/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9`.
+2. **Play 1 Knowledge Grounding (`3/3` docs indexed & verified):** `simpletelecom-play1-knowledge` indexed from `gs://aidlc-517320-aidlc-artifacts/knowledge/play1/`.
+3. **Agent Registry & Custom MCP Connector (`ACTIVE`, 6/6 actions enabled):** `aidlc-mcp-server` registered in Agent Registry (`--functional-type=mcp-server` + global `tool-spec`), connected via `aidlc-mcp-server-collection` (`aidlc-mcp-server-collection_mcp_data`), and attached to `global-gemini-enterprise` + Sobi Gemini Agent (`agent-15484952299080755365`).
+4. **Live Verification Suite:** Run `.venv/bin/pytest -v tests/integration/test_gemini_enterprise_live.py` to verify Sobi bindings, RAG grounding, Agent Registry MCP registration, and IAM enforcement end-to-end. *(Note: if presenting from the Gemini Enterprise UI and a browser OAuth/Connector action confirmation dialog appears, approve once in the UI—or use the IAM-authenticated CLI backup in §3 Step 1.1 to trigger the exact same live MCP -> Model Armor -> GCS -> BigQuery -> Pub/Sub -> Control Tower SSE pipeline.)*

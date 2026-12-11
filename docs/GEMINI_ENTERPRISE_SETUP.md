@@ -19,10 +19,12 @@ All endpoints and identities below are live and verified in Argolis project `aid
 | **MCP Streamable HTTP Endpoint URL** | `https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp` |
 | **Health Check URL (IAM-Authenticated)** | `https://aidlc-mcp-server-1076501109559.us-central1.run.app/health` |
 | **Gemini Enterprise / Discovery Engine Service Agent** | `service-1076501109559@gcp-sa-discoveryengine.iam.gserviceaccount.com` |
-| **Gemini Enterprise App ID (`global`)** | `simpletelecom-aidlc-enterprise-app` (`SimpleTelecom AI-DLC Enterprise App`) |
+| **Gemini Enterprise App ID (`global`, Sobi)** | `global-gemini-enterprise` (`sobi: ON`, `skills: ON`, `canvas: ON`) |
+| **Gemini Enterprise Web App URL** | `https://business.gemini.google/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9` *(alternate: `https://vertexaisearch.cloud.google.com/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9`)* |
 | **Play 1 Knowledge Data Store (`3/3` docs)** | `simpletelecom-play1-knowledge` (`gs://aidlc-517320-aidlc-artifacts/knowledge/play1/`) |
-| **Agent Registry MCP Server (`global`)** | `projects/aidlc-517320/locations/global/mcpServers/agentregistry-00000000-0000-0000-ee99-015c6626b9cf` |
-| **Custom MCP Data Connector (`ACTIVE`)** | `aidlc-mcp-server-collection` (`aidlc-mcp-server-collection_mcp_data`) |
+| **Agent Registry MCP Server (`global` & `us-central1`)** | `projects/aidlc-517320/locations/global/mcpServers/agentregistry-00000000-0000-0000-ee99-015c6626b9cf` *(native Cloud Run `--functional-type=mcp-server` projection in `us-central1`)* |
+| **Custom MCP Data Connector (`ACTIVE`, 6/6 actions enabled)** | `aidlc-mcp-server-collection` (`aidlc-mcp-server-collection_mcp_data`) |
+| **Sobi Universal Gemini Agent** | `projects/1076501109559/locations/global/agents/agent-15484952299080755365` (SPIFFE Identity + `agent-egress-policy` + 6 active Service Extension bindings) |
 | **Versioned Artifact Bucket (`Context Steward`)** | `gs://aidlc-517320-aidlc-artifacts` |
 | **BigQuery Telemetry Dataset** | `aidlc-517320:aidlc_telemetry` (`stage_events`, `gate_decisions`, `eval_scores`, `dora_metrics`) |
 | **Model Armor Policy Template** | `projects/aidlc-517320/locations/us-central1/templates/aidlc-policy-guard` |
