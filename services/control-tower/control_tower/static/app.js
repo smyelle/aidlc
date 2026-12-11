@@ -595,6 +595,151 @@
     feed.replaceChildren.apply(feed, items);
   }
 
+  function parseEventDetails(ev) {
+    if (ev && typeof ev.details === "object" && ev.details !== null) {
+      return ev.details;
+    }
+    if (ev && typeof ev.details_json === "string" && ev.details_json.trim()) {
+      try {
+        const parsed = JSON.parse(ev.details_json);
+        if (parsed && typeof parsed === "object") {
+          return parsed;
+        }
+      } catch (_err) {
+        // ignore malformed JSON
+      }
+    }
+    return {};
+  }
+
+  function formatEventClock(isoTs) {
+    if (!isoTs) {
+      return "";
+    }
+    try {
+      const dt = new Date(isoTs);
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+      }
+    } catch (_err) {
+      // fall through
+    }
+    return String(isoTs).slice(11, 19);
+  }
+
+  function describeEvent(ev) {
+    const details = parseEventDetails(ev);
+    const rawType =
+      ev.event_type ||
+      details.event_type ||
+      details.event ||
+      (ev.policy_status === "BLOCKED_MODEL_ARMOR"
+        ? "BLOCKED_MODEL_ARMOR"
+        : ev.artifact_uri
+          ? "ARTIFACT_PUBLISHED"
+          : "STAGE_EVENT");
+    const evType = String(rawType).toUpperCase();
+    const stage = ev.stage || ev.gate_code || details.gate_code || "";
+    const clock = formatEventClock(ev.event_ts);
+
+    let tone = "feed-item-info";
+    if (
+      evType.includes("BLOCKED") ||
+      evType.includes("P0") ||
+      evType.includes("REJECT") ||
+      evType.includes("BREAKER") ||
+      ev.policy_status === "BLOCKED_MODEL_ARMOR"
+    ) {
+      tone = "feed-item-danger";
+    } else if (evType.includes("VERIFY") || evType.includes("RETRY") || evType.includes("REQUEST")) {
+      tone = "feed-item-warning";
+    } else if (
+      evType === "CONVERSION_TELEMETRY" ||
+      evType === "ARTIFACT_PUBLISHED" ||
+      evType.includes("APPROVED") ||
+      evType.includes("RELEASED") ||
+      evType.includes("PROMOTED")
+    ) {
+      tone = "feed-item-success";
+    }
+
+    let detailText = "";
+    if (evType === "CONVERSION_TELEMETRY" || details.order_id) {
+      const parts = [];
+      if (details.order_id) {
+        parts.push("Order " + details.order_id);
+      }
+      if (details.plan_name || details.plan_id) {
+        parts.push(details.plan_name || details.plan_id);
+      }
+      if (typeof details.monthly_total === "number") {
+        parts.push("$" + details.monthly_total.toFixed(2) + "/mo");
+      }
+      if (details.promo_applied && typeof details.total_discount === "number") {
+        const code = details.promo_code ? " " + details.promo_code : "";
+        parts.push("-$" + details.total_discount.toFixed(2) + code);
+      }
+      if (details.customer_email_masked) {
+        parts.push(details.customer_email_masked);
+      }
+      detailText = parts.join(" · ");
+    } else if (evType === "BLOCKED_MODEL_ARMOR" || ev.policy_status === "BLOCKED_MODEL_ARMOR") {
+      const filters = Array.isArray(details.matched_filters)
+        ? details.matched_filters.join(", ")
+        : "";
+      detailText = filters
+        ? "Model Armor blocked write (" + filters + ")"
+        : "Model Armor blocked unsafe payload before GCS write";
+    } else if (evType === "DEMO_RESET") {
+      detailText = "Play 1 baseline restored (Stage 01 Discover docs, gates & eval counters)";
+    } else if (ev.artifact_uri) {
+      const fileName = String(ev.artifact_uri).split("/").pop() || ev.artifact_uri;
+      const shaText = ev.artifact_sha256 ? " · SHA-256 " + shortSha(ev.artifact_sha256) : "";
+      const surf = ev.actor_surface ? " via " + ev.actor_surface : "";
+      detailText = "Published " + fileName + shaText + surf;
+    } else if (ev.gate_code || details.gate_code) {
+      const gCode = ev.gate_code || details.gate_code;
+      const dec = ev.decision || details.decision || evType;
+      const who = ev.decided_by || details.decided_by;
+      detailText = "Gate " + gCode + " " + dec + (who ? " by " + who : "");
+    } else if (ev.reason || details.reason) {
+      detailText = String(ev.reason || details.reason);
+    } else {
+      detailText = String(ev.agent_name || ev.model_id || "Live telemetry event");
+    }
+
+    const metaParts = [];
+    if (ev.agent_name) {
+      metaParts.push(ev.agent_name);
+    }
+    if (ev.actor_surface) {
+      metaParts.push(ev.actor_surface);
+    }
+    if (ev.model_id) {
+      metaParts.push(ev.model_id);
+    }
+    if (ev.policy_status) {
+      metaParts.push(ev.policy_status);
+    }
+    if (clock) {
+      metaParts.push(clock);
+    }
+
+    return {
+      evType: evType,
+      stage: stage,
+      tone: tone,
+      detailText: detailText,
+      metaText: metaParts.join(" · "),
+    };
+  }
+
+  let latestLiveEventId = null;
+
   function renderEvents(events) {
     const feed = document.getElementById("event-feed");
     if (!feed) {
@@ -606,15 +751,21 @@
     }
 
     const items = events.slice(0, 15).map(function (ev) {
-      const item = el("div", "feed-item feed-item-info");
+      const info = describeEvent(ev);
+      const isFresh = Boolean(latestLiveEventId && ev.event_id && ev.event_id === latestLiveEventId);
+      const item = el("div", "feed-item " + info.tone + (isFresh ? " feed-item-new" : ""));
+      item.setAttribute("data-testid", "event-feed-item");
+
       const head = el("div", "feed-head");
-      const evType = ev.event_type || ev.policy_status || "STAGE_EVENT";
-      head.appendChild(el("span", "", evType));
-      head.appendChild(el("span", "feed-meta", ev.stage || ev.gate_code || ""));
+      head.appendChild(el("span", "feed-title", info.evType));
+      head.appendChild(el("span", "feed-meta", info.stage));
       item.appendChild(head);
-      const summary = ev.agent_name || ev.decided_by || ev.reason || ev.artifact_uri || ev.model_id || "";
-      if (summary) {
-        item.appendChild(el("div", "feed-meta", String(summary)));
+
+      if (info.detailText) {
+        item.appendChild(el("div", "feed-detail", info.detailText));
+      }
+      if (info.metaText) {
+        item.appendChild(el("div", "feed-meta", info.metaText));
       }
       return item;
     });
@@ -997,9 +1148,23 @@
         }
         if (data.event_id) {
           seenEventIds.add(data.event_id);
+          latestLiveEventId = data.event_id;
           if (seenEventIds.size > 200) {
             seenEventIds.clear();
           }
+        }
+        const info = describeEvent(data);
+        if (
+          info.evType === "CONVERSION_TELEMETRY" ||
+          info.evType === "ARTIFACT_PUBLISHED" ||
+          info.evType === "BLOCKED_MODEL_ARMOR"
+        ) {
+          const bannerTone =
+            info.evType === "BLOCKED_MODEL_ARMOR" ? "danger" : "success";
+          showBanner(
+            "Live Pub/Sub -> SSE [" + info.evType + " · " + (info.stage || "LIVE") + "]: " + info.detailText,
+            bannerTone
+          );
         }
       } catch (_err) {
         // refresh regardless

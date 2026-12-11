@@ -17,8 +17,31 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import uuid
 from typing import Any
+
+logger = logging.getLogger(__name__)
+
+# Stage 01 Discover source documents seeded into GCS Context Steward so
+# Gemini Enterprise / Sobi can pull them directly via get_latest_artifact.
+STAGE01_DISCOVER_SOURCES: tuple[tuple[str, str, str], ...] = (
+    (
+        "q4_funnel_dropoff",
+        "knowledge/play1/simpletelecom_q4_funnel_dropoff.md",
+        "Analytics Lead",
+    ),
+    (
+        "autopay_commercial_brief",
+        "knowledge/play1/simpletelecom_autopay_commercial_brief.md",
+        "Commercialize Lead",
+    ),
+    (
+        "buyflow_a11y_ux_audit",
+        "knowledge/play1/simpletelecom_buyflow_a11y_ux_audit.md",
+        "UX & CRO Lead",
+    ),
+)
 
 from control_tower.constants import (
     DEFAULT_PLAY_ID,
@@ -381,6 +404,51 @@ def seed_demo_state(
 
         fs.collection("plays").document(DEFAULT_PLAY_ID).set(play_doc)
         fs.collection("artifacts").document(artifact_doc["doc_id"]).set(artifact_doc)
+
+        # Seed Stage 01 Discover source docs from GCS knowledge/play1/ into Context Steward
+        # so Gemini Enterprise (aidlc-mcp-sobi) can fetch them via get_latest_artifact after any reset.
+        seeded_discover_artifacts: list[str] = []
+        bucket = backend.storage_client.bucket(backend.env["artifact_bucket"])
+        for art_type, knowledge_path, role in STAGE01_DISCOVER_SOURCES:
+            try:
+                src_blob = bucket.blob(knowledge_path)
+                if not src_blob.exists():
+                    continue
+                md_text = src_blob.download_as_text(encoding="utf-8")
+                d_uri, d_gen, d_sha = backend.upload_gcs_artifact(
+                    play_id=DEFAULT_PLAY_ID,
+                    stage="01_DISCOVER",
+                    artifact_type=art_type,
+                    markdown_content=md_text,
+                    author_role=role,
+                )
+                d_doc_id = f"{DEFAULT_PLAY_ID}_{art_type}"
+                fs.collection("artifacts").document(d_doc_id).set(
+                    {
+                        "doc_id": d_doc_id,
+                        "play_id": DEFAULT_PLAY_ID,
+                        "stage": "01_DISCOVER",
+                        "artifact_type": art_type,
+                        "author_role": role,
+                        "actor_surface": "GEMINI_ENTERPRISE",
+                        "artifact_uri": d_uri,
+                        "gcs_generation": d_gen,
+                        "sha256": d_sha,
+                        "version": 1,
+                        "model_id": MODEL_ROUTING["orchestrator"],
+                        "policy_status": "PASS",
+                        "updated_at": now,
+                    }
+                )
+                seeded_discover_artifacts.append(art_type)
+            except Exception:
+                logger.warning(
+                    "Could not seed Stage 01 Discover artifact %s from %s",
+                    art_type,
+                    knowledge_path,
+                    exc_info=True,
+                )
+
         for doc_id, gate_doc in gates.items():
             fs.collection("gates").document(doc_id).set(gate_doc)
         for agent_key, agent_doc in eval_agents.items():

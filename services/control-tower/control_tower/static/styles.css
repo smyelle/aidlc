@@ -704,8 +704,8 @@ textarea {
 .feed-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 210px;
+  gap: 8px;
+  max-height: 300px;
   overflow-y: auto;
 }
 
@@ -713,11 +713,11 @@ textarea {
   background-color: var(--surface-alt);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: 9px 11px;
   font-size: 0.78rem;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .feed-item-danger {
@@ -730,6 +730,26 @@ textarea {
 
 .feed-item-info {
   border-left: 3px solid var(--accent);
+}
+
+.feed-item-success {
+  border-left: 3px solid var(--success);
+}
+
+.feed-item-new {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 12px rgba(79, 156, 255, 0.25);
+}
+
+.feed-title {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.feed-detail {
+  color: var(--text);
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .feed-head {

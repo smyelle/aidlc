@@ -16,7 +16,9 @@
 from __future__ import annotations
 
 import contextlib
+import hmac
 import logging
+import os
 from collections.abc import AsyncIterator
 from typing import Any, Callable
 
@@ -201,11 +203,43 @@ app = FastAPI(
 )
 
 
+def _extract_presented_api_key(request: Request) -> str:
+    """Extract an API key or Bearer token from standard auth headers."""
+    auth_header = request.headers.get("Authorization", "").strip()
+    if auth_header:
+        parts = auth_header.split(" ", 1)
+        if len(parts) == 2 and parts[0].lower() in {"bearer", "apikey"}:
+            return parts[1].strip()
+        return auth_header
+    for header_name in ("X-API-Key", "X-Goog-Api-Key"):
+        value = request.headers.get(header_name, "").strip()
+        if value:
+            return value
+    return ""
+
+
 @app.middleware("http")
 async def request_context_and_security_headers(
     request: Request, call_next: Callable[[Request], Any]
 ) -> Response:
-    """Apply per-request X-Aidlc-Offline override and strict HTTP security headers."""
+    """Enforce optional Agent Identity API-key auth, offline floor, and security headers."""
+    required_key = os.environ.get("SOBI_MCP_API_KEY", "").strip()
+    if required_key:
+        presented = _extract_presented_api_key(request)
+        if not presented or not hmac.compare_digest(presented, required_key):
+            logger.warning(
+                "Rejected unauthenticated request to %s (header_names=%s)",
+                request.url.path,
+                sorted(request.headers.keys()),
+            )
+            response = JSONResponse(
+                content={"detail": "Unauthorized"},
+                status_code=401,
+            )
+            for header_name, header_val in SECURITY_HEADERS.items():
+                response.headers[header_name] = header_val
+            return response
+
     # Offline floor: X-Aidlc-Offline: true may opt a live process into offline mode,
     # but a header MUST NEVER force an AIDLC_OFFLINE=true process into live GCP mode.
     offline_hdr = request.headers.get("X-Aidlc-Offline", "").strip().lower()

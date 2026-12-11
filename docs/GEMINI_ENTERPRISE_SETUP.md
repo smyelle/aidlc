@@ -395,23 +395,31 @@ Paste this prompt into **Gemini Enterprise** while keeping the Stage 00 Control 
 ```text
 Act as the SimpleTelecom Product Manager for Play 1 (play_id: P1-BUYFLOW-001).
 
-Using our three uploaded SimpleTelecom Q4 2026 documents (Q4 Funnel Drop-Off Report, Auto-Pay Commercial Brief, and Buyflow Step 3 CRO & A11y UX Audit):
-1. Synthesize a complete, developer-ready Markdown PRD for "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo" targeting Buyflow Step 3 (`simpletelecom-buyflow` v2).
-   - Include: Problem Statement (38.0% Step 3 drop-off, 11.5% mobile attach, 42.0% Auto-Pay enrollment), Target KPIs, Exact SKU & Promo Pricing Truth Table (`fiber-300` $49.99, `fiber-500` $69.99, `fiber-1000` $89.99, `Unlimited 5G Mobile Line` $35.00, -$10.00 Auto-Pay, -$15.00 Bundle bonus = -$25.00/mo for 24 months), Verbatim Eligibility Copy, API Contracts (`GET /api/plans`, `POST /api/quote`, `POST /api/checkout`, `GET /api/telemetry`), WCAG 2.1 AA & Strict CSP Acceptance Criteria, and Stage 09 Operate Conversion Telemetry + Guardrail Watch (>15% drop P0 trigger).
-2. Publish the PRD to Context Steward by calling `publish_artifact` with:
+1. Fetch our three Stage 01 Discover source documents from Context Steward by calling `get_latest_artifact` on `aidlc-mcp-sobi` for `play_id: "P1-BUYFLOW-001"` with each of these three `artifact_type` values:
+   - "q4_funnel_dropoff"
+   - "autopay_commercial_brief"
+   - "buyflow_a11y_ux_audit"
+2. Grounded strictly in those three artifacts, synthesize a complete, developer-ready Markdown PRD for "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo" targeting Buyflow Step 3 (`simpletelecom-buyflow` v2):
+   - Problem Statement (38.0% Step 3 drop-off, 11.5% mobile attach, 42.0% Auto-Pay enrollment) & Target KPIs
+   - Exact SKU & Promo Pricing Truth Table (`fiber-300` $49.99, `fiber-500` $69.99, `fiber-1000` $89.99, `Unlimited 5G Mobile Line` $35.00, -$10.00 Auto-Pay, -$15.00 Bundle bonus = -$25.00/mo for 24 months)
+   - Verbatim 24-month Eligibility Copy
+   - API Contracts (`GET /api/plans`, `POST /api/quote`, `POST /api/checkout`, `GET /api/telemetry`)
+   - WCAG 2.1 AA & Strict CSP Acceptance Criteria
+   - Stage 09 Operate Conversion Telemetry & Guardrail Watch (>15% drop P0 trigger)
+3. Publish the PRD to Context Steward by calling `publish_artifact` on `aidlc-mcp-sobi` with:
    - play_id: "P1-BUYFLOW-001"
    - stage: "02_DEFINE"
    - artifact_type: "prd"
    - author_role: "Product Manager"
    - actor_surface: "GEMINI_ENTERPRISE"
    - agent_name: "Spec Writer"
-3. Open the Stage 02 Commercial & Scope sign-off gate by calling `request_gate_approval` with:
+4. Open the Stage 02 Commercial & Scope sign-off gate by calling `request_gate_approval` on `aidlc-mcp-sobi` with:
    - play_id: "P1-BUYFLOW-001"
    - gate_code: "P1.3"
    - blast_radius: "MEDIUM"
    - owner_role: "PRODUCT_LEAD"
    - summary: "Approve Play 1 Internet + Mobile Bundle Auto-Pay Promo PRD ($25/mo savings for 24 months) for Architecture & Build"
-4. Return a concise summary containing the returned `artifact_uri`, `sha256`, `version`, `policy_status`, and `P1.3` gate status.
+5. Return a concise summary containing the returned `artifact_uri`, `sha256`, `version`, `policy_status`, and `P1.3` gate status.
 ```
 
 **Expected Live Proof Moment:**

@@ -282,3 +282,24 @@ def test_offline_env_floor_cannot_be_overridden_to_live_by_header(
         resp = client.get("/healthz", headers={"X-Aidlc-Offline": "false"})
     assert resp.status_code == 200
     assert resp.json()["offline"] is True
+
+
+def test_sobi_mcp_api_key_fail_closed_enforcement(
+    isolated_mcp_backend: OfflineBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When SOBI_MCP_API_KEY is configured, unauthenticated or wrong tokens get HTTP 401."""
+    test_secret = "unit-test-ephemeral-sobi-bearer-value"
+    monkeypatch.setenv("SOBI_MCP_API_KEY", test_secret)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 401
+        assert (
+            client.get("/health", headers={"Authorization": "Bearer wrong"}).status_code
+            == 401
+        )
+        ok_bearer = client.get(
+            "/health", headers={"Authorization": f"Bearer {test_secret}"}
+        )
+        assert ok_bearer.status_code == 200
+        ok_x_api = client.get("/health", headers={"X-API-Key": test_secret})
+        assert ok_x_api.status_code == 200
