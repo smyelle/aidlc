@@ -18,12 +18,13 @@ Use this **Google Antigravity** skill when **Guardrail Watch** (`09 Operate`) de
 ## Workflow
 
 1. **Declare P0 Fast-Track via `aidlc-mcp-server`**
-   - Call MCP tool `trigger_backloop_or_p0`:
+   - Call MCP tool `trigger_backloop_or_p0` (set `spawn_child_workflow: true` when you want to mint a linked child `WF-YYYYMMDD-NNN` hotfix workflow row preserving the parent release row):
      ```json
      {
        "play_id": "P1-BUYFLOW-001",
        "mode": "P0_HOTFIX",
-       "reason": "Guardrail Watch: SimpleTelecom Buyflow verify-check HTTP 503 regression"
+       "reason": "Guardrail Watch: SimpleTelecom Buyflow verify-check HTTP 503 regression",
+       "spawn_child_workflow": true
      }
      ```
    - Confirm response returns `"status": "P0_FASTTRACK_ACTIVE"`, `"target_stage": "05_BUILD"`, `"p0_fasttrack": true`, and `"bypassed_stages": ["01_DISCOVER", "02_DEFINE", "03_DESIGN", "04_ARCHITECT"]`.

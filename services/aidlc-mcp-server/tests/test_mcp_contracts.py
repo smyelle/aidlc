@@ -272,6 +272,9 @@ def test_mcp_tool_signatures_and_ga_models_contract() -> None:
         "approve_gate": {"play_id", "gate_code", "approver_name", "decision"},
         "evaluate_and_promote_agent": {"agent_name", "shadow_score", "human_baseline_match"},
         "trigger_backloop_or_p0": {"play_id", "mode", "reason"},
+        "create_workflow_instance": {"title", "originator_name"},
+        "list_workflow_instances": {"status_filter", "limit"},
+        "update_stage_config": {"play_id", "stage", "actor_name"},
     }
     assert set(TOOL_REGISTRY.keys()) == set(expected_tools.keys())
     for tool_name, required_params in expected_tools.items():
@@ -288,3 +291,114 @@ def test_mcp_tool_signatures_and_ga_models_contract() -> None:
         "gemini-embedding-001",
         "claude-sonnet-5-5",
     }
+
+
+def test_multi_instance_workflow_lifecycle_and_release_contracts(tmp_path: Path) -> None:
+    """Verify create_workflow_instance, list_workflow_instances, update_stage_config, and release gates."""
+    schemas = parse_bq_schema(BQ_SCHEMA_SQL)
+    backend = OfflineBackend(
+        base_dir=str(tmp_path), bucket="aidlc-517320-aidlc-artifacts"
+    )
+
+    created1 = tools.create_workflow_instance(
+        title="Bundle Promo Experiment A",
+        originator_name="Maya Chen",
+        originator_role="Product Lead",
+        actor_surface="GEMINI_ENTERPRISE",
+        track="STANDARD",
+        promo_discount_usd=30.0,
+        promo_term_months=12,
+        backend=backend,
+    )
+    assert created1["status"] == "CREATED"
+    wf1 = created1["play_id"]
+    assert wf1.startswith("WF-")
+    assert "P1.6_PM" in created1["created_gates"]
+    assert "P1.6_ARCH" in created1["created_gates"]
+    assert "q4_funnel_dropoff" in created1["seeded_stage01_docs"]
+
+    # Stage 01 Discover docs are immediately readable via get_latest_artifact on new WF
+    s01 = tools.get_latest_artifact(wf1, "q4_funnel_dropoff", backend=backend)
+    assert s01["status"] == "OK"
+    assert s01["integrity_verified"] is True
+
+    # Create a second FAST-track workflow and verify newest-first ordering
+    created2 = tools.create_workflow_instance(
+        title="Fast UI Copy Tweak",
+        originator_name="Alex Rivera",
+        track="FAST",
+        backend=backend,
+    )
+    wf2 = created2["play_id"]
+    assert wf2 != wf1
+
+    listed = tools.list_workflow_instances(limit=10, backend=backend)
+    assert listed["status"] == "OK"
+    assert listed["count"] == 2
+    assert listed["workflows"][0]["play_id"] == wf2
+    assert listed["workflows"][1]["play_id"] == wf1
+
+    # Update stage configuration with strict schema validation
+    upd = tools.update_stage_config(
+        play_id=wf1,
+        stage="04_ARCHITECT",
+        actor_name="Devon Patel",
+        actor_role="Staff Architect",
+        config_updates={"avdh_mode": "MANDATORY_GATE", "coding_model": "gemini-4-neon"},
+        status_override="IN_PROGRESS",
+        backend=backend,
+    )
+    assert upd["status"] == "UPDATED"
+    assert upd["config"]["avdh_mode"] == "MANDATORY_GATE"
+
+    with pytest.raises(ValueError, match="Unsupported config keys"):
+        tools.update_stage_config(
+            play_id=wf1,
+            stage="04_ARCHITECT",
+            actor_name="Devon Patel",
+            config_updates={"bogus_field": "nope"},
+            backend=backend,
+        )
+
+    # Release promotion rejects invalid change tickets and unapproved Tier 3 gates
+    with pytest.raises(ValueError, match="CHG-YYYY-NNNN"):
+        tools.promote_workflow_release(wf1, "", backend=backend)
+
+    with pytest.raises(ValueError, match="Tier 3 governance sign-off required"):
+        tools.promote_workflow_release(wf1, "CHG-2026-4410", backend=backend)
+
+    # Approve split P1.6_PM + P1.6_ARCH -> promote wf1 -> then promote FAST wf2 to supersede wf1
+    tools.approve_gate(wf1, "P1.6_PM", "Maya Chen", "APPROVED", backend=backend)
+    tools.approve_gate(wf1, "P1.6_ARCH", "Devon Patel", "APPROVED", backend=backend)
+    rel1 = tools.promote_workflow_release(
+        wf1, "CHG-2026-4410", canary_pct=100, released_by="Samira Khan", backend=backend
+    )
+    assert rel1["status"] == "RELEASED"
+    assert rel1["active_release"]["promo_discount_usd"] == 30.0
+    assert rel1["active_release"]["promo_term_months"] == 12
+
+    rel2 = tools.promote_workflow_release(
+        wf2, "CHG-2026-4411", canary_pct=50, released_by="Samira Khan", backend=backend
+    )
+    assert rel2["active_release"]["superseded_play_id"] == wf1
+    wf1_doc = backend.get_doc("plays", wf1)
+    assert wf1_doc is not None and wf1_doc["status"] == "RELEASED_SUPERSEDED"
+
+    # Spawn child P0 hotfix workflow
+    p0_child = tools.trigger_backloop_or_p0(
+        wf2,
+        "P0_HOTFIX",
+        "Conversion drop >15%",
+        spawn_child_workflow=True,
+        backend=backend,
+    )
+    assert p0_child["play_id"] != wf2
+    assert p0_child["parent_play_id"] == wf2
+    assert p0_child["play_status"] == "P0_HOTFIX"
+
+    # Every BigQuery row emitted by all new tools must strictly match 02_bq_schema.sql
+    for table_name in ("stage_events", "dora_metrics"):
+        rows = backend.read_bq_rows(table_name)
+        assert len(rows) >= 1
+        for row in rows:
+            assert_row_matches_schema(row, schemas[table_name])

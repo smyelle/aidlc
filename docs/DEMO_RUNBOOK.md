@@ -13,9 +13,10 @@ All three Cloud Run services are deployed with `--no-allow-unauthenticated` (str
 
 | Service | Role / Surface | Deployed IAM-Authenticated Cloud Run URL | Local Demo Proxy URL |
 | :--- | :--- | :--- | :--- |
-| **`aidlc-mcp-server`** | Shared FastMCP Streamable HTTP Server (6 tools + Model Armor + Model Garden) | `https://aidlc-mcp-server-1076501109559.us-central1.run.app` *(MCP endpoint: `/mcp`)* | *(Invoked via IAM OIDC by Gemini Enterprise, Control Tower & Google Antigravity)* |
-| **`control-tower`** | **Demo 1:** Stage 00 Control Tower (10-stage SDLC graph + live Pub/Sub -> SSE) | `https://control-tower-66ssbqkdfq-uc.a.run.app` *(deterministic alias: `https://control-tower-1076501109559.us-central1.run.app`)* | `http://127.0.0.1:8081` |
-| **`simpletelecom-buyflow`** | **Demo 3:** Target SimpleTelecom Buyflow v2 Checkout Microservice | `https://simpletelecom-buyflow-1076501109559.us-central1.run.app` | `http://127.0.0.1:8082` |
+| **`aidlc-mcp-server`** | Shared FastMCP Streamable HTTP Server (9 tools + Model Armor + Model Garden + Release Promotion) | `https://aidlc-mcp-server-1076501109559.us-central1.run.app` *(MCP endpoint: `/mcp`)* | *(Invoked via IAM OIDC by Control Tower, Buyflow & Google Antigravity)* |
+| **`aidlc-mcp-sobi`** | Agent-Identity Auth-Manager MCP Endpoint for Gemini Enterprise (Sobi) | `https://aidlc-mcp-sobi-1076501109559.us-central1.run.app` *(fail-closed Secret Manager token auth)* | *(Bound via Agent Registry `aidlc-mcp-sobi-binding`)* |
+| **`control-tower`** | **Demo 1:** Stage 00 Control Tower v3 (`<=33vh` SVG Fleet Mini-Dashboard + Streaming Workflow Table + 10 Stage Accordions) | `https://control-tower-66ssbqkdfq-uc.a.run.app` *(deterministic alias: `https://control-tower-1076501109559.us-central1.run.app`)* | `http://127.0.0.1:8081` |
+| **`simpletelecom-buyflow`** | **Demo 3:** Target SimpleTelecom Buyflow v2 Checkout Microservice (`active_release` + `?play_id=` canary routing) | `https://simpletelecom-buyflow-1076501109559.us-central1.run.app` | `http://127.0.0.1:8082` |
 
 ---
 
@@ -67,12 +68,12 @@ curl -sf -H "Authorization: Bearer ${ID_TOKEN}" \
   https://aidlc-mcp-server-1076501109559.us-central1.run.app/health | python3 -m json.tool
 ```
 
-### 2.4 Reset Demo State to Clean Baseline
+### 2.4 Seed Baseline Fleet vs. Clean-Slate Hard Reset
 
-Reset Firestore and the baseline Context Steward PRD v1 so every gate, Eval Sentinel counter, and retry badge starts at the deterministic Play 1 baseline (`P1-BUYFLOW-001` at `02_DEFINE`, `Retry 0/2`, `P1.5` `AUTO_PASSED`, `P1.3` `PENDING`, `P1.6_PM` + `P1.6_ARCH` `PENDING`, `Spec Writer` at `18 runs / SHADOW`, `Offer Modeler` at `48 runs / ASSIST`):
-
-- **Option A (UI 1-Click):** Open `http://127.0.0.1:8081` in Chrome and click **`Reset Demo State`** in the top right.
-- **Option B (CLI):**
+Control Tower v3 separates non-destructive seeding from clean-slate wipes:
+- **`Seed Fleet` (Top Bar — Non-Destructive Default):** Ensures the 4 canonical SimpleTelecom historical/active workflows (`P1-BUYFLOW-001`, `WF-20261204-003` P0 Hotfix, `WF-20261129-002` Halted Tier-3 Margin Breach, `WF-20261118-001` Superseded Baseline v1) and 3 Stage `01 Discover` source docs exist **without** deleting newly created `WF-*` workflow submissions.
+- **`Hard Reset` (Confirmation Modal — Clean Slate):** Opens a `<dialog>` requiring `HARD_RESET` confirmation to clear transient custom `WF-*` Firestore docs back to the exact 4-instance baseline (never running BigQuery `DELETE` DML).
+- **CLI Equivalent:**
   ```bash
   cd /Users/scottmyelle/dev/aidlc
   PYTHONPATH="services/control-tower" .venv/bin/python infra/03_seed_demo_state.py
@@ -92,14 +93,14 @@ Reset Firestore and the baseline Context Steward PRD v1 so every gate, Eval Sent
 
 **Executive Narrative:** *"Business stakeholders in Gemini Enterprise and engineers in Google Antigravity never copy-paste specs across chat windows. Every artifact flows through one governed MCP server, gets scanned by Model Armor, lands as cryptographically hashed Markdown in GCS Context Steward, and drives real-time visibility in Stage 00 Control Tower."*
 
-### Step 1.1 — Business Surface (Demo 2: Gemini Enterprise)
-1. In **Gemini Enterprise**, open the **`SimpleTelecom AI-DLC Product & Commercialize Agent`** grounded on the 3 synthetic `SimpleTelecom` docs (`scenarios/docs/simpletelecom_*.md`) and connected to `https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp`.
-2. Paste **Live Demo Prompt 1** from `docs/GEMINI_ENTERPRISE_SETUP.md` §6.2 to synthesize the Play 1 PRD and call:
-   - `publish_artifact(play_id="P1-BUYFLOW-001", stage="02_DEFINE", artifact_type="prd", ...)`
-   - `request_gate_approval(play_id="P1-BUYFLOW-001", gate_code="P1.3", blast_radius="MEDIUM", ...)`
-3. **Live Visual Proof (Control Tower — `http://127.0.0.1:8081`):**
-   - Without refreshing the page, SSE pushes the Pub/Sub `aidlc-stage-events` and `aidlc-gate-events` updates live.
-   - Stage **`02 Define`** updates with the new GCS artifact version and 64-char SHA-256 hash, and the **Real-Time Event Stream (Pub/Sub -> SSE)** logs `ARTIFACT_PUBLISHED`.
+### Step 1.1 — Business Surface (Demo 2: Gemini Enterprise -> Persistent `WF-YYYYMMDD-NNN` Instance)
+1. In **Gemini Enterprise** (`https://business.gemini.google/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9`), paste **Live Demo Prompt 1** from `docs/GEMINI_ENTERPRISE_SETUP.md` §6.2 to:
+   - Call `create_workflow_instance(title="SimpleTelecom Q1 Internet + Mobile Auto-Pay Promo", originator_name="Maya Chen", track="STANDARD", promo_discount_usd=25.0, promo_term_months=24)` -> mints a brand-new `WF-YYYYMMDD-NNN` row and automatically seeds the 3 Stage `01 Discover` telemetry docs onto that workflow.
+   - Read the 3 Stage `01 Discover` source docs via `get_latest_artifact`, synthesize the grounded PRD, call `publish_artifact(..., stage="02_DEFINE", artifact_type="prd")`, and call `request_gate_approval(..., gate_code="P1.3", blast_radius="MEDIUM")`.
+2. **Live Visual Proof (Control Tower v3 — `http://127.0.0.1:8081`):**
+   - Without refreshing the page, the new `WF-YYYYMMDD-NNN` workflow row streams directly into **Row #1 (newest-first)** of the full-width Workflow Instances Table, and the top `<= 33vh` SVG Pipeline Donut increments live.
+   - Click the `WF-...` row to expand its **10-Stage Status Tile Strip** and **10 individual Stage Accordions (`01 Discover` -> `10 Learn`)**; open **`02 Define`** to inspect the live rendered Markdown PRD, GCS URI, and 64-char SHA-256 hash alongside `P1.3` gate controls.
+   - Promote the workflow in Stage **`07 Release`** with a valid `CHG-2026-4410` ticket once Tier 3 dual sign-off (`P1.6_PM` + `P1.6_ARCH` in Stage `04 Architect`) is approved, then click **`Open Buyflow for this Instance`** (`/?play_id=WF-...`) and watch customer checkout orders stream live into Stage **`09 Operate`** of that exact workflow row!
 
 *(CLI Backup if Demo 2 Console setup is skipped during a shorter talk track: invoke `publish_artifact` via IAM-authenticated `curl` against `https://aidlc-mcp-server-1076501109559.us-central1.run.app/api/tools/publish_artifact` to trigger the exact same live GCS + BigQuery + Pub/Sub -> Control Tower SSE cascade.)*
 

@@ -136,6 +136,8 @@ def calculate_quote(
     bundle_mobile: bool,
     autopay_enabled: bool,
     version: str = "v2",
+    promo_discount_usd: float | None = None,
+    promo_term_months: int | None = None,
 ) -> dict[str, Any]:
   """Compute deterministic monthly quote and promo eligibility breakdown."""
   plan = PLAN_MAP.get((plan_id or "").strip())
@@ -150,31 +152,66 @@ def calculate_quote(
   mobile_addon = MOBILE_ADDON_PRICE if bundle_mobile else Decimal("0.00")
   subtotal = base_internet + mobile_addon
 
+  is_custom_promo = (
+      normalized_version == "v2"
+      and (
+          (promo_discount_usd is not None and round(float(promo_discount_usd), 2) != 25.0)
+          or (promo_term_months is not None and int(promo_term_months) != 24)
+      )
+  )
+  resolved_total_promo = (
+      Decimal(str(round(float(promo_discount_usd), 2)))
+      if promo_discount_usd is not None
+      else (AUTOPAY_DISCOUNT_AMOUNT + BUNDLE_PROMO_BONUS_AMOUNT)
+  )
+  resolved_term = int(promo_term_months) if promo_term_months is not None else 24
+  resolved_bonus = max(Decimal("0.00"), resolved_total_promo - AUTOPAY_DISCOUNT_AMOUNT)
+  effective_autopay_amt = min(AUTOPAY_DISCOUNT_AMOUNT, resolved_total_promo) if is_custom_promo else AUTOPAY_DISCOUNT_AMOUNT
+
   autopay_discount = (
-      AUTOPAY_DISCOUNT_AMOUNT if autopay_enabled else Decimal("0.00")
+      effective_autopay_amt if autopay_enabled else Decimal("0.00")
   )
 
   bundle_promo_eligible = (
       normalized_version == "v2" and bundle_mobile and autopay_enabled
   )
   bundle_promo_discount = (
-      BUNDLE_PROMO_BONUS_AMOUNT if bundle_promo_eligible else Decimal("0.00")
+      resolved_bonus if bundle_promo_eligible else Decimal("0.00")
   )
   total_discount = autopay_discount + bundle_promo_discount
   monthly_total = max(Decimal("0.00"), subtotal - total_discount)
 
+  custom_code = (
+      f"AUTOPAY_BUNDLE_{int(resolved_total_promo)}"
+      if is_custom_promo
+      else BUNDLE_PROMO_CODE
+  )
+
   if bundle_promo_eligible:
     promo_applied = True
-    promo_code: str | None = BUNDLE_PROMO_CODE
-    eligibility_copy = BUNDLE_PROMO_ELIGIBILITY_COPY
+    promo_code: str | None = custom_code
+    eligibility_copy = (
+        f"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: "
+        f"Save ${_money(resolved_total_promo):.2f}/mo "
+        f"(${_money(effective_autopay_amt):.0f} Auto-Pay + ${_money(resolved_bonus):.0f} Bundle bonus) "
+        f"for {resolved_term} months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."
+        if is_custom_promo
+        else BUNDLE_PROMO_ELIGIBILITY_COPY
+    )
   elif autopay_enabled:
     promo_applied = False
     promo_code = AUTOPAY_ONLY_CODE
     if normalized_version == "v2":
       eligibility_copy = (
-          "Auto-Pay discount applied ($10.00/mo). Add Unlimited 5G Mobile Line "
-          "to unlock an additional $15.00/mo ($25.00/mo total savings) for 24 "
-          "months with the SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo."
+          f"Auto-Pay discount applied (${_money(effective_autopay_amt):.2f}/mo). Add Unlimited 5G Mobile Line "
+          f"to unlock an additional ${_money(resolved_bonus):.2f}/mo (${_money(resolved_total_promo):.2f}/mo total savings) "
+          f"for {resolved_term} months with the SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo."
+          if is_custom_promo
+          else (
+              "Auto-Pay discount applied ($10.00/mo). Add Unlimited 5G Mobile Line "
+              "to unlock an additional $15.00/mo ($25.00/mo total savings) for 24 "
+              "months with the SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo."
+          )
       )
     else:
       eligibility_copy = (
@@ -185,9 +222,15 @@ def calculate_quote(
     promo_code = None
     if normalized_version == "v2":
       eligibility_copy = (
-          "Enroll in Auto-Pay to unlock the SimpleTelecom Internet + Mobile "
-          "Bundle Auto-Pay Promo and save $25.00/mo ($10 Auto-Pay + $15 Bundle "
-          "bonus) for 24 months."
+          f"Enroll in Auto-Pay to unlock the SimpleTelecom Internet + Mobile "
+          f"Bundle Auto-Pay Promo and save ${_money(resolved_total_promo):.2f}/mo "
+          f"for {resolved_term} months."
+          if is_custom_promo
+          else (
+              "Enroll in Auto-Pay to unlock the SimpleTelecom Internet + Mobile "
+              "Bundle Auto-Pay Promo and save $25.00/mo ($10 Auto-Pay + $15 Bundle "
+              "bonus) for 24 months."
+          )
       )
     else:
       eligibility_copy = (
@@ -198,9 +241,15 @@ def calculate_quote(
     promo_code = None
     if normalized_version == "v2":
       eligibility_copy = (
-          "Bundle an Unlimited 5G Mobile Line with Auto-Pay to unlock the "
-          "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: save $25.00/mo "
-          "($10 Auto-Pay + $15 Bundle bonus) for 24 months."
+          f"Bundle an Unlimited 5G Mobile Line with Auto-Pay to unlock the "
+          f"SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: save ${_money(resolved_total_promo):.2f}/mo "
+          f"for {resolved_term} months."
+          if is_custom_promo
+          else (
+              "Bundle an Unlimited 5G Mobile Line with Auto-Pay to unlock the "
+              "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: save $25.00/mo "
+              "($10 Auto-Pay + $15 Bundle bonus) for 24 months."
+          )
       )
     else:
       eligibility_copy = (

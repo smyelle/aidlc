@@ -98,6 +98,11 @@ class MCPServerClient:
         url = f"{self.base_url}/api/config/model"
         return self._post_json(url, {"provider": provider, "probe": True})
 
+    def promote_release(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Invoke POST /api/workflows/release on IAM-authenticated aidlc-mcp-server."""
+        url = f"{self.base_url}/api/workflows/release"
+        return self._post_json(url, payload)
+
 
 _MCP_CLIENT = MCPServerClient()
 

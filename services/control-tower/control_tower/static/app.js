@@ -16,47 +16,119 @@
 
 "use strict";
 
-(function () {
-  const OFFLINE_STORAGE_KEY = "aidlc_offline_fallback";
-  const DEFAULT_PLAY_ID = "P1-BUYFLOW-001";
+(() => {
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
-  let currentState = null;
-  let eventSource = null;
-  let evalTimerHandle = null;
+  const STAGE_ORDER = [
+    { key: "01_DISCOVER", num: "01", short: "Discover" },
+    { key: "02_DEFINE", num: "02", short: "Define" },
+    { key: "03_DESIGN", num: "03", short: "Design" },
+    { key: "04_ARCHITECT", num: "04", short: "Architect" },
+    { key: "05_BUILD", num: "05", short: "Build" },
+    { key: "06_VERIFY", num: "06", short: "Verify" },
+    { key: "07_RELEASE", num: "07", short: "Release" },
+    { key: "08_COMMERCIALIZE", num: "08", short: "Comm." },
+    { key: "09_OPERATE", num: "09", short: "Operate" },
+    { key: "10_LEARN", num: "10", short: "Learn" },
+  ];
+
+  const STAGE_CONFIG_META = {
+    "01_DISCOVER": [
+      { key: "intake_id", label: "Intake ID", type: "text" },
+      { key: "business_unit", label: "Business Unit", type: "text" },
+      { key: "target_dropoff_reduction_pct", label: "Target Drop-Off Reduction (%)", type: "number", step: "0.5" },
+      { key: "discovery_hypothesis", label: "Discovery Hypothesis", type: "text", wide: true },
+    ],
+    "02_DEFINE": [
+      { key: "track", label: "Right-Sized Track", type: "select", options: ["FAST", "STANDARD", "DEEP"] },
+      { key: "promo_discount_usd", label: "Promo Discount ($/mo)", type: "number", step: "0.5" },
+      { key: "promo_term_months", label: "Promo Term (Months)", type: "number", step: "1" },
+      { key: "require_autopay", label: "Require Auto-Pay Enrollment", type: "checkbox" },
+      { key: "require_mobile_bundle", label: "Require Unlimited 5G Mobile Bundle", type: "checkbox" },
+    ],
+    "03_DESIGN": [
+      { key: "wcag_level", label: "WCAG Target", type: "select", options: ["A", "AA", "AAA"] },
+      { key: "ux_signoff_owner", label: "UX & CRO Sign-Off Owner", type: "text" },
+      { key: "csp_enforced", label: "Strict CSP (Zero Inline Scripts or Styles)", type: "checkbox" },
+    ],
+    "04_ARCHITECT": [
+      { key: "coding_model", label: "Coding & Spec Model", type: "select", options: ["gemini-4-neon", "gemini-4-carbon", "claude-sonnet-5-5"] },
+      { key: "model_armor_tier", label: "Model Armor Policy Tier", type: "select", options: ["STRICT", "STANDARD"] },
+      { key: "avdh_mode", label: "L4 AVDH Red-Team Mode", type: "select", options: ["ARMED", "MANDATORY_GATE"] },
+      { key: "architecture_notes", label: "Architecture & Blast-Radius Notes", type: "text", wide: true },
+    ],
+    "05_BUILD": [
+      { key: "target_service", label: "Target Service", type: "text" },
+      { key: "target_version", label: "Target Release Version", type: "text" },
+      { key: "commit_ref", label: "Git Commit / Branch Ref", type: "text" },
+      { key: "source_twins_sha256", label: ".sdd/ Source Twins SHA-256", type: "text", wide: true },
+    ],
+    "06_VERIFY": [
+      { key: "vdg_golden_cases_passed", label: "VDG Golden Vectors", type: "text" },
+      { key: "goldfish_review_status", label: "L2 Goldfish PR Review", type: "select", options: ["PENDING", "PASSED", "CHANGES_REQUESTED"] },
+      { key: "reviewer_session_id", label: "Zero-Context Reviewer ID", type: "text" },
+    ],
+    "07_RELEASE": [
+      { key: "change_ticket_id", label: "Change Ticket (CHG-YYYY-NNNN)", type: "text" },
+      { key: "canary_pct", label: "Traffic Rollout (%)", type: "select", options: ["10", "25", "50", "100"] },
+      { key: "release_status", label: "Release State", type: "select", options: ["UNRELEASED", "CANARY", "LIVE", "ROLLED_BACK"] },
+      { key: "released_by", label: "Release Steward", type: "text" },
+    ],
+    "08_COMMERCIALIZE": [
+      { key: "launch_channel", label: "Launch Channel", type: "text" },
+      { key: "target_attach_rate_pct", label: "Target Mobile Attach (%)", type: "number", step: "0.5" },
+      { key: "care_faq_enabled", label: "Retail & Care Agent FAQ Enabled", type: "checkbox" },
+    ],
+    "09_OPERATE": [
+      { key: "guardrail_drop_threshold_pct", label: "Guardrail Conversion Drop Trigger (%)", type: "number", step: "0.5" },
+      { key: "slo_latency_ms", label: "Checkout Quote SLO (ms)", type: "number", step: "10" },
+      { key: "auto_p0_fasttrack", label: "Auto-Fast-Track P0 Breach to 05 Build", type: "checkbox" },
+    ],
+    "10_LEARN": [
+      { key: "eval_target_agent", label: "Primary Eval Sentinel Target", type: "select", options: ["Spec Writer", "Offer Modeler", "Implementation", "Test Automation", "PR Review"] },
+      { key: "dora_idea_to_live_minutes", label: "Recorded Idea-to-Live (min)", type: "number", step: "0.5" },
+      { key: "retrospective_notes", label: "Post-Release Learnings", type: "text", wide: true },
+    ],
+  };
+
+  const STAGE_GATES_MAP = {
+    "02_DEFINE": ["P1.3"],
+    "03_DESIGN": ["P1.5"],
+    "04_ARCHITECT": ["P1.6_PM", "P1.6_ARCH", "P1.9"],
+    "06_VERIFY": ["P1.CB"],
+  };
+
+  const state = {
+    offline: false,
+    fleet: null,
+    detailsByPlayId: new Map(),
+    expandedWorkflowIds: new Set(),
+    expandedStagesByWorkflow: new Map(),
+    expandedArtifactBodies: new Set(),
+    dirtyFields: new Map(),
+    sortCol: "created_at",
+    sortDir: "desc",
+    filters: {
+      play_id: "",
+      title: "",
+      track: "",
+      stage: "",
+      status: "",
+      surface: "",
+      originator: "",
+    },
+    page: 1,
+    pageSize: 10,
+    sseSource: null,
+    lastSseSeq: 0,
+    refreshTimer: null,
+    flashedPlayIds: new Set(),
+    clearedEventsBeforeTs: "",
+  };
+
   let modelToggleSeq = 0;
-  const seenEventIds = new Set();
 
-  function isOfflineEnabled() {
-    try {
-      return window.sessionStorage.getItem(OFFLINE_STORAGE_KEY) === "true";
-    } catch (_err) {
-      return false;
-    }
-  }
-
-  function setOfflineEnabled(enabled) {
-    try {
-      window.sessionStorage.setItem(OFFLINE_STORAGE_KEY, enabled ? "true" : "false");
-    } catch (_err) {
-      // sessionStorage may be restricted in hardened contexts; continue gracefully.
-    }
-  }
-
-  function buildHeaders(extraHeaders) {
-    const headers = Object.assign({ "Content-Type": "application/json" }, extraHeaders || {});
-    if (isOfflineEnabled()) {
-      headers["X-Aidlc-Offline"] = "true";
-    }
-    return headers;
-  }
-
-  function buildUrl(path) {
-    if (!isOfflineEnabled()) {
-      return path;
-    }
-    const sep = path.includes("?") ? "&" : "?";
-    return path + sep + "offline=true";
-  }
+  // --- Safe DOM & SVG Builders (Strict CSP Compliant) ---
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -69,25 +141,60 @@
     return node;
   }
 
-  function showBanner(message, tone) {
+  function svgEl(tag, attrs) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== undefined && v !== null) {
+          node.setAttribute(k, String(v));
+        }
+      }
+    }
+    return node;
+  }
+
+  function formatShortTs(iso) {
+    if (!iso) {
+      return "—";
+    }
+    const s = String(iso);
+    if (s.length >= 19) {
+      return s.slice(0, 10) + " " + s.slice(11, 19) + "Z";
+    }
+    return s;
+  }
+
+  function statusPillClass(status) {
+    const up = String(status || "").toUpperCase();
+    if (up === "LIVE_RELEASE" || up === "LIVE") {
+      return "pill pill-live-release";
+    }
+    if (up === "ACTIVE" || up === "COMPLETED" || up === "APPROVED" || up === "AUTO_PASSED" || up === "PASSED") {
+      return "pill pill-completed";
+    }
+    if (up === "IN_PROGRESS" || up === "CANARY") {
+      return "pill pill-in-progress";
+    }
+    if (up === "PAUSED_GATE" || up === "ESCALATED_HUMAN" || up === "PENDING") {
+      return "pill pill-warning";
+    }
+    if (up === "HALTED_GATE" || up === "BLOCKED" || up === "REJECTED" || up === "CHANGES_REQUESTED") {
+      return "pill pill-blocked";
+    }
+    if (up === "P0_HOTFIX" || up === "SKIPPED_P0") {
+      return "pill pill-p0";
+    }
+    return "pill pill-muted";
+  }
+
+  function showBanner(message, tone = "success") {
     const banner = document.getElementById("action-banner");
-    if (!banner) {
+    const textEl = document.getElementById("action-banner-text");
+    if (!banner || !textEl) {
       return;
     }
-    const textNode = document.getElementById("action-banner-text");
-    if (textNode) {
-      textNode.textContent = message;
-    } else {
-      banner.textContent = message;
-    }
-    banner.classList.remove("hidden", "banner-success", "banner-warning", "banner-danger");
-    if (tone === "success") {
-      banner.classList.add("banner-success");
-    } else if (tone === "warning") {
-      banner.classList.add("banner-warning");
-    } else if (tone === "danger") {
-      banner.classList.add("banner-danger");
-    }
+    textEl.textContent = message;
+    banner.className = `action-banner banner-${tone}`;
   }
 
   function hideBanner() {
@@ -97,1150 +204,1728 @@
     }
   }
 
-  function statusPillClass(status) {
-    const norm = String(status || "").toUpperCase();
-    if (norm === "COMPLETED" || norm === "ACTIVE" || norm === "APPROVED" || norm === "AUTO_PASSED" || norm === "ACT") {
-      return "pill pill-completed";
+  // --- Reactive Button Wrapper with Live Elapsed Timer ---
+
+  async function runWithButtonTimer(btn, busyPrefix, asyncFn) {
+    if (!btn || btn.disabled) {
+      return null;
     }
-    if (norm === "IN_PROGRESS" || norm === "ASSIST") {
-      return "pill pill-in-progress";
+    const originalText = btn.textContent;
+    const started = performance.now();
+    btn.disabled = true;
+    btn.classList.add("btn-loading");
+    btn.textContent = `${busyPrefix} (0.0s)`;
+    const intervalId = window.setInterval(() => {
+      const sec = ((performance.now() - started) / 1000).toFixed(1);
+      btn.textContent = `${busyPrefix} (${sec}s)`;
+    }, 100);
+    try {
+      return await asyncFn(() => ((performance.now() - started) / 1000).toFixed(1));
+    } finally {
+      window.clearInterval(intervalId);
+      btn.disabled = false;
+      btn.classList.remove("btn-loading");
+      btn.textContent = originalText;
     }
-    if (norm === "PAUSED_GATE" || norm === "PENDING" || norm === "SHADOW") {
-      return "pill pill-warning";
-    }
-    if (norm === "BLOCKED" || norm === "REJECTED" || norm === "HALTED_GATE" || norm === "ESCALATED_HUMAN" || norm === "BLOCKED_MODEL_ARMOR") {
-      return "pill pill-danger";
-    }
-    if (norm === "SKIPPED_P0" || norm === "P0_HOTFIX") {
-      return "pill pill-p0";
-    }
-    return "pill pill-pending";
   }
 
-  function shortSha(sha) {
-    if (!sha) {
-      return "";
+  // --- Authenticated / Offline-Aware API Client ---
+
+  function apiHeaders(extra = {}) {
+    const h = { "Content-Type": "application/json", ...extra };
+    if (state.offline) {
+      h["X-Aidlc-Offline"] = "true";
     }
-    return String(sha).slice(0, 12);
+    return h;
   }
 
-  async function apiJson(path, options) {
-    const opts = Object.assign({ method: "GET" }, options || {});
-    opts.headers = buildHeaders(opts.headers);
-    const resp = await fetch(buildUrl(path), opts);
-    const data = await resp.json().catch(function () {
-      return {};
-    });
+  async function apiGet(path) {
+    const resp = await fetch(path, { headers: apiHeaders() });
     if (!resp.ok) {
-      throw new Error(data.detail || "Request failed (" + resp.status + ")");
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const body = await resp.json();
+        detail = body.detail || detail;
+      } catch (_err) {
+        // ignore parse error
+      }
+      throw new Error(detail);
     }
-    return data;
+    return resp.json();
   }
 
-  async function refreshState() {
-    const data = await apiJson("/api/state?play_id=" + encodeURIComponent(DEFAULT_PLAY_ID));
-    currentState = data;
-    renderDashboard(data);
+  async function apiPost(path, payload = {}) {
+    const resp = await fetch(path, {
+      method: "POST",
+      headers: apiHeaders(),
+      body: JSON.stringify(payload),
+    });
+    let body = {};
+    try {
+      body = await resp.json();
+    } catch (_err) {
+      body = {};
+    }
+    if (!resp.ok) {
+      throw new Error(body.detail || `Request failed (HTTP ${resp.status})`);
+    }
+    return body;
   }
 
-  function renderDashboard(state) {
-    if (!state) {
+  function resolveBuyflowHref(rawBuyflowUrl, playId) {
+    let base = rawBuyflowUrl || "http://127.0.0.1:8082";
+    if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+      base = `${window.location.protocol}//${window.location.hostname}:8082`;
+    }
+    return playId ? `${base.replace(/\/$/, "")}/?play_id=${encodeURIComponent(playId)}` : base;
+  }
+
+  // --- 4 Pure-DOM SVG Fleet Operations Mini-Dashboard Renderers ---
+
+  function renderPipelineDonut(pipeline) {
+    const slot = document.getElementById("svg-pipeline-donut");
+    const legend = document.getElementById("pipeline-legend");
+    const totalPill = document.getElementById("metric-total-workflows");
+    if (!slot || !legend) {
       return;
     }
-    const play = state.play || {};
-    const modelCfg = state.model_config || {};
+    const p = pipeline || { total: 0, live_release: 0, active: 0, paused_gate: 0, halted: 0, p0_hotfix: 0, completed: 0 };
+    if (totalPill) {
+      totalPill.textContent = `${p.total} Instance${p.total === 1 ? "" : "s"}`;
+    }
+
+    const svg = svgEl("svg", { viewBox: "0 0 100 100", class: "svg-chart", role: "img", "aria-label": "Workflow Pipeline Status Donut" });
+    const radius = 36;
+    const circ = 2 * Math.PI * radius;
+    svg.appendChild(svgEl("circle", { cx: 50, cy: 50, r: radius, fill: "none", stroke: "#1d2945", "stroke-width": 12 }));
+
+    const segments = [
+      { label: "Live Release", count: p.live_release || 0, color: "#14b8a6", swatch: "swatch-live" },
+      { label: "Active", count: p.active || 0, color: "#4f9cff", swatch: "swatch-active" },
+      { label: "Gate Paused", count: p.paused_gate || 0, color: "#f59e0b", swatch: "swatch-paused" },
+      { label: "Halted", count: p.halted || 0, color: "#ef4444", swatch: "swatch-halted" },
+      { label: "P0 Hotfix", count: p.p0_hotfix || 0, color: "#a78bfa", swatch: "swatch-p0" },
+      { label: "Done / Sup.", count: p.completed || 0, color: "#22c55e", swatch: "swatch-done" },
+    ];
+
+    const denom = Math.max(1, segments.reduce((acc, s) => acc + s.count, 0));
+    let offsetAcc = 0;
+    for (const seg of segments) {
+      if (seg.count <= 0) {
+        continue;
+      }
+      const len = (seg.count / denom) * circ;
+      svg.appendChild(
+        svgEl("circle", {
+          cx: 50,
+          cy: 50,
+          r: radius,
+          fill: "none",
+          stroke: seg.color,
+          "stroke-width": 12,
+          "stroke-dasharray": `${len.toFixed(2)} ${(circ - len).toFixed(2)}`,
+          "stroke-dashoffset": (-offsetAcc).toFixed(2),
+          transform: "rotate(-90 50 50)",
+        })
+      );
+      offsetAcc += len;
+    }
+
+    const centerVal = svgEl("text", { x: 50, y: 49, "text-anchor": "middle", fill: "#e6edf7", "font-size": "18", "font-weight": "700" });
+    centerVal.textContent = String(p.total || 0);
+    const centerSub = svgEl("text", { x: 50, y: 62, "text-anchor": "middle", fill: "#93a5c4", "font-size": "8.5" });
+    centerSub.textContent = "FLEET";
+    svg.append(centerVal, centerSub);
+    slot.replaceChildren(svg);
+
+    const legendNodes = [];
+    for (const seg of segments) {
+      if (seg.count === 0 && seg.label === "P0 Hotfix") {
+        continue;
+      }
+      const row = el("div", "legend-item");
+      const left = el("span", "legend-left");
+      left.append(el("span", `legend-swatch ${seg.swatch}`), el("span", "", seg.label));
+      row.append(left, el("span", "legend-val", seg.count));
+      legendNodes.push(row);
+    }
+    legend.replaceChildren(...legendNodes);
+  }
+
+  function renderDoraSparkline(dora) {
+    const slot = document.getElementById("svg-dora-sparkline");
+    const strip = document.getElementById("dora-kpi-strip");
+    const leadPill = document.getElementById("metric-avg-lead");
+    if (!slot || !strip) {
+      return;
+    }
+    const d = dora || { avg_lead_time_minutes: 22.9, avg_p0_mttr_minutes: 11.8, pending_gates: 0, avg_gate_wait_seconds: 0, points: [] };
+    if (leadPill) {
+      leadPill.textContent = `${d.avg_lead_time_minutes}m Avg Lead`;
+    }
+
+    const pts = (d.points && d.points.length > 0)
+      ? d.points
+      : [
+          { play_id: "WF-1", minutes: 34.0 },
+          { play_id: "WF-3", minutes: 11.8 },
+          { play_id: "P1", minutes: 24.5 },
+        ];
+
+    const w = 240;
+    const h = 66;
+    const padX = 14;
+    const padY = 10;
+    const maxMin = Math.max(45, ...pts.map((p) => Number(p.minutes || 0)));
+
+    const coords = pts.map((pt, idx) => {
+      const x = pts.length === 1 ? w / 2 : padX + (idx * (w - padX * 2)) / (pts.length - 1);
+      const y = h - padY - (Number(pt.minutes || 0) / maxMin) * (h - padY * 2);
+      return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), pt };
+    });
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "svg-chart", role: "img", "aria-label": "DORA Lead Time Sparkline" });
+    svg.appendChild(svgEl("line", { x1: padX, y1: h - padY, x2: w - padX, y2: h - padY, stroke: "#253456", "stroke-width": 1 }));
+    svg.appendChild(svgEl("line", { x1: padX, y1: padY, x2: w - padX, y2: padY, stroke: "#1b2742", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+
+    if (coords.length >= 2) {
+      const areaPts = [
+        `${coords[0].x},${h - padY}`,
+        ...coords.map((c) => `${c.x},${c.y}`),
+        `${coords[coords.length - 1].x},${h - padY}`,
+      ].join(" ");
+      svg.appendChild(svgEl("polygon", { points: areaPts, fill: "rgba(79, 156, 255, 0.16)" }));
+      svg.appendChild(
+        svgEl("polyline", {
+          points: coords.map((c) => `${c.x},${c.y}`).join(" "),
+          fill: "none",
+          stroke: "#4f9cff",
+          "stroke-width": 2.2,
+        })
+      );
+    }
+
+    for (const c of coords) {
+      svg.appendChild(
+        svgEl("circle", {
+          cx: c.x,
+          cy: c.y,
+          r: 3.6,
+          fill: c.pt.p0_fasttrack ? "#a78bfa" : "#22c55e",
+          stroke: "#080d1a",
+          "stroke-width": 1.2,
+        })
+      );
+    }
+    slot.replaceChildren(svg);
+
+    const k1 = el("span", "mini-kpi-item");
+    k1.append(el("span", "", "P0 MTTR: "), el("strong", "", `${d.avg_p0_mttr_minutes}m`));
+    const k2 = el("span", "mini-kpi-item");
+    k2.append(el("span", "", "Open Gates: "), el("strong", "", String(d.pending_gates)));
+    const k3 = el("span", "mini-kpi-item");
+    k3.append(el("span", "", "SLA Wait: "), el("strong", "", `${d.avg_gate_wait_seconds}s`));
+    strip.replaceChildren(k1, k2, k3);
+  }
+
+  function renderAutonomyGauge(autonomy) {
+    const slot = document.getElementById("svg-autonomy-gauge");
+    const legend = document.getElementById("autonomy-legend");
+    const pill = document.getElementById("metric-autonomy-idx");
+    if (!slot || !legend) {
+      return;
+    }
+    const a = autonomy || { total_agents: 5, shadow: 3, assist: 2, act: 0, fleet_agreement_pct: 86.6, readiness_index_pct: 54.0 };
+    if (pill) {
+      pill.textContent = `${a.fleet_agreement_pct}% Match`;
+    }
+
+    const arcLen = Math.PI * 42;
+    const filled = Math.max(0, Math.min(100, Number(a.readiness_index_pct || 0))) * (arcLen / 100);
+    const svg = svgEl("svg", { viewBox: "0 0 120 78", class: "svg-chart", role: "img", "aria-label": "Eval Sentinel Fleet Autonomy Gauge" });
+    svg.appendChild(
+      svgEl("path", {
+        d: "M 18 64 A 42 42 0 0 1 102 64",
+        fill: "none",
+        stroke: "#1d2945",
+        "stroke-width": 10,
+        "stroke-linecap": "round",
+      })
+    );
+    svg.appendChild(
+      svgEl("path", {
+        d: "M 18 64 A 42 42 0 0 1 102 64",
+        fill: "none",
+        stroke: "#a78bfa",
+        "stroke-width": 10,
+        "stroke-linecap": "round",
+        "stroke-dasharray": `${filled.toFixed(2)} ${arcLen.toFixed(2)}`,
+      })
+    );
+    const valTxt = svgEl("text", { x: 60, y: 54, "text-anchor": "middle", fill: "#e6edf7", "font-size": "15", "font-weight": "700" });
+    valTxt.textContent = `${a.readiness_index_pct}%`;
+    const subTxt = svgEl("text", { x: 60, y: 67, "text-anchor": "middle", fill: "#93a5c4", "font-size": "8" });
+    subTxt.textContent = "AUTONOMY";
+    svg.append(valTxt, subTxt);
+    slot.replaceChildren(svg);
+
+    const items = [
+      { label: "ACT Tier", val: a.act, cls: "swatch-done" },
+      { label: "ASSIST Tier", val: a.assist, cls: "swatch-active" },
+      { label: "SHADOW Tier", val: a.shadow, cls: "swatch-p0" },
+    ];
+    legend.replaceChildren(
+      ...items.map((it) => {
+        const r = el("div", "legend-item");
+        const l = el("span", "legend-left");
+        l.append(el("span", `legend-swatch ${it.cls}`), el("span", "", it.label));
+        r.append(l, el("span", "legend-val", it.val));
+        return r;
+      })
+    );
+  }
+
+  function renderSecurityAndCommerce(secComm, posture) {
+    const slot = document.getElementById("svg-security-bars");
+    const strip = document.getElementById("security-posture-strip");
+    const summaryPill = document.getElementById("security-posture-summary");
+    if (!slot || !strip) {
+      return;
+    }
+    const sc = secComm || { layers_enforced: 4, model_armor_blocks: 0, total_orders: 0, bundle_orders: 0, monthly_revenue_usd: 0 };
+    if (summaryPill) {
+      summaryPill.textContent = `${sc.layers_enforced}/4 Layers · ${sc.total_orders} Orders`;
+    }
+
+    const svg = svgEl("svg", { viewBox: "0 0 240 56", class: "svg-chart", role: "img", "aria-label": "4-Layer Security and Buyflow Conversion Bars" });
+    const layers = posture || [];
+    const barColors = { success: "#22c55e", info: "#4f9cff", warning: "#f59e0b", danger: "#ef4444", purple: "#a78bfa" };
+    layers.slice(0, 4).forEach((layer, idx) => {
+      const bx = 6 + idx * 58;
+      svg.appendChild(svgEl("rect", { x: bx, y: 6, width: 52, height: 18, rx: 4, fill: "#162039", stroke: barColors[layer.tone] || "#22c55e", "stroke-width": 1.2 }));
+      const txt = svgEl("text", { x: bx + 26, y: 18, "text-anchor": "middle", fill: "#e6edf7", "font-size": "8.5", "font-weight": "700" });
+      txt.textContent = `${layer.layer}: OK`;
+      svg.appendChild(txt);
+    });
+
+    // Conversion attach progress bar
+    svg.appendChild(svgEl("rect", { x: 6, y: 33, width: 228, height: 14, rx: 4, fill: "#152038" }));
+    const ratio = sc.total_orders > 0 ? Math.min(1, sc.bundle_orders / sc.total_orders) : 0.45;
+    svg.appendChild(svgEl("rect", { x: 6, y: 33, width: Math.max(24, Math.round(228 * ratio)), height: 14, rx: 4, fill: "#14b8a6" }));
+    const convTxt = svgEl("text", { x: 120, y: 43, "text-anchor": "middle", fill: "#ffffff", "font-size": "8.5", "font-weight": "700" });
+    convTxt.textContent = `Buyflow: ${sc.total_orders} orders · $${Number(sc.monthly_revenue_usd || 0).toFixed(2)}/mo · Armor Blocks: ${sc.model_armor_blocks}`;
+    svg.appendChild(convTxt);
+    slot.replaceChildren(svg);
+
+    const chips = layers.map((layer) => {
+      const chip = el("span", `sec-mini-chip tone-${layer.tone || "success"}`, `${layer.layer} ${layer.status}`);
+      chip.title = layer.detail || "";
+      return chip;
+    });
+    strip.replaceChildren(...chips);
+  }
+
+  // --- Topbar & Drawer Fleet Controls Rendering ---
+
+  function renderTopbarAndDrawer(fleet) {
+    const rel = fleet.active_release || {};
+    const activePlayId = rel.active_play_id || "P1-BUYFLOW-001";
+    const ticket = rel.change_ticket_id ? ` · ${rel.change_ticket_id}` : "";
 
     const playIdBadge = document.getElementById("play-id-badge");
     if (playIdBadge) {
-      playIdBadge.textContent = play.play_id || DEFAULT_PLAY_ID;
+      playIdBadge.textContent = `Active: ${activePlayId}${ticket}`;
+    }
+    const statusBadge = document.getElementById("play-status-badge");
+    if (statusBadge) {
+      statusBadge.textContent = rel.release_status || "LIVE";
+      statusBadge.className = statusPillClass(rel.release_status || "LIVE");
+    }
+    const trackBadge = document.getElementById("play-track-badge");
+    const activeWf = (fleet.workflows || []).find((w) => w.play_id === activePlayId);
+    const activeTrack = String((activeWf && activeWf.track) || rel.track || "STANDARD").toUpperCase();
+    if (trackBadge) {
+      trackBadge.textContent = `Track: ${activeTrack}`;
     }
 
-    const playStatusBadge = document.getElementById("play-status-badge");
-    if (playStatusBadge) {
-      playStatusBadge.textContent = play.status || "ACTIVE";
-      playStatusBadge.className = statusPillClass(play.status || "ACTIVE");
+    const activeBuyflowLink = document.getElementById("open-active-buyflow-link");
+    if (activeBuyflowLink) {
+      activeBuyflowLink.href = resolveBuyflowHref(fleet.buyflow_url, "");
     }
 
-    const playTitle = document.getElementById("play-title-text");
-    if (playTitle) {
-      playTitle.textContent = play.title || "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo";
-    }
-
+    const mcfg = fleet.model_config || {};
     const modelBadge = document.getElementById("active-model-badge");
     if (modelBadge) {
-      const effective = modelCfg.effective_coding_model || "gemini-4-neon";
-      modelBadge.textContent = modelCfg.fallback_used
-        ? effective + " (fallback)"
-        : effective;
+      modelBadge.textContent = mcfg.effective_coding_model || "gemini-4-neon";
     }
 
-    const retryBadge = document.getElementById("retry-counter-badge");
-    if (retryBadge) {
-      const retryCount = Number(play.retry_count || 0);
-      if (play.circuit_breaker_open) {
-        retryBadge.textContent = "CIRCUIT BREAKER OPEN (" + retryCount + "/2)";
-        retryBadge.className = "pill pill-danger";
-      } else {
-        retryBadge.textContent = "Retry " + retryCount + "/2";
-        retryBadge.className = retryCount > 0 ? "pill pill-warning" : "pill pill-info";
+    // Drawer Track Buttons
+    for (const t of ["FAST", "STANDARD", "DEEP"]) {
+      const b = document.getElementById(`track-btn-${t}`);
+      if (b) {
+        b.classList.toggle("is-selected", t === activeTrack);
       }
     }
-
-    renderSecurityPosture(state.security_posture || []);
-    renderTrackSelector(play, state.track_metadata || null);
-    renderStages(state.stages || [], play);
-    renderGates(state.gates || []);
-    renderEvalAgents(state.eval_agents || []);
-    renderModelGarden(modelCfg);
-    renderModelArmorFeed(state.model_armor_blocks || []);
-    renderIncidents(state.incidents || []);
-    renderEvents(state.recent_events || []);
-  }
-
-  function toneToPillClass(tone) {
-    if (tone === "success") {
-      return "pill pill-completed";
-    }
-    if (tone === "warning") {
-      return "pill pill-warning";
-    }
-    if (tone === "danger") {
-      return "pill pill-danger";
-    }
-    if (tone === "purple") {
-      return "pill pill-p0";
-    }
-    return "pill pill-info";
-  }
-
-  function renderSecurityPosture(layers) {
-    const strip = document.getElementById("security-posture-strip");
-    const summary = document.getElementById("security-posture-summary");
-    if (!strip) {
-      return;
-    }
-    if (!layers || layers.length === 0) {
-      strip.replaceChildren(el("div", "empty-state", "Loading 4-Layer Security Posture..."));
-      return;
+    const trackMeta = (fleet.available_tracks || []).find((x) => x.track === activeTrack);
+    const trackSummary = document.getElementById("track-summary-text");
+    if (trackSummary && trackMeta) {
+      trackSummary.textContent = `${trackMeta.label} (${trackMeta.blast_radius} blast radius · ${trackMeta.total_gates} gates · ${trackMeta.sync_gates} sync pauses)`;
     }
 
-    const cards = layers.map(function (layer) {
-      const tone = layer.tone || "info";
-      const card = el("article", "security-layer-card tone-" + tone);
-      card.setAttribute("data-testid", "security-layer-" + layer.layer);
-
-      const head = el("div", "security-layer-head");
-      head.appendChild(el("span", "security-layer-title", layer.title || layer.layer));
-      head.appendChild(el("span", toneToPillClass(tone), layer.status || "ACTIVE"));
-      card.appendChild(head);
-
-      card.appendChild(el("div", "security-layer-detail", layer.detail || ""));
-
-      const badgeRow = el("div", "security-layer-badges");
-      (layer.badges || []).forEach(function (badge) {
-        const chip = el("span", "mono-chip", badge.label || "");
-        if (badge.id) {
-          chip.setAttribute("data-testid", badge.id);
-        }
-        badgeRow.appendChild(chip);
-      });
-      card.appendChild(badgeRow);
-      return card;
-    });
-
-    strip.replaceChildren.apply(strip, cards);
-
-    if (summary) {
-      const hasAlert = layers.some(function (l) {
-        return l.tone === "danger";
-      });
-      summary.textContent = hasAlert ? "4/4 Layers Active — Action Required" : "4/4 Layers Active";
-      summary.className = hasAlert ? "pill pill-danger" : "pill pill-completed";
-    }
-  }
-
-  function renderTrackSelector(play, trackMeta) {
-    const activeTrack = String((play && play.track) || (trackMeta && trackMeta.track) || "STANDARD").toUpperCase();
-    const trackBadge = document.getElementById("play-track-badge");
-    if (trackBadge) {
-      trackBadge.textContent = "Track: " + activeTrack;
-      trackBadge.className = activeTrack === "FAST"
-        ? "pill pill-completed"
-        : activeTrack === "DEEP"
-          ? "pill pill-p0"
-          : "pill pill-info";
-    }
-
-    ["FAST", "STANDARD", "DEEP"].forEach(function (trackKey) {
-      const btn = document.getElementById("track-btn-" + trackKey);
-      if (btn) {
-        btn.classList.toggle("is-selected", trackKey === activeTrack);
-      }
-    });
-
-    const summaryBar = document.getElementById("track-summary-text");
-    if (summaryBar && trackMeta) {
-      const syncText = trackMeta.sync_gates === 1 ? "1 sync pause" : trackMeta.sync_gates + " sync pauses";
-      summaryBar.textContent =
-        trackMeta.label +
-        " (" +
-        trackMeta.blast_radius +
-        " blast radius · " +
-        trackMeta.total_gates +
-        " total gates · " +
-        syncText +
-        " vs 41 legacy gates) — " +
-        trackMeta.summary;
-    }
-  }
-
-  function renderStages(stages, play) {
-    const container = document.getElementById("stage-graph");
-    if (!container) {
-      return;
-    }
-    const nodes = [];
-    stages.forEach(function (stage) {
-      const card = el("article", "stage-card");
-      card.setAttribute("data-testid", "stage-card-" + stage.key);
-      if (stage.is_current) {
-        card.classList.add("stage-current");
-      }
-      if (stage.status === "COMPLETED") {
-        card.classList.add("stage-completed");
-      } else if (stage.status === "IN_PROGRESS") {
-        card.classList.add("stage-in-progress");
-      } else if (stage.status === "BLOCKED") {
-        card.classList.add("stage-blocked");
-      } else if (stage.status === "SKIPPED_P0") {
-        card.classList.add("stage-skipped");
-      }
-
-      const head = el("div", "stage-card-head");
-      head.appendChild(el("span", "stage-title", stage.label));
-      head.appendChild(el("span", statusPillClass(stage.status), stage.status));
-      card.appendChild(head);
-
-      const meta = el("div", "stage-meta");
-      meta.appendChild(el("div", "", "Surface: " + stage.surface));
-      meta.appendChild(el("div", "", "Agent: " + stage.default_agent));
-      meta.appendChild(el("span", "mono-chip", stage.model_id));
-
-      if (stage.last_artifact_sha256) {
-        meta.appendChild(el("span", "mono-chip", "SHA-256: " + shortSha(stage.last_artifact_sha256)));
-      }
-      if (play.p0_fasttrack && stage.key === "05_BUILD") {
-        meta.appendChild(el("span", "pill pill-p0", "P0 FAST-TRACK ACTIVE"));
-      }
-      if (play.retry_count > 0 && stage.key === "05_BUILD") {
-        meta.appendChild(el("span", "pill pill-warning", "Back-Loop Retry #" + play.retry_count));
-      }
-      card.appendChild(meta);
-      nodes.push(card);
-    });
-    container.replaceChildren.apply(container, nodes);
-  }
-
-  function renderGates(gates) {
-    const container = document.getElementById("gate-queue");
-    const lockBadge = document.getElementById("p16-lock-status");
-    if (!container) {
-      return;
-    }
-
-    // Update split P1.6 dual sign-off lock status badge
-    const p16Gates = gates.filter(function (g) {
-      return g.gate_code === "P1.6_PM" || g.gate_code === "P1.6_ARCH";
-    });
-    if (lockBadge && p16Gates.length > 0) {
-      const approvedCount = p16Gates.filter(function (g) {
-        return g.decision === "APPROVED";
-      }).length;
-      const rejectedCount = p16Gates.filter(function (g) {
-        return g.decision === "REJECTED";
-      }).length;
-      if (rejectedCount > 0) {
-        lockBadge.textContent = "P1.6 Dual Lock: HALTED (Rejected)";
-        lockBadge.className = "pill pill-danger";
-      } else if (approvedCount === 2) {
-        lockBadge.textContent = "P1.6 Dual Lock: 2/2 Approved — Released";
-        lockBadge.className = "pill pill-completed";
-      } else if (approvedCount === 1) {
-        lockBadge.textContent = "P1.6 Dual Lock: 1/2 Approved — Still Paused";
-        lockBadge.className = "pill pill-warning";
-      } else {
-        lockBadge.textContent = "P1.6 Dual Lock: 0/2 Approved — Hard Pause";
-        lockBadge.className = "pill pill-warning";
-      }
-    }
-
-    if (gates.length === 0) {
-      container.replaceChildren(el("div", "empty-state", "No gates recorded for this play."));
-      return;
-    }
-
-    const cards = gates.map(function (gate) {
-      const card = el("div", "gate-card");
-      card.setAttribute("data-testid", "gate-card-" + gate.gate_code);
-
-      const info = el("div", "gate-info");
-      const headerRow = el("div", "gate-header-row");
-      headerRow.appendChild(el("strong", "", gate.gate_code));
-      headerRow.appendChild(
-        el("span", "pill pill-info", "Tier " + gate.gate_tier + " " + gate.blast_radius)
-      );
-      headerRow.appendChild(el("span", statusPillClass(gate.decision), gate.decision));
-      info.appendChild(headerRow);
-
-      info.appendChild(el("div", "gate-summary", gate.summary || ""));
-      const metaText = gate.decided_by
-        ? "Owner: " + gate.owner_role + " | Decided by: " + gate.decided_by + (gate.notes ? " (" + gate.notes + ")" : "")
-        : "Owner: " + gate.owner_role + (gate.required_pair && gate.required_pair.length ? " | Dual sign-off pair: " + gate.required_pair.join(" + ") : "");
-      info.appendChild(el("div", "gate-submeta", metaText));
-      card.appendChild(info);
-
-      if (gate.decision === "PENDING") {
-        const actions = el("div", "gate-actions");
-        const approveBtn = el("button", "btn btn-success", "Approve");
-        approveBtn.type = "button";
-        approveBtn.setAttribute("data-testid", "approve-gate-" + gate.gate_code);
-        approveBtn.addEventListener("click", function () {
-          handleGateDecision(gate.gate_code, "APPROVED");
-        });
-
-        const rejectBtn = el("button", "btn btn-danger", "Reject");
-        rejectBtn.type = "button";
-        rejectBtn.setAttribute("data-testid", "reject-gate-" + gate.gate_code);
-        rejectBtn.addEventListener("click", function () {
-          handleGateDecision(gate.gate_code, "REJECTED");
-        });
-
-        actions.appendChild(approveBtn);
-        actions.appendChild(rejectBtn);
-        card.appendChild(actions);
-      }
-
-      return card;
-    });
-
-    container.replaceChildren.apply(container, cards);
-  }
-
-  function renderEvalAgents(agents) {
-    const grid = document.getElementById("eval-agents-grid");
-    if (!grid) {
-      return;
-    }
-    if (agents.length === 0) {
-      grid.replaceChildren(el("div", "empty-state", "No Eval Sentinel agents seeded."));
-      return;
-    }
-
-    const cards = agents.map(function (agent) {
-      const card = el("div", "eval-card");
-      card.setAttribute("data-testid", "eval-card-" + agent.agent_key);
-
-      const head = el("div", "eval-card-head");
-      head.appendChild(el("span", "eval-agent-name", agent.agent_name));
-      const tierPill = el("span", statusPillClass(agent.current_tier), agent.current_tier);
-      tierPill.setAttribute("data-testid", "eval-tier-" + agent.agent_key);
-      head.appendChild(tierPill);
-      card.appendChild(head);
-
-      const targetRuns = agent.current_tier === "SHADOW" ? 20 : 50;
-      const runsRow = el("div", "eval-metric-row");
-      runsRow.appendChild(el("span", "", "Runs (" + agent.stage + ")"));
-      runsRow.appendChild(el("span", "", agent.total_runs + " / " + targetRuns));
-      card.appendChild(runsRow);
-
-      const runsBar = document.createElement("progress");
-      runsBar.className = "eval-progress";
-      runsBar.max = targetRuns;
-      runsBar.value = Math.min(Number(agent.total_runs || 0), targetRuns);
-      card.appendChild(runsBar);
-
-      const scoreRow = el("div", "eval-metric-row");
-      const metricLabel = agent.current_tier === "SHADOW"
-        ? "Agreement: " + Number(agent.avg_agreement_pct || 0).toFixed(1) + "% (>=85%)"
-        : "No-Rework: " + Number(agent.no_rework_pct || 0).toFixed(1) + "% (>=92%)";
-      scoreRow.appendChild(el("span", "", metricLabel));
-      scoreRow.appendChild(el("span", "", "Policy Blocks: " + Number(agent.critical_policy_blocks || 0)));
-      card.appendChild(scoreRow);
-
-      if (agent.blocking_reasons && agent.blocking_reasons.length > 0 && agent.current_tier !== "ACT") {
-        card.appendChild(el("div", "eval-reasons", agent.blocking_reasons.join(" • ")));
-      } else if (agent.current_tier === "ACT") {
-        card.appendChild(
-          el("div", "feed-meta", "Graduated to ACT" + (agent.promoted_by ? " by " + agent.promoted_by : ""))
-        );
-      }
-
-      if (agent.current_tier !== "ACT") {
-        const promoteBtn = el(
-          "button",
-          "btn btn-secondary",
-          agent.current_tier === "SHADOW" ? "Check / Promote to ASSIST" : "Promote to ACT (Exec Sign-Off)"
-        );
-        promoteBtn.type = "button";
-        promoteBtn.setAttribute("data-testid", "promote-agent-" + agent.agent_key);
-        promoteBtn.addEventListener("click", function () {
-          handlePromoteAgent(agent.agent_name);
-        });
-        card.appendChild(promoteBtn);
-      }
-
-      return card;
-    });
-
-    grid.replaceChildren.apply(grid, cards);
-  }
-
-  function renderModelGarden(cfg) {
+    // Drawer Model Garden
     const geminiBtn = document.getElementById("toggle-gemini-btn");
     const claudeBtn = document.getElementById("toggle-claude-btn");
-    const fallbackBadge = document.getElementById("model-fallback-badge");
-    const statusGrid = document.getElementById("model-garden-status");
-
-    const provider = (cfg.active_provider || "gemini").toLowerCase();
     if (geminiBtn && claudeBtn) {
-      geminiBtn.classList.toggle("is-selected", provider === "gemini");
-      claudeBtn.classList.toggle("is-selected", provider === "claude");
+      geminiBtn.classList.toggle("is-selected", mcfg.active_provider !== "claude");
+      claudeBtn.classList.toggle("is-selected", mcfg.active_provider === "claude");
+    }
+    const fbBadge = document.getElementById("model-fallback-badge");
+    if (fbBadge) {
+      fbBadge.classList.toggle("hidden", !mcfg.fallback_used);
+      if (mcfg.fallback_used) {
+        fbBadge.textContent = "Fallback -> gemini-4-neon";
+      }
+    }
+    const mgStatus = document.getElementById("model-garden-status");
+    if (mgStatus) {
+      const items = [
+        ["Effective Coding", mcfg.effective_coding_model || "gemini-4-neon"],
+        ["Orchestrator", mcfg.orchestrator_model || "gemini-4-carbon"],
+        ["Eval Batch", mcfg.eval_batch_model || "gemini-3.8-flash"],
+        ["Fast Router", mcfg.router_model || "gemini-3.5-flash-lite"],
+      ];
+      mgStatus.replaceChildren(
+        ...items.map(([k, v]) => {
+          const box = el("div", "model-kv");
+          box.append(el("div", "muted-meta", k), el("strong", "", v));
+          return box;
+        })
+      );
     }
 
-    if (fallbackBadge) {
-      if (cfg.fallback_used) {
-        fallbackBadge.textContent = "Fallback -> " + (cfg.effective_coding_model || "gemini-4-neon");
-        fallbackBadge.classList.remove("hidden");
-        fallbackBadge.className = "pill pill-warning";
+    // Drawer Model Armor Feed
+    const armorFeed = document.getElementById("model-armor-feed");
+    if (armorFeed) {
+      const blocks = fleet.model_armor_blocks || [];
+      if (blocks.length === 0) {
+        armorFeed.replaceChildren(el("div", "muted-meta", "0 policy blocks recorded in current state."));
       } else {
-        fallbackBadge.classList.add("hidden");
+        armorFeed.replaceChildren(
+          ...blocks.slice(0, 8).map((blk) => {
+            const item = el("div", "feed-item");
+            const left = el("div", "");
+            left.append(
+              el("strong", "", `${blk.play_id} · ${(blk.matched_filters || []).join(", ")}`),
+              el("div", "muted-meta", blk.redacted_excerpt || "Redacted payload")
+            );
+            item.append(left, el("span", "pill pill-blocked pill-xs", "BLOCKED"));
+            return item;
+          })
+        );
       }
     }
 
-    if (!statusGrid) {
-      return;
-    }
-
-    const pairs = [
-      ["Requested Coding Model", cfg.requested_coding_model || "gemini-4-neon"],
-      ["Effective Coding Model", cfg.effective_coding_model || "gemini-4-neon"],
-      ["Stage 00 Orchestrator", cfg.orchestrator_model || "gemini-4-carbon"],
-      ["Batch Eval Sentinel", cfg.eval_batch_model || "gemini-3.8-flash"],
-    ];
-
-    const items = pairs.map(function (pair) {
-      const box = el("div", "model-kv");
-      box.appendChild(el("span", "model-kv-label", pair[0]));
-      box.appendChild(el("span", "model-kv-value", pair[1]));
-      return box;
-    });
-
-    if (cfg.fallback_used && cfg.fallback_reason) {
-      const fbBox = el("div", "model-kv");
-      fbBox.appendChild(el("span", "model-kv-label", "Fallback Notice"));
-      fbBox.appendChild(el("span", "model-kv-value", cfg.fallback_reason));
-      items.push(fbBox);
-    }
-
-    statusGrid.replaceChildren.apply(statusGrid, items);
-  }
-
-  function renderModelArmorFeed(blocks) {
-    const feed = document.getElementById("model-armor-feed");
-    if (!feed) {
-      return;
-    }
-    if (!blocks || blocks.length === 0) {
-      feed.replaceChildren(
-        el("div", "empty-state", "No Model Armor blocks yet. Click 'Test Model Armor PII/Injection Block' to trigger live enforcement.")
+    // Drawer Eval Agents Grid
+    const evalGrid = document.getElementById("eval-agents-grid");
+    if (evalGrid) {
+      evalGrid.replaceChildren(
+        ...(fleet.eval_agents || []).map((ag) => {
+          const row = el("div", "eval-agent-row");
+          const left = el("div", "");
+          left.append(
+            el("strong", "", `${ag.agent_name} (${ag.stage})`),
+            el("div", "muted-meta", `${ag.total_runs} runs · ${ag.avg_agreement_pct}% agreement · ${ag.no_rework_pct}% no-rework`)
+          );
+          const right = el("div", "button-row");
+          right.appendChild(el("span", statusPillClass(ag.current_tier === "ACT" ? "LIVE" : ag.current_tier === "ASSIST" ? "IN_PROGRESS" : "PENDING"), ag.current_tier));
+          if (ag.current_tier !== "ACT") {
+            const promBtn = el("button", "btn btn-secondary btn-xs", "Promote Check");
+            promBtn.type = "button";
+            promBtn.dataset.testid = `promote-agent-${ag.agent_key}`;
+            promBtn.addEventListener("click", () => handlePromoteEvalAgent(ag.agent_name, promBtn));
+            right.appendChild(promBtn);
+          }
+          row.append(left, right);
+          return row;
+        })
       );
-      return;
     }
 
-    const items = blocks.map(function (blk) {
-      const item = el("div", "feed-item feed-item-danger");
-      item.setAttribute("data-testid", "model-armor-block-item");
-
-      const head = el("div", "feed-head");
-      head.appendChild(el("span", "", "BLOCKED_MODEL_ARMOR (" + (blk.template || "aidlc-policy-guard") + ")"));
-      head.appendChild(el("span", "pill pill-danger", (blk.matched_filters || []).join(", ") || "policy_match"));
-      item.appendChild(head);
-
-      item.appendChild(el("div", "", blk.redacted_excerpt || "[Redacted payload]"));
-      item.appendChild(
-        el("div", "feed-meta", (blk.stage || "02_DEFINE") + " • " + (blk.artifact_type || "prd") + " • " + (blk.event_ts || ""))
-      );
-      return item;
-    });
-    feed.replaceChildren.apply(feed, items);
+    // Drawer Event Stream
+    renderEventFeed(fleet.recent_events || []);
   }
 
-  function renderIncidents(incidents) {
-    const feed = document.getElementById("incident-feed");
-    if (!feed) {
-      return;
-    }
-    if (!incidents || incidents.length === 0) {
-      feed.replaceChildren(el("div", "empty-state", "No back-loop retries or P0 incidents recorded."));
-      return;
-    }
-
-    const items = incidents.map(function (inc) {
-      const isSevere = inc.mode === "P0_HOTFIX" || inc.circuit_breaker_open;
-      const item = el("div", "feed-item " + (isSevere ? "feed-item-danger" : "feed-item-warning"));
-      item.setAttribute("data-testid", "incident-item");
-
-      const head = el("div", "feed-head");
-      const label = inc.mode === "P0_HOTFIX"
-        ? "P0_HOTFIX -> " + (inc.target_stage || "05_BUILD")
-        : inc.circuit_breaker_open
-          ? "CIRCUIT BREAKER OPEN -> " + (inc.escalation_gate_code || "P1.CB")
-          : "VERIFY_RETRY #" + inc.retry_count + " -> 05_BUILD";
-      head.appendChild(el("span", "", label));
-      head.appendChild(el("span", isSevere ? "pill pill-danger" : "pill pill-warning", inc.mode));
-      item.appendChild(head);
-
-      item.appendChild(el("div", "", inc.reason || ""));
-      item.appendChild(el("div", "feed-meta", inc.event_ts || ""));
-      return item;
-    });
-    feed.replaceChildren.apply(feed, items);
-  }
-
-  function parseEventDetails(ev) {
-    if (ev && typeof ev.details === "object" && ev.details !== null) {
-      return ev.details;
-    }
-    if (ev && typeof ev.details_json === "string" && ev.details_json.trim()) {
-      try {
-        const parsed = JSON.parse(ev.details_json);
-        if (parsed && typeof parsed === "object") {
-          return parsed;
-        }
-      } catch (_err) {
-        // ignore malformed JSON
-      }
-    }
-    return {};
-  }
-
-  function formatEventClock(isoTs) {
-    if (!isoTs) {
-      return "";
-    }
-    try {
-      const dt = new Date(isoTs);
-      if (!Number.isNaN(dt.getTime())) {
-        return dt.toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        });
-      }
-    } catch (_err) {
-      // fall through
-    }
-    return String(isoTs).slice(11, 19);
-  }
-
-  function describeEvent(ev) {
-    const details = parseEventDetails(ev);
-    const rawType =
-      ev.event_type ||
-      details.event_type ||
-      details.event ||
-      (ev.policy_status === "BLOCKED_MODEL_ARMOR"
-        ? "BLOCKED_MODEL_ARMOR"
-        : ev.artifact_uri
-          ? "ARTIFACT_PUBLISHED"
-          : "STAGE_EVENT");
-    const evType = String(rawType).toUpperCase();
-    const stage = ev.stage || ev.gate_code || details.gate_code || "";
-    const clock = formatEventClock(ev.event_ts);
-
-    let tone = "feed-item-info";
-    if (
-      evType.includes("BLOCKED") ||
-      evType.includes("P0") ||
-      evType.includes("REJECT") ||
-      evType.includes("BREAKER") ||
-      ev.policy_status === "BLOCKED_MODEL_ARMOR"
-    ) {
-      tone = "feed-item-danger";
-    } else if (evType.includes("VERIFY") || evType.includes("RETRY") || evType.includes("REQUEST")) {
-      tone = "feed-item-warning";
-    } else if (
-      evType === "CONVERSION_TELEMETRY" ||
-      evType === "ARTIFACT_PUBLISHED" ||
-      evType.includes("APPROVED") ||
-      evType.includes("RELEASED") ||
-      evType.includes("PROMOTED")
-    ) {
-      tone = "feed-item-success";
-    }
-
-    let detailText = "";
-    if (evType === "CONVERSION_TELEMETRY" || details.order_id) {
-      const parts = [];
-      if (details.order_id) {
-        parts.push("Order " + details.order_id);
-      }
-      if (details.plan_name || details.plan_id) {
-        parts.push(details.plan_name || details.plan_id);
-      }
-      if (typeof details.monthly_total === "number") {
-        parts.push("$" + details.monthly_total.toFixed(2) + "/mo");
-      }
-      if (details.promo_applied && typeof details.total_discount === "number") {
-        const code = details.promo_code ? " " + details.promo_code : "";
-        parts.push("-$" + details.total_discount.toFixed(2) + code);
-      }
-      if (details.customer_email_masked) {
-        parts.push(details.customer_email_masked);
-      }
-      detailText = parts.join(" · ");
-    } else if (evType === "BLOCKED_MODEL_ARMOR" || ev.policy_status === "BLOCKED_MODEL_ARMOR") {
-      const filters = Array.isArray(details.matched_filters)
-        ? details.matched_filters.join(", ")
-        : "";
-      detailText = filters
-        ? "Model Armor blocked write (" + filters + ")"
-        : "Model Armor blocked unsafe payload before GCS write";
-    } else if (evType === "DEMO_RESET") {
-      detailText = "Play 1 baseline restored (Stage 01 Discover docs, gates & eval counters)";
-    } else if (ev.artifact_uri) {
-      const fileName = String(ev.artifact_uri).split("/").pop() || ev.artifact_uri;
-      const shaText = ev.artifact_sha256 ? " · SHA-256 " + shortSha(ev.artifact_sha256) : "";
-      const surf = ev.actor_surface ? " via " + ev.actor_surface : "";
-      detailText = "Published " + fileName + shaText + surf;
-    } else if (ev.gate_code || details.gate_code) {
-      const gCode = ev.gate_code || details.gate_code;
-      const dec = ev.decision || details.decision || evType;
-      const who = ev.decided_by || details.decided_by;
-      detailText = "Gate " + gCode + " " + dec + (who ? " by " + who : "");
-    } else if (ev.reason || details.reason) {
-      detailText = String(ev.reason || details.reason);
-    } else {
-      detailText = String(ev.agent_name || ev.model_id || "Live telemetry event");
-    }
-
-    const metaParts = [];
-    if (ev.agent_name) {
-      metaParts.push(ev.agent_name);
-    }
-    if (ev.actor_surface) {
-      metaParts.push(ev.actor_surface);
-    }
-    if (ev.model_id) {
-      metaParts.push(ev.model_id);
-    }
-    if (ev.policy_status) {
-      metaParts.push(ev.policy_status);
-    }
-    if (clock) {
-      metaParts.push(clock);
-    }
-
-    return {
-      evType: evType,
-      stage: stage,
-      tone: tone,
-      detailText: detailText,
-      metaText: metaParts.join(" · "),
-    };
-  }
-
-  let latestLiveEventId = null;
-  let eventFeedClearedBeforeTs = null;
-
-  function renderEvents(events) {
+  function renderEventFeed(events) {
     const feed = document.getElementById("event-feed");
     if (!feed) {
       return;
     }
-    const visibleEvents = (events || []).filter(function (ev) {
-      if (!eventFeedClearedBeforeTs) {
+    const filtered = events.filter((ev) => {
+      if (!state.clearedEventsBeforeTs) {
         return true;
       }
-      if (!ev || !ev.event_ts) {
-        return true;
-      }
-      return String(ev.event_ts) >= eventFeedClearedBeforeTs;
+      return String(ev.event_ts || "") > state.clearedEventsBeforeTs;
     });
-    if (visibleEvents.length === 0) {
-      feed.replaceChildren(
-        el(
-          "div",
-          "empty-state",
-          eventFeedClearedBeforeTs
-            ? "Event stream cleared. Waiting for new live Pub/Sub -> SSE events..."
-            : "Waiting for live Pub/Sub -> SSE events..."
-        )
+    if (filtered.length === 0) {
+      feed.replaceChildren(el("div", "muted-meta", "Listening for live Pub/Sub -> SSE workflow events..."));
+      return;
+    }
+    feed.replaceChildren(
+      ...filtered.slice(0, 20).map((ev) => {
+        const row = el("div", "feed-item");
+        const label = ev.event_type || ev.policy_status || "STAGE_EVENT";
+        const left = el("div", "");
+        left.append(
+          el("strong", "", `${label} · ${ev.play_id || ""}`),
+          el("div", "muted-meta", `${ev.stage || ""} · ${ev.agent_name || ev.actor_surface || ""}`)
+        );
+        row.append(left, el("span", "muted-meta", formatShortTs(ev.event_ts).slice(11)));
+        return row;
+      })
+    );
+  }
+
+  // --- Workflow Filtering, Sorting & Keyed Non-Destructive Table Reconciler ---
+
+  function getFilteredSortedWorkflows() {
+    const list = (state.fleet && state.fleet.workflows) ? [...state.fleet.workflows] : [];
+    const f = state.filters;
+    const filtered = list.filter((w) => {
+      if (f.play_id && !w.play_id.toLowerCase().includes(f.play_id.toLowerCase())) {
+        return false;
+      }
+      if (f.title) {
+        const hay = `${w.title} ${w.change_ticket_id || ""} ${w.intake_id || ""}`.toLowerCase();
+        if (!hay.includes(f.title.toLowerCase())) {
+          return false;
+        }
+      }
+      if (f.track && w.track !== f.track) {
+        return false;
+      }
+      if (f.stage && w.current_stage !== f.stage) {
+        return false;
+      }
+      if (f.status && w.status !== f.status) {
+        return false;
+      }
+      if (f.surface && w.actor_surface !== f.surface) {
+        return false;
+      }
+      if (f.originator && !w.originator_name.toLowerCase().includes(f.originator.toLowerCase())) {
+        return false;
+      }
+      return true;
+    });
+
+    const dir = state.sortDir === "asc" ? 1 : -1;
+    const col = state.sortCol;
+    filtered.sort((a, b) => {
+      const av = String(a[col] ?? "");
+      const bv = String(b[col] ?? "");
+      if (av === bv) {
+        return b.play_id.localeCompare(a.play_id);
+      }
+      return av.localeCompare(bv) * dir;
+    });
+    return filtered;
+  }
+
+  function populateWorkflowSummaryRow(tr, wf) {
+    const isExpanded = state.expandedWorkflowIds.has(wf.play_id);
+    tr.className = `workflow-row${isExpanded ? " is-expanded" : ""}${state.flashedPlayIds.has(wf.play_id) ? " row-stream-flash" : ""}`;
+    tr.dataset.playId = wf.play_id;
+    tr.dataset.testid = `workflow-row-${wf.play_id}`;
+    tr.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+
+    // 1. Workflow ID
+    const tdId = el("td", "");
+    const idWrap = el("div", "wf-id-cell");
+    idWrap.append(
+      el("span", "expand-chevron", isExpanded ? "▾" : "▸"),
+      el("span", "wf-id-code", wf.play_id)
+    );
+    if (wf.is_active_release) {
+      idWrap.appendChild(el("span", "pill pill-live-release pill-xs", "LIVE"));
+    }
+    if (wf.p0_fasttrack) {
+      idWrap.appendChild(el("span", "pill pill-p0 pill-xs", "P0"));
+    }
+    tdId.appendChild(idWrap);
+
+    // 2. Initiative Title & Promo Terms
+    const tdTitle = el("td", "");
+    tdTitle.appendChild(el("div", "wf-title-primary", wf.title));
+    const sub = el("div", "wf-title-sub");
+    sub.appendChild(el("span", "", `Promo -$${Number(wf.promo_discount_usd || 25).toFixed(2)}/mo · ${wf.promo_term_months} mos`));
+    if (wf.change_ticket_id) {
+      sub.appendChild(el("code", "", wf.change_ticket_id));
+    }
+    if (wf.parent_play_id) {
+      sub.appendChild(el("span", "pill pill-p0 pill-xs", `Parent: ${wf.parent_play_id}`));
+    }
+    tdTitle.appendChild(sub);
+
+    // 3. Track
+    const tdTrack = el("td", "");
+    tdTrack.appendChild(el("span", "pill pill-info pill-xs", wf.track));
+
+    // 4. 10-Stage Progress
+    const tdStage = el("td", "");
+    tdStage.appendChild(el("div", "", wf.current_stage));
+    const dots = el("div", "mini-stage-dots");
+    const stMap = wf.stage_statuses || {};
+    for (const stMeta of STAGE_ORDER) {
+      const stVal = stMap[stMeta.key] || "PENDING";
+      const dot = el("span", `stage-dot st-${stVal}`);
+      dot.title = `${stMeta.num} ${stMeta.short}: ${stVal}`;
+      dots.appendChild(dot);
+    }
+    tdStage.appendChild(dots);
+
+    // 5. Governance Status
+    const tdStatus = el("td", "");
+    const statusWrap = el("div", "button-row");
+    statusWrap.appendChild(el("span", statusPillClass(wf.status), wf.status));
+    if (wf.pending_gates_count > 0) {
+      statusWrap.appendChild(el("span", "pill pill-warning pill-xs", `${wf.pending_gates_count} Gate${wf.pending_gates_count === 1 ? "" : "s"}`));
+    }
+    tdStatus.appendChild(statusWrap);
+
+    // 6. Originator & Surface
+    const tdOrig = el("td", "");
+    tdOrig.append(
+      el("div", "", wf.originator_name),
+      el("div", "muted-meta", wf.actor_surface)
+    );
+
+    // 7. Created
+    const tdCreated = el("td", "muted-meta", formatShortTs(wf.created_at));
+
+    // 8. Updated
+    const tdUpdated = el("td", "muted-meta", formatShortTs(wf.updated_at));
+
+    tr.replaceChildren(tdId, tdTitle, tdTrack, tdStage, tdStatus, tdOrig, tdCreated, tdUpdated);
+  }
+
+  // --- Stage Accordion Evidence & Non-Destructive Controls Rendering ---
+
+  function buildEvidenceColumn(playId, stageObj, detail) {
+    const col = el("div", "acc-col");
+    col.dataset.role = "evidence-col";
+    col.appendChild(el("h4", "acc-col-title", "Viewable Evidence, Artifacts & Live Telemetry"));
+
+    // 1. Stage Artifacts + Viewable Markdown
+    const arts = stageObj.stage_artifacts || [];
+    if (arts.length > 0) {
+      const artBox = el("div", "evidence-box");
+      artBox.appendChild(el("strong", "", `Context Steward Artifacts (${arts.length})`));
+      arts.forEach((art, idx) => {
+        const card = el("div", "artifact-card");
+        const head = el("div", "artifact-card-head");
+        head.append(
+          el("strong", "", `${art.artifact_type} (v${art.version || 1}) · ${art.author_role || ""}`),
+          el("span", "pill pill-completed pill-xs", `sha256:${String(art.sha256 || "").slice(0, 12)}`)
+        );
+        card.appendChild(head);
+        card.appendChild(el("div", "artifact-uri", art.artifact_uri || ""));
+
+        if (art.markdown_content) {
+          const docKey = art.doc_id || `${playId}_${stageObj.key}_${idx}`;
+          if (idx === 0 && stageObj.key === "02_DEFINE") {
+            state.expandedArtifactBodies.add(docKey);
+          }
+          const isOpen = state.expandedArtifactBodies.has(docKey);
+          const pre = el("pre", `markdown-viewer${isOpen ? "" : " hidden"}`, art.markdown_content);
+          pre.dataset.testid = `markdown-viewer-${docKey}`;
+          const toggleBtn = el("button", "btn btn-secondary btn-xs", isOpen ? "Hide Markdown Content" : "View Markdown Content");
+          toggleBtn.type = "button";
+          toggleBtn.addEventListener("click", () => {
+            if (state.expandedArtifactBodies.has(docKey)) {
+              state.expandedArtifactBodies.delete(docKey);
+              pre.classList.add("hidden");
+              toggleBtn.textContent = "View Markdown Content";
+            } else {
+              state.expandedArtifactBodies.add(docKey);
+              pre.classList.remove("hidden");
+              toggleBtn.textContent = "Hide Markdown Content";
+            }
+          });
+          card.append(toggleBtn, pre);
+        }
+        artBox.appendChild(card);
+      });
+      col.appendChild(artBox);
+    } else {
+      const emptyBox = el("div", "evidence-box");
+      emptyBox.appendChild(el("span", "muted-meta", `No Markdown artifact published to ${stageObj.label} yet.`));
+      col.appendChild(emptyBox);
+    }
+
+    // 2. Stage-Scoped Governance Gate Audit History
+    const relevantCodes = STAGE_GATES_MAP[stageObj.key] || [];
+    const stageGates = (detail.gates || []).filter((g) => relevantCodes.includes(g.gate_code));
+    if (stageGates.length > 0) {
+      const gBox = el("div", "evidence-box");
+      gBox.appendChild(el("strong", "", "Governance Gate Decisions"));
+      for (const g of stageGates) {
+        const gc = el("div", "gate-item-card");
+        const gh = el("div", "gate-item-head");
+        gh.append(
+          el("strong", "", `${g.gate_code} (Tier ${g.gate_tier} · ${g.owner_role})`),
+          el("span", statusPillClass(g.decision), g.decision)
+        );
+        gc.appendChild(gh);
+        gc.appendChild(el("div", "muted-meta", g.summary || ""));
+        if (g.decided_by) {
+          gc.appendChild(el("div", "muted-meta", `Decided by ${g.decided_by} (${g.wait_seconds || 0}s wait) ${g.notes ? "— " + g.notes : ""}`));
+        }
+        gBox.appendChild(gc);
+      }
+      col.appendChild(gBox);
+    }
+
+    // 3. Stage 06 Verify VDG Goldens & Retry Log
+    if (stageObj.key === "06_VERIFY") {
+      const vBox = el("div", "evidence-box");
+      const cfg = stageObj.config || {};
+      vBox.append(
+        el("strong", "", "VDG 5-Artifact Grounding & L2 Goldfish PR Audit"),
+        el("div", "button-row", ""),
+        el("div", "muted-meta", `VDG Golden Cases: ${cfg.vdg_golden_cases_passed || "15/15"} · Goldfish Review: ${cfg.goldfish_review_status || "PASSED"} · Retries: ${detail.play.retry_count || 0}/2`)
       );
+      if ((detail.incidents || []).length > 0) {
+        for (const inc of detail.incidents.slice(0, 4)) {
+          vBox.appendChild(el("div", "muted-meta", `[${inc.mode}] ${inc.reason} (retry ${inc.retry_count})`));
+        }
+      }
+      col.appendChild(vBox);
+    }
+
+    // 4. Stage 07 Release Provenance
+    if (stageObj.key === "07_RELEASE") {
+      const rBox = el("div", "evidence-box");
+      const rCfg = stageObj.config || {};
+      rBox.append(
+        el("strong", "", "Release Governance & Canary Routing"),
+        el("div", "muted-meta", `Change Ticket: ${rCfg.change_ticket_id || "Pending CHG-YYYY-NNNN"} · Rollout: ${rCfg.canary_pct || 100}% · Status: ${rCfg.release_status || "UNRELEASED"}`),
+        el("div", "muted-meta", detail.is_active_release ? "Currently Governing Live SimpleTelecom Buyflow Traffic" : "Use Canary Deep-Link or Promote to govern default Buyflow traffic.")
+      );
+      col.appendChild(rBox);
+    }
+
+    // 5. Stage 09 Operate: Live Buyflow Checkout Orders Table
+    if (stageObj.key === "09_OPERATE") {
+      const oBox = el("div", "evidence-box");
+      const orders = detail.orders || [];
+      oBox.appendChild(el("strong", "", `Live Buyflow Checkout Conversions for ${playId} (${orders.length})`));
+      const tbl = el("table", "orders-mini-table");
+      tbl.dataset.testid = `stage09-orders-table-${playId}`;
+      const thead = el("thead", "");
+      const hr = el("tr", "");
+      ["Order ID", "Plan", "Bundle +5G", "Auto-Pay", "Monthly", "Saved"].forEach((h) => hr.appendChild(el("th", "", h)));
+      thead.appendChild(hr);
+      const tbody = el("tbody", "");
+      if (orders.length === 0) {
+        const er = el("tr", "");
+        const ec = el("td", "muted-meta", `No checkout conversions recorded for ${playId} yet. Open Buyflow to submit a live order.`);
+        ec.colSpan = 6;
+        er.appendChild(ec);
+        tbody.appendChild(er);
+      } else {
+        for (const ord of orders.slice(0, 10)) {
+          const r = el("tr", "");
+          r.dataset.orderId = ord.order_id;
+          r.append(
+            el("td", "", ord.order_id),
+            el("td", "", ord.plan_name),
+            el("td", "", ord.bundle_mobile ? "Yes" : "No"),
+            el("td", "", ord.autopay ? "Yes" : "No"),
+            el("td", "", `$${Number(ord.monthly_total || 0).toFixed(2)}`),
+            el("td", "", `-$${Number(ord.total_discount || 0).toFixed(2)}`)
+          );
+          tbody.appendChild(r);
+        }
+      }
+      tbl.append(thead, tbody);
+      oBox.appendChild(tbl);
+      col.appendChild(oBox);
+    }
+
+    // 6. Stage 10 Learn: DORA Metrics Summary
+    if (stageObj.key === "10_LEARN") {
+      const lBox = el("div", "evidence-box");
+      const doraList = detail.dora_metrics || [];
+      lBox.appendChild(el("strong", "", `DORA Deployment Telemetry (${doraList.length} records)`));
+      if (doraList.length === 0) {
+        lBox.appendChild(el("div", "muted-meta", "Promote Stage 07 Release to record Idea-to-Live lead time."));
+      } else {
+        for (const dm of doraList.slice(0, 5)) {
+          lBox.appendChild(
+            el("div", "muted-meta", `Version ${dm.deploy_version || "v2"} · Lead Time: ${dm.idea_to_live_minutes}m ${dm.mttr_minutes ? "· MTTR: " + dm.mttr_minutes + "m" : ""}`)
+          );
+        }
+      }
+      col.appendChild(lBox);
+    }
+
+    return col;
+  }
+
+  function createStageControlsColumn(playId, stageObj, detail) {
+    const col = el("div", "acc-col");
+    col.dataset.role = "controls-col";
+    col.appendChild(el("h4", "acc-col-title", "Stakeholder Configuration & Governance Controls"));
+
+    // 1. Stakeholder Configuration Form (Dirty-State Protected)
+    const cfgBox = el("div", "action-box");
+    cfgBox.appendChild(el("strong", "", `${stageObj.label} Stakeholder Parameters`));
+    const grid = el("div", "form-grid-2");
+    const fieldsMeta = STAGE_CONFIG_META[stageObj.key] || [];
+    const cfgValues = stageObj.config || {};
+
+    for (const fm of fieldsMeta) {
+      const fKey = `${playId}::${stageObj.key}::${fm.key}`;
+      const wrap = el("div", `field${fm.wide ? " field-span-2" : ""}`);
+      const inputId = `cfg-${playId}-${stageObj.key}-${fm.key}`;
+
+      if (fm.type === "checkbox") {
+        const lbl = el("label", "checkbox-field");
+        const cb = el("input", "");
+        cb.type = "checkbox";
+        cb.id = inputId;
+        cb.dataset.testid = inputId;
+        cb.dataset.configField = fm.key;
+        cb.dataset.dirtyKey = fKey;
+        cb.checked = state.dirtyFields.has(fKey) ? Boolean(state.dirtyFields.get(fKey)) : Boolean(cfgValues[fm.key]);
+        cb.addEventListener("change", () => {
+          cb.dataset.dirty = "true";
+          state.dirtyFields.set(fKey, cb.checked);
+        });
+        lbl.append(cb, el("span", "", fm.label));
+        wrap.appendChild(lbl);
+      } else if (fm.type === "select") {
+        const lbl = el("label", "", fm.label);
+        lbl.htmlFor = inputId;
+        const sel = el("select", "");
+        sel.id = inputId;
+        sel.dataset.testid = inputId;
+        sel.dataset.configField = fm.key;
+        sel.dataset.dirtyKey = fKey;
+        for (const optVal of fm.options) {
+          const opt = el("option", "", optVal);
+          opt.value = optVal;
+          sel.appendChild(opt);
+        }
+        sel.value = state.dirtyFields.has(fKey) ? String(state.dirtyFields.get(fKey)) : String(cfgValues[fm.key] ?? fm.options[0]);
+        sel.addEventListener("change", () => {
+          sel.dataset.dirty = "true";
+          state.dirtyFields.set(fKey, sel.value);
+        });
+        wrap.append(lbl, sel);
+      } else {
+        const lbl = el("label", "", fm.label);
+        lbl.htmlFor = inputId;
+        const inp = el("input", "");
+        inp.type = fm.type === "number" ? "number" : "text";
+        if (fm.step) {
+          inp.step = fm.step;
+        }
+        inp.id = inputId;
+        inp.dataset.testid = inputId;
+        inp.dataset.configField = fm.key;
+        inp.dataset.dirtyKey = fKey;
+        inp.value = state.dirtyFields.has(fKey) ? String(state.dirtyFields.get(fKey)) : String(cfgValues[fm.key] ?? "");
+        inp.addEventListener("input", () => {
+          inp.dataset.dirty = "true";
+          state.dirtyFields.set(fKey, inp.value);
+        });
+        wrap.append(lbl, inp);
+      }
+      grid.appendChild(wrap);
+    }
+
+    // Actor Name + Status Override + Save Button
+    const actorWrap = el("div", "field");
+    const actorId = `cfg-actor-${playId}-${stageObj.key}`;
+    const actorLbl = el("label", "", "Stakeholder Name");
+    actorLbl.htmlFor = actorId;
+    const actorInp = el("input", "");
+    actorInp.type = "text";
+    actorInp.id = actorId;
+    actorInp.value = stageObj.updated_by || "Governance Steward";
+
+    const stWrap = el("div", "field");
+    const stId = `cfg-status-${playId}-${stageObj.key}`;
+    const stLbl = el("label", "", "Stage Status");
+    stLbl.htmlFor = stId;
+    const stSel = el("select", "");
+    stSel.id = stId;
+    stSel.dataset.stageStatusSelect = "true";
+    ["", "PENDING", "IN_PROGRESS", "COMPLETED", "PAUSED_GATE", "BLOCKED"].forEach((sv) => {
+      const o = el("option", "", sv || `Keep (${stageObj.status})`);
+      o.value = sv;
+      stSel.appendChild(o);
+    });
+    actorWrap.append(actorLbl, actorInp);
+    stWrap.append(stLbl, stSel);
+    grid.append(actorWrap, stWrap);
+
+    const saveBtn = el("button", "btn btn-primary btn-sm", "Save Stage Config");
+    saveBtn.type = "button";
+    saveBtn.dataset.testid = `save-cfg-btn-${playId}-${stageObj.key}`;
+    saveBtn.addEventListener("click", () =>
+      runWithButtonTimer(saveBtn, "Saving", async (elapsed) => {
+        const updates = {};
+        cfgBox.querySelectorAll("[data-config-field]").forEach((ctrl) => {
+          const k = ctrl.dataset.configField;
+          if (ctrl.type === "checkbox") {
+            updates[k] = ctrl.checked;
+          } else if (ctrl.type === "number") {
+            updates[k] = Number(ctrl.value);
+          } else {
+            updates[k] = ctrl.value;
+          }
+        });
+        try {
+          await apiPost(`/api/workflows/${encodeURIComponent(playId)}/stages/${encodeURIComponent(stageObj.key)}/config`, {
+            actor_name: actorInp.value || "Governance Steward",
+            actor_role: stageObj.default_agent || "Governance Steward",
+            actor_surface: "CONTROL_TOWER",
+            config_updates: updates,
+            status_override: stSel.value,
+          });
+          cfgBox.querySelectorAll("[data-config-field]").forEach((ctrl) => {
+            delete ctrl.dataset.dirty;
+            state.dirtyFields.delete(ctrl.dataset.dirtyKey);
+          });
+          stSel.value = "";
+          await refreshFleetAndDetail(playId);
+          showBanner(`Saved ${stageObj.label} configuration for ${playId} (${elapsed()}s).`, "success");
+        } catch (err) {
+          showBanner(err.message, "danger");
+        }
+      })
+    );
+
+    cfgBox.append(grid, saveBtn);
+    col.appendChild(cfgBox);
+
+    // 2. Dynamic Stage Action Container (Gates / Release / P0 / Eval)
+    const dynSlot = el("div", "stage-dynamic-actions");
+    dynSlot.dataset.role = "dynamic-actions";
+    populateDynamicStageActions(dynSlot, playId, stageObj, detail);
+    col.appendChild(dynSlot);
+
+    return col;
+  }
+
+  function syncCleanStageInputs(controlsCol, playId, stageObj, detail) {
+    const cfgValues = stageObj.config || {};
+    controlsCol.querySelectorAll("[data-config-field]").forEach((ctrl) => {
+      const fKey = ctrl.dataset.dirtyKey;
+      if (ctrl === document.activeElement || ctrl.dataset.dirty === "true" || state.dirtyFields.has(fKey)) {
+        return;
+      }
+      const k = ctrl.dataset.configField;
+      if (cfgValues[k] === undefined) {
+        return;
+      }
+      if (ctrl.type === "checkbox") {
+        ctrl.checked = Boolean(cfgValues[k]);
+      } else {
+        ctrl.value = String(cfgValues[k]);
+      }
+    });
+
+    const dynSlot = controlsCol.querySelector('[data-role="dynamic-actions"]');
+    if (dynSlot && !dynSlot.contains(document.activeElement)) {
+      populateDynamicStageActions(dynSlot, playId, stageObj, detail);
+    }
+  }
+
+  function populateDynamicStageActions(container, playId, stageObj, detail) {
+    const nodes = [];
+
+    // Gate Sign-Off Controls for Stages 02, 04, 06
+    const gateCodes = STAGE_GATES_MAP[stageObj.key] || [];
+    const pendingOrAllGates = (detail.gates || []).filter((g) => gateCodes.includes(g.gate_code));
+    if (pendingOrAllGates.length > 0) {
+      const gateBox = el("div", "action-box");
+      gateBox.appendChild(el("strong", "", "Gate Sign-Off Controls"));
+      for (const gate of pendingOrAllGates) {
+        const gCard = el("div", "gate-item-card");
+        const gHead = el("div", "gate-item-head");
+        gHead.append(
+          el("strong", "", `${gate.gate_code} · ${gate.owner_role}`),
+          el("span", statusPillClass(gate.decision), gate.decision)
+        );
+        gCard.appendChild(gHead);
+
+        if (gate.decision === "PENDING") {
+          const formRow = el("div", "form-grid-2");
+          const whoInp = el("input", "");
+          whoInp.type = "text";
+          whoInp.placeholder = "Approver name";
+          whoInp.value = gate.owner_role === "STAFF_ARCHITECT" ? "Devon Patel (Staff Architect)" : "Maya Chen (Product Lead)";
+          whoInp.dataset.testid = `gate-who-${playId}-${gate.gate_code}`;
+
+          const noteInp = el("input", "");
+          noteInp.type = "text";
+          noteInp.placeholder = "Approval / rejection rationale";
+          noteInp.value = `Verified ${gate.gate_code} governance criteria`;
+          noteInp.dataset.testid = `gate-note-${playId}-${gate.gate_code}`;
+          formRow.append(whoInp, noteInp);
+
+          const btnRow = el("div", "button-row");
+          const appBtn = el("button", "btn btn-success btn-xs", `Approve ${gate.gate_code}`);
+          appBtn.type = "button";
+          appBtn.dataset.testid = `gate-approve-${playId}-${gate.gate_code}`;
+          appBtn.addEventListener("click", () =>
+            handleGateDecision(playId, gate.gate_code, "APPROVED", whoInp.value, noteInp.value, appBtn)
+          );
+
+          const rejBtn = el("button", "btn btn-danger btn-xs", `Reject ${gate.gate_code}`);
+          rejBtn.type = "button";
+          rejBtn.dataset.testid = `gate-reject-${playId}-${gate.gate_code}`;
+          rejBtn.addEventListener("click", () =>
+            handleGateDecision(playId, gate.gate_code, "REJECTED", whoInp.value, noteInp.value, rejBtn)
+          );
+          btnRow.append(appBtn, rejBtn);
+          gCard.append(formRow, btnRow);
+        }
+        gateBox.appendChild(gCard);
+      }
+      nodes.push(gateBox);
+    }
+
+    // Stage 06 Verify Retry Simulator
+    if (stageObj.key === "06_VERIFY") {
+      const vAct = el("div", "action-box");
+      vAct.appendChild(el("strong", "", "Verify -> Build 2-Retry Circuit Breaker"));
+      const vBtn = el("button", "btn btn-warning btn-sm", `Simulate Verify Failure (Retry ${detail.play.retry_count || 0}/2)`);
+      vBtn.type = "button";
+      vBtn.dataset.testid = `verify-fail-btn-${playId}`;
+      vBtn.addEventListener("click", () =>
+        runWithButtonTimer(vBtn, "Routing", async (elapsed) => {
+          try {
+            const res = await apiPost("/api/incidents/trigger", {
+              play_id: playId,
+              mode: "VERIFY_FAIL",
+              reason: "Automated VDG Step 3 checkout regression detected",
+            });
+            await refreshFleetAndDetail(playId);
+            showBanner(
+              res.circuit_breaker_open
+                ? `Retry #${res.retry_count} tripped Circuit Breaker on ${playId} -> Escalated to P1.CB (${elapsed()}s).`
+                : `Verify retry #${res.retry_count}/2 routed ${playId} back to 05 Build (${elapsed()}s).`,
+              res.circuit_breaker_open ? "danger" : "warning"
+            );
+          } catch (err) {
+            showBanner(err.message, "danger");
+          }
+        })
+      );
+      vAct.appendChild(vBtn);
+      nodes.push(vAct);
+    }
+
+    // Stage 07 Release Promotion & Canary Deep-Link
+    if (stageObj.key === "07_RELEASE") {
+      const relBox = el("div", "action-box");
+      relBox.appendChild(el("strong", "", "Promote Governed Release to SimpleTelecom Buyflow"));
+      const rGrid = el("div", "form-grid-2");
+
+      const tField = el("div", "field");
+      const tLbl = el("label", "", "Change Ticket (Required)");
+      const tInp = el("input", "");
+      tInp.type = "text";
+      tInp.placeholder = "CHG-2026-4410";
+      tInp.value = (stageObj.config && stageObj.config.change_ticket_id) || "CHG-2026-4410";
+      tInp.dataset.testid = `release-ticket-${playId}`;
+      tField.append(tLbl, tInp);
+
+      const cField = el("div", "field");
+      const cLbl = el("label", "", "Canary Traffic (%)");
+      const cSel = el("select", "");
+      cSel.dataset.testid = `release-canary-${playId}`;
+      ["100", "50", "25", "10"].forEach((pct) => {
+        const o = el("option", "", `${pct}%`);
+        o.value = pct;
+        cSel.appendChild(o);
+      });
+      cField.append(cLbl, cSel);
+      rGrid.append(tField, cField);
+
+      const bRow = el("div", "button-row");
+      const promBtn = el("button", "btn btn-success btn-sm", "Promote to Active Buyflow Release");
+      promBtn.type = "button";
+      promBtn.dataset.testid = `promote-release-btn-${playId}`;
+      promBtn.addEventListener("click", () =>
+        runWithButtonTimer(promBtn, "Promoting", async (elapsed) => {
+          try {
+            const res = await apiPost(`/api/workflows/${encodeURIComponent(playId)}/release`, {
+              change_ticket_id: tInp.value,
+              canary_pct: Number(cSel.value),
+              released_by: "Samir Vance, Release Lead",
+            });
+            await refreshFleetAndDetail(playId);
+            showBanner(
+              `Promoted ${playId} (${res.active_release.change_ticket_id}) as Active Buyflow Release (${elapsed()}s).`,
+              "success"
+            );
+          } catch (err) {
+            showBanner(err.message, "danger");
+          }
+        })
+      );
+
+      const bfLink = el("a", "btn btn-secondary btn-sm", "Open Buyflow for this Instance ↗");
+      bfLink.href = resolveBuyflowHref(state.fleet && state.fleet.buyflow_url, playId);
+      bfLink.target = "_blank";
+      bfLink.rel = "noopener noreferrer";
+      bfLink.dataset.testid = `open-buyflow-instance-${playId}`;
+
+      bRow.append(promBtn, bfLink);
+      relBox.append(rGrid, bRow);
+      nodes.push(relBox);
+    }
+
+    // Stage 09 Operate: Guardrail Watch P0 Hotfix Trigger + Live Buyflow Link
+    if (stageObj.key === "09_OPERATE") {
+      const opBox = el("div", "action-box");
+      opBox.appendChild(el("strong", "", "Guardrail Watch SRE Controls"));
+      const spawnLbl = el("label", "checkbox-field");
+      const spawnCb = el("input", "");
+      spawnCb.type = "checkbox";
+      spawnCb.dataset.testid = `p0-spawn-child-${playId}`;
+      spawnLbl.append(spawnCb, el("span", "", "Spawn linked child WF-* hotfix row (preserve current row)"));
+
+      const bRow = el("div", "button-row");
+      const p0Btn = el("button", "btn btn-danger btn-sm", "Simulate Guardrail Watch Breach (P0 Hotfix)");
+      p0Btn.type = "button";
+      p0Btn.dataset.testid = `trigger-p0-btn-${playId}`;
+      p0Btn.addEventListener("click", () =>
+        runWithButtonTimer(p0Btn, "Fast-Tracking", async (elapsed) => {
+          try {
+            const res = await apiPost("/api/incidents/trigger", {
+              play_id: playId,
+              mode: "P0_HOTFIX",
+              reason: "Guardrail Watch checkout Step 3 conversion drop >15%",
+              spawn_child_workflow: spawnCb.checked,
+            });
+            if (res.play_id && res.play_id !== playId) {
+              state.expandedWorkflowIds.add(res.play_id);
+            }
+            await refreshFleetAndDetail(res.play_id || playId);
+            showBanner(
+              `P0 Hotfix active on ${res.play_id}: Stages 01-04 SKIPPED_P0 -> 05 Build (${elapsed()}s).`,
+              "danger"
+            );
+          } catch (err) {
+            showBanner(err.message, "danger");
+          }
+        })
+      );
+
+      const bfLink = el("a", "btn btn-secondary btn-sm", "Open Buyflow Checkout ↗");
+      bfLink.href = resolveBuyflowHref(state.fleet && state.fleet.buyflow_url, playId);
+      bfLink.target = "_blank";
+      bfLink.rel = "noopener noreferrer";
+      bRow.append(p0Btn, bfLink);
+      opBox.append(spawnLbl, bRow);
+      nodes.push(opBox);
+    }
+
+    // Stage 10 Learn: Quick Eval Batch Trigger
+    if (stageObj.key === "10_LEARN") {
+      const evBox = el("div", "action-box");
+      evBox.appendChild(el("strong", "", "Eval Sentinel Quality Flywheel"));
+      const evBtn = el("button", "btn btn-primary btn-sm", "Run 3-Run Shadow Eval Batch");
+      evBtn.type = "button";
+      evBtn.dataset.testid = `stage10-eval-btn-${playId}`;
+      evBtn.addEventListener("click", () => {
+        const targetAgent = (stageObj.config && stageObj.config.eval_target_agent) || "Spec Writer";
+        const drawer = document.getElementById("fleet-controls-drawer");
+        if (drawer) {
+          drawer.classList.remove("hidden");
+        }
+        const agSel = document.getElementById("eval-agent-select");
+        const runSel = document.getElementById("eval-runs-select");
+        if (agSel) {
+          agSel.value = targetAgent;
+        }
+        if (runSel) {
+          runSel.value = "3";
+        }
+        handleRunEvalBatch(playId);
+      });
+      evBox.appendChild(evBtn);
+      nodes.push(evBox);
+    }
+
+    container.replaceChildren(...nodes);
+  }
+
+  // --- Keyed Inline Detail Panel Reconciler (Preserves Open Accordions & Inputs) ---
+
+  function ensureExpandedStageSet(playId, defaultStageKey) {
+    if (!state.expandedStagesByWorkflow.has(playId)) {
+      const initial = new Set();
+      if (defaultStageKey) {
+        initial.add(defaultStageKey);
+      }
+      state.expandedStagesByWorkflow.set(playId, initial);
+    }
+    return state.expandedStagesByWorkflow.get(playId);
+  }
+
+  function reconcileDetailRow(detailTr, playId, detail) {
+    let shell = detailTr.querySelector(".workflow-detail-shell");
+    if (!shell) {
+      const td = el("td", "");
+      td.colSpan = 8;
+      shell = el("div", "workflow-detail-shell");
+      shell.dataset.testid = `workflow-detail-${playId}`;
+      shell.append(
+        el("div", "detail-summary-bar"),
+        el("div", "stage-tile-strip"),
+        el("div", "stage-accordions-list")
+      );
+      td.appendChild(shell);
+      detailTr.replaceChildren(td);
+    }
+
+    const openStages = ensureExpandedStageSet(playId, detail.play.current_stage);
+
+    // 1. Summary Bar
+    const summaryBar = shell.querySelector(".detail-summary-bar");
+    const metaGrp = el("div", "detail-meta-group");
+    metaGrp.append(
+      el("span", "pill pill-info", `Intake: ${detail.play.intake_id}`),
+      el("span", "pill pill-muted", `Originator: ${detail.play.originator_name} (${detail.play.originator_role})`),
+      el("span", "pill pill-model", `Promo: -$${Number(detail.play.promo_discount_usd).toFixed(2)}/mo · ${detail.play.promo_term_months}m`)
+    );
+    const actGrp = el("div", "detail-actions-group");
+    const canaryLink = el("a", "btn btn-secondary btn-xs", `Open Buyflow (?play_id=${playId}) ↗`);
+    canaryLink.href = resolveBuyflowHref(state.fleet && state.fleet.buyflow_url, playId);
+    canaryLink.target = "_blank";
+    canaryLink.rel = "noopener noreferrer";
+    canaryLink.dataset.testid = `detail-buyflow-link-${playId}`;
+
+    const expAllBtn = el("button", "btn btn-secondary btn-xs", "Expand All 10 Stages");
+    expAllBtn.type = "button";
+    expAllBtn.dataset.testid = `expand-all-stages-${playId}`;
+    expAllBtn.addEventListener("click", () => {
+      const sSet = ensureExpandedStageSet(playId);
+      STAGE_ORDER.forEach((s) => sSet.add(s.key));
+      reconcileDetailRow(detailTr, playId, detail);
+    });
+
+    const colAllBtn = el("button", "btn btn-secondary btn-xs", "Collapse Stages");
+    colAllBtn.type = "button";
+    colAllBtn.addEventListener("click", () => {
+      ensureExpandedStageSet(playId).clear();
+      reconcileDetailRow(detailTr, playId, detail);
+    });
+
+    actGrp.append(canaryLink, expAllBtn, colAllBtn);
+    summaryBar.replaceChildren(metaGrp, actGrp);
+
+    // 2. Synchronized 10-Stage Status Tile Strip
+    const tileStrip = shell.querySelector(".stage-tile-strip");
+    tileStrip.replaceChildren(
+      ...(detail.stages || []).map((st) => {
+        const isOpen = openStages.has(st.key);
+        const btn = el("button", `stage-tile tile-${st.status}${isOpen ? " tile-open" : ""}`);
+        btn.type = "button";
+        btn.dataset.stageKey = st.key;
+        btn.dataset.testid = `stage-tile-${playId}-${st.key}`;
+        const shortName = st.label.replace(/^\d+\s+/, "");
+        btn.append(
+          el("span", "tile-num", `STAGE ${st.order}`),
+          el("span", "tile-name", shortName),
+          el("span", "tile-status", st.status)
+        );
+        btn.addEventListener("click", () => {
+          if (openStages.has(st.key)) {
+            openStages.delete(st.key);
+          } else {
+            openStages.add(st.key);
+          }
+          reconcileDetailRow(detailTr, playId, detail);
+          const accNode = shell.querySelector(`.stage-accordion[data-stage-key="${st.key}"]`);
+          if (accNode && openStages.has(st.key)) {
+            accNode.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        });
+        return btn;
+      })
+    );
+
+    // 3. 10 Individual Stage Accordions (Keyed Non-Destructive Patching)
+    const accList = shell.querySelector(".stage-accordions-list");
+    const existingByKey = new Map();
+    accList.querySelectorAll(".stage-accordion").forEach((node) => {
+      existingByKey.set(node.dataset.stageKey, node);
+    });
+
+    for (const st of detail.stages || []) {
+      const isOpen = openStages.has(st.key);
+      let acc = existingByKey.get(st.key);
+      if (!acc) {
+        acc = el("div", `stage-accordion acc-${st.status}`);
+        acc.dataset.stageKey = st.key;
+        acc.dataset.testid = `stage-accordion-${playId}-${st.key}`;
+
+        const headerBtn = el("button", "stage-accordion-header");
+        headerBtn.type = "button";
+        headerBtn.dataset.testid = `stage-acc-btn-${playId}-${st.key}`;
+        headerBtn.addEventListener("click", () => {
+          const setRef = ensureExpandedStageSet(playId);
+          if (setRef.has(st.key)) {
+            setRef.delete(st.key);
+          } else {
+            setRef.add(st.key);
+          }
+          const latest = state.detailsByPlayId.get(playId) || detail;
+          reconcileDetailRow(detailTr, playId, latest);
+        });
+
+        const body = el("div", `stage-accordion-body${isOpen ? "" : " hidden"}`);
+        body.dataset.testid = `stage-acc-body-${playId}-${st.key}`;
+        body.append(
+          buildEvidenceColumn(playId, st, detail),
+          createStageControlsColumn(playId, st, detail)
+        );
+
+        acc.append(headerBtn, body);
+        accList.appendChild(acc);
+      } else {
+        acc.className = `stage-accordion acc-${st.status}`;
+        const body = acc.querySelector(".stage-accordion-body");
+        if (body) {
+          body.classList.toggle("hidden", !isOpen);
+          const oldEv = body.querySelector('[data-role="evidence-col"]');
+          const newEv = buildEvidenceColumn(playId, st, detail);
+          if (oldEv) {
+            body.replaceChild(newEv, oldEv);
+          }
+          const ctrlCol = body.querySelector('[data-role="controls-col"]');
+          if (ctrlCol) {
+            syncCleanStageInputs(ctrlCol, playId, st, detail);
+          }
+        }
+      }
+
+      // Always refresh accordion header pills
+      const headerBtn = acc.querySelector(".stage-accordion-header");
+      if (headerBtn) {
+        headerBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        const hLeft = el("div", "acc-head-left");
+        hLeft.append(
+          el("span", "expand-chevron", isOpen ? "▾" : "▸"),
+          el("span", "acc-stage-title", st.label),
+          el("span", statusPillClass(st.status), st.status),
+          el("span", "pill pill-muted pill-xs", st.surface)
+        );
+        const hRight = el("div", "acc-head-right");
+        hRight.append(
+          el("span", "pill pill-model pill-xs", `${st.default_agent} · ${st.model_id}`)
+        );
+        if (st.last_artifact_sha256) {
+          hRight.appendChild(el("span", "pill pill-completed pill-xs", `sha256:${String(st.last_artifact_sha256).slice(0, 8)}`));
+        }
+        hRight.appendChild(el("span", "muted-meta", formatShortTs(st.updated_at)));
+        headerBtn.replaceChildren(hLeft, hRight);
+      }
+    }
+  }
+
+  function reconcileWorkflowsTable() {
+    const tbody = document.getElementById("workflows-tbody");
+    const countSummary = document.getElementById("table-count-summary");
+    const pageInfo = document.getElementById("page-info-text");
+    const prevBtn = document.getElementById("page-prev-btn");
+    const nextBtn = document.getElementById("page-next-btn");
+    if (!tbody) {
       return;
     }
 
-    const items = visibleEvents.slice(0, 15).map(function (ev) {
-      const info = describeEvent(ev);
-      const isFresh = Boolean(latestLiveEventId && ev.event_id && ev.event_id === latestLiveEventId);
-      const item = el("div", "feed-item " + info.tone + (isFresh ? " feed-item-new" : ""));
-      item.setAttribute("data-testid", "event-feed-item");
+    const allTotal = (state.fleet && state.fleet.workflows) ? state.fleet.workflows.length : 0;
+    const filtered = getFilteredSortedWorkflows();
+    const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+    if (state.page > totalPages) {
+      state.page = totalPages;
+    }
+    const startIdx = (state.page - 1) * state.pageSize;
+    const pageSlice = filtered.slice(startIdx, startIdx + state.pageSize);
 
-      const head = el("div", "feed-head");
-      head.appendChild(el("span", "feed-title", info.evType));
-      head.appendChild(el("span", "feed-meta", info.stage));
-      item.appendChild(head);
+    if (countSummary) {
+      countSummary.textContent = `Showing ${pageSlice.length} of ${filtered.length} filtered (${allTotal} total workflows)`;
+    }
+    if (pageInfo) {
+      pageInfo.textContent = `Page ${state.page} / ${totalPages}`;
+    }
+    if (prevBtn) {
+      prevBtn.disabled = state.page <= 1;
+    }
+    if (nextBtn) {
+      nextBtn.disabled = state.page >= totalPages;
+    }
 
-      if (info.detailText) {
-        item.appendChild(el("div", "feed-detail", info.detailText));
-      }
-      if (info.metaText) {
-        item.appendChild(el("div", "feed-meta", info.metaText));
-      }
-      return item;
-    });
-    feed.replaceChildren.apply(feed, items);
-  }
+    if (pageSlice.length === 0) {
+      const emptyTr = el("tr", "");
+      const emptyTd = el("td", "empty-table-cell", "No workflow instances match current column filters.");
+      emptyTd.colSpan = 8;
+      emptyTr.appendChild(emptyTd);
+      tbody.replaceChildren(emptyTr);
+      return;
+    }
 
-  // --- Interactive Action Handlers ---
-
-  async function handleGateDecision(gateCode, decision) {
-    const approverInput = document.getElementById("gate-approver-input");
-    const notesInput = document.getElementById("gate-notes-input");
-    const approver = (approverInput && approverInput.value.trim()) || "Control Tower Operator";
-    const notes = (notesInput && notesInput.value.trim()) || ("Decided via Control Tower UI: " + decision);
-
-    try {
-      const res = await apiJson("/api/gates/decide", {
-        method: "POST",
-        body: JSON.stringify({
-          play_id: DEFAULT_PLAY_ID,
-          gate_code: gateCode,
-          approver_name: approver,
-          decision: decision,
-          notes: notes,
-        }),
-      });
-      if (res.status === "REJECTED") {
-        showBanner("Gate " + gateCode + " REJECTED — Play status: " + res.play_status, "danger");
-      } else if (res.pending_siblings && res.pending_siblings.length > 0) {
-        showBanner(
-          "Gate " + gateCode + " APPROVED — Still paused awaiting: " + res.pending_siblings.join(", "),
-          "warning"
-        );
+    // Index existing keyed rows so open accordions & focused inputs are preserved!
+    const existingMain = new Map();
+    const existingDetail = new Map();
+    Array.from(tbody.children).forEach((tr) => {
+      if (tr.dataset.playId) {
+        existingMain.set(tr.dataset.playId, tr);
+      } else if (tr.dataset.detailFor) {
+        existingDetail.set(tr.dataset.detailFor, tr);
       } else {
-        showBanner("Gate " + gateCode + " " + res.status + " — Play status: " + res.play_status, "success");
+        tr.remove();
       }
-      await refreshState();
-    } catch (err) {
-      showBanner("Gate decision error: " + err.message, "danger");
+    });
+
+    const visibleIds = new Set(pageSlice.map((w) => w.play_id));
+    for (const [pid, tr] of existingMain.entries()) {
+      if (!visibleIds.has(pid)) {
+        tr.remove();
+      }
+    }
+    for (const [pid, dtr] of existingDetail.entries()) {
+      if (!visibleIds.has(pid) || !state.expandedWorkflowIds.has(pid)) {
+        dtr.remove();
+      }
+    }
+
+    let cursor = tbody.firstElementChild;
+    for (const wf of pageSlice) {
+      let tr = existingMain.get(wf.play_id);
+      if (!tr) {
+        tr = el("tr", "workflow-row");
+        tr.addEventListener("click", () => toggleWorkflowExpansion(wf.play_id));
+      }
+      populateWorkflowSummaryRow(tr, wf);
+
+      if (tr !== cursor) {
+        tbody.insertBefore(tr, cursor);
+      } else {
+        cursor = cursor.nextElementSibling;
+      }
+
+      if (state.expandedWorkflowIds.has(wf.play_id)) {
+        let dtr = existingDetail.get(wf.play_id);
+        if (!dtr) {
+          dtr = el("tr", "workflow-detail-row");
+          dtr.dataset.detailFor = wf.play_id;
+          const loadingTd = el("td", "empty-table-cell", `Loading 10-stage governance state for ${wf.play_id}...`);
+          loadingTd.colSpan = 8;
+          dtr.appendChild(loadingTd);
+        }
+        if (dtr !== cursor) {
+          tbody.insertBefore(dtr, cursor);
+        } else {
+          cursor = cursor.nextElementSibling;
+        }
+        const detail = state.detailsByPlayId.get(wf.play_id);
+        if (detail) {
+          reconcileDetailRow(dtr, wf.play_id, detail);
+        }
+      }
     }
   }
 
-  async function handleRunEvalBatch() {
-    const agentSelect = document.getElementById("eval-agent-select");
-    const runsSelect = document.getElementById("eval-runs-select");
-    const execInput = document.getElementById("exec-approver-input");
+  async function toggleWorkflowExpansion(playId) {
+    if (state.expandedWorkflowIds.has(playId)) {
+      state.expandedWorkflowIds.delete(playId);
+      reconcileWorkflowsTable();
+      return;
+    }
+    state.expandedWorkflowIds.add(playId);
+    reconcileWorkflowsTable();
+    try {
+      const detail = await apiGet(`/api/workflows/${encodeURIComponent(playId)}`);
+      state.detailsByPlayId.set(playId, detail);
+      ensureExpandedStageSet(playId, detail.play.current_stage);
+      reconcileWorkflowsTable();
+    } catch (err) {
+      showBanner(`Failed to load workflow ${playId}: ${err.message}`, "danger");
+    }
+  }
+
+  function renderAllFromFleet(fleet) {
+    state.fleet = fleet;
+    if (typeof fleet.sse_seq === "number" && fleet.sse_seq > state.lastSseSeq) {
+      state.lastSseSeq = fleet.sse_seq;
+    }
+    const fm = fleet.fleet_metrics || {};
+    renderPipelineDonut(fm.pipeline);
+    renderDoraSparkline(fm.dora);
+    renderAutonomyGauge(fm.autonomy);
+    renderSecurityAndCommerce(fm.security_and_commerce, fleet.security_posture);
+    renderTopbarAndDrawer(fleet);
+    reconcileWorkflowsTable();
+  }
+
+  async function refreshFleetAndDetail(playId) {
+    const tasks = [apiGet("/api/fleet")];
+    const targetIds = new Set(state.expandedWorkflowIds);
+    if (playId && state.expandedWorkflowIds.has(playId)) {
+      targetIds.add(playId);
+    }
+    const detailIds = Array.from(targetIds);
+    for (const pid of detailIds) {
+      tasks.push(apiGet(`/api/workflows/${encodeURIComponent(pid)}`).catch(() => null));
+    }
+    const [fleet, ...details] = await Promise.all(tasks);
+    detailIds.forEach((pid, idx) => {
+      if (details[idx]) {
+        state.detailsByPlayId.set(pid, details[idx]);
+      }
+    });
+    renderAllFromFleet(fleet);
+  }
+
+  // --- Interactive Governance Actions ---
+
+  async function handleGateDecision(playId, gateCode, decision, approverName, notes, btn) {
+    await runWithButtonTimer(btn, decision === "APPROVED" ? "Approving" : "Rejecting", async (elapsed) => {
+      try {
+        const res = await apiPost("/api/gates/decide", {
+          play_id: playId,
+          gate_code: gateCode,
+          approver_name: approverName || "Control Tower Steward",
+          decision,
+          notes: notes || "",
+        });
+        await refreshFleetAndDetail(playId);
+        const pending = (res.pending_siblings || []).length > 0 ? ` (awaiting ${res.pending_siblings.join(", ")})` : "";
+        showBanner(
+          `Gate ${gateCode} on ${playId}: ${res.decision} -> workflow ${res.play_status}${pending} (${elapsed()}s).`,
+          decision === "REJECTED" ? "danger" : "success"
+        );
+      } catch (err) {
+        showBanner(err.message, "danger");
+      }
+    });
+  }
+
+  async function handleModelGardenToggle(provider) {
+    const seq = ++modelToggleSeq;
+    const geminiBtn = document.getElementById("toggle-gemini-btn");
+    const claudeBtn = document.getElementById("toggle-claude-btn");
+    if (!geminiBtn || !claudeBtn) {
+      return;
+    }
+    geminiBtn.disabled = true;
+    claudeBtn.disabled = true;
+    const activeBtn = provider === "claude" ? claudeBtn : geminiBtn;
+    activeBtn.classList.add("btn-loading");
+    try {
+      const res = await apiPost("/api/model-garden/toggle", { provider });
+      if (seq !== modelToggleSeq) {
+        return;
+      }
+      await refreshFleetAndDetail();
+      const cfg = res.model_config || {};
+      showBanner(
+        cfg.fallback_used
+          ? `Claude Sonnet 5.5 fallback -> ${cfg.effective_coding_model}`
+          : `Model Garden active coding model set to ${cfg.effective_coding_model}.`,
+        cfg.fallback_used ? "warning" : "success"
+      );
+    } catch (err) {
+      if (seq === modelToggleSeq) {
+        showBanner(err.message, "danger");
+      }
+    } finally {
+      if (seq === modelToggleSeq) {
+        geminiBtn.disabled = false;
+        claudeBtn.disabled = false;
+        activeBtn.classList.remove("btn-loading");
+      }
+    }
+  }
+
+  async function handleRunEvalBatch(playId = "P1-BUYFLOW-001") {
     const btn = document.getElementById("run-eval-batch-btn");
+    const agentSel = document.getElementById("eval-agent-select");
+    const runsSel = document.getElementById("eval-runs-select");
+    const execInp = document.getElementById("exec-approver-input");
     const panel = document.getElementById("eval-progress-panel");
-    const stepLabel = document.getElementById("eval-progress-step");
-    const timerLabel = document.getElementById("eval-elapsed-timer");
-    const progressBar = document.getElementById("eval-progress-bar");
+    const stepLbl = document.getElementById("eval-progress-step");
+    const timerLbl = document.getElementById("eval-elapsed-timer");
+    const progBar = document.getElementById("eval-progress-bar");
     const logList = document.getElementById("eval-progress-log");
 
-    const agentName = (agentSelect && agentSelect.value) || "Spec Writer";
-    const runs = Number((runsSelect && runsSelect.value) || 5);
-    const execApprover = (execInput && execInput.value.trim()) || "";
+    const agentName = agentSel ? agentSel.value : "Spec Writer";
+    const runs = runsSel ? Number(runsSel.value) : 5;
+    const execApprover = execInp ? execInp.value : "";
 
-    if (btn) {
-      btn.disabled = true;
-    }
     if (panel) {
       panel.classList.remove("hidden");
     }
-    if (progressBar) {
-      progressBar.max = runs;
-      progressBar.value = 0;
-    }
-    if (stepLabel) {
-      stepLabel.textContent = "Step 0/" + runs + " — Connecting to Eval Sentinel...";
+    if (progBar) {
+      progBar.max = runs;
+      progBar.value = 0;
     }
     if (logList) {
       logList.replaceChildren();
     }
 
-    const startMs = Date.now();
-    if (evalTimerHandle) {
-      window.clearInterval(evalTimerHandle);
-    }
-    evalTimerHandle = window.setInterval(function () {
-      if (timerLabel) {
-        timerLabel.textContent = ((Date.now() - startMs) / 1000).toFixed(1) + "s";
-      }
-    }, 100);
-
-    try {
-      const resp = await fetch(buildUrl("/api/evals/run-batch"), {
-        method: "POST",
-        headers: buildHeaders(),
-        body: JSON.stringify({
-          agent_name: agentName,
-          runs: runs,
-          base_agreement: 89.5,
-          rework_rate: 0.0,
-          policy_violation: false,
-          exec_approver: execApprover,
-          play_id: DEFAULT_PLAY_ID,
-        }),
-      });
-      if (!resp.ok || !resp.body) {
-        throw new Error("Eval batch failed (" + resp.status + ")");
-      }
-
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let buffer = "";
-      let finalPayload = null;
-
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) {
-          break;
-        }
-        buffer += decoder.decode(chunk.value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        lines.forEach(function (line) {
-          const trimmed = line.trim();
-          if (!trimmed) {
-            return;
-          }
-          const msg = JSON.parse(trimmed);
-          if (progressBar && typeof msg.step === "number") {
-            progressBar.max = msg.total || runs;
-            progressBar.value = msg.step;
-          }
-          if (stepLabel) {
-            stepLabel.textContent = "Step " + msg.step + "/" + (msg.total || runs) + " — " + (msg.message || msg.status);
-          }
-          if (timerLabel && typeof msg.elapsed_ms === "number") {
-            timerLabel.textContent = (msg.elapsed_ms / 1000).toFixed(1) + "s";
-          }
-          if (logList && msg.message) {
-            logList.appendChild(el("li", "", msg.message));
-          }
-          if (msg.status === "completed") {
-            finalPayload = msg;
-          }
+    await runWithButtonTimer(btn, "Streaming Eval", async () => {
+      try {
+        const resp = await fetch("/api/evals/run-batch", {
+          method: "POST",
+          headers: apiHeaders(),
+          body: JSON.stringify({
+            agent_name: agentName,
+            runs,
+            base_agreement: 89.5,
+            exec_approver: execApprover,
+            play_id: playId,
+          }),
         });
+        if (!resp.ok || !resp.body) {
+          throw new Error(`Eval batch failed (HTTP ${resp.status})`);
+        }
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) {
+            break;
+          }
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const raw of lines) {
+            if (!raw.trim()) {
+              continue;
+            }
+            const msg = JSON.parse(raw);
+            if (stepLbl) {
+              stepLbl.textContent = msg.message || `Step ${msg.step}/${msg.total}`;
+            }
+            if (timerLbl && msg.elapsed_ms !== undefined) {
+              timerLbl.textContent = `${(msg.elapsed_ms / 1000).toFixed(1)}s`;
+            }
+            if (progBar && msg.step !== undefined) {
+              progBar.value = msg.step;
+            }
+            if (logList && msg.status === "running") {
+              logList.appendChild(el("li", "", msg.message));
+            }
+            if (msg.status === "completed") {
+              showBanner(msg.message, msg.promoted ? "success" : "info");
+            }
+          }
+        }
+        await refreshFleetAndDetail(playId);
+      } catch (err) {
+        showBanner(err.message, "danger");
       }
-
-      if (finalPayload && finalPayload.promoted) {
-        showBanner(
-          "Eval Sentinel promoted " + agentName + " to " + finalPayload.promoted_to + "!",
-          "success"
-        );
-      } else {
-        showBanner("Shadow Eval Batch completed for " + agentName + ".", "success");
-      }
-      await refreshState();
-    } catch (err) {
-      showBanner("Shadow Eval Batch error: " + err.message, "danger");
-    } finally {
-      if (evalTimerHandle) {
-        window.clearInterval(evalTimerHandle);
-        evalTimerHandle = null;
-      }
-      if (btn) {
-        btn.disabled = false;
-      }
-    }
+    });
   }
 
-  async function handlePromoteAgent(agentName) {
-    const execInput = document.getElementById("exec-approver-input");
-    const execApprover = (execInput && execInput.value.trim()) || "";
-    try {
-      const res = await apiJson("/api/evals/promote", {
-        method: "POST",
-        body: JSON.stringify({
+  async function handlePromoteEvalAgent(agentName, btn) {
+    const execInp = document.getElementById("exec-approver-input");
+    await runWithButtonTimer(btn, "Checking", async () => {
+      try {
+        const res = await apiPost("/api/evals/promote", {
           agent_name: agentName,
-          exec_approver: execApprover,
-          play_id: DEFAULT_PLAY_ID,
-        }),
-      });
-      if (res.promoted) {
-        showBanner("Promoted " + agentName + " to " + res.promoted_to + "!", "success");
-      } else if (res.blocking_reasons && res.blocking_reasons.length > 0) {
-        showBanner("Promotion blocked for " + agentName + ": " + res.blocking_reasons.join("; "), "warning");
-      } else {
-        showBanner(agentName + " status: " + res.status, "info");
-      }
-      await refreshState();
-    } catch (err) {
-      showBanner("Promotion check failed: " + err.message, "danger");
-    }
-  }
-
-  async function handleModelToggle(provider) {
-    const geminiBtn = document.getElementById("toggle-gemini-btn");
-    const claudeBtn = document.getElementById("toggle-claude-btn");
-    const reqSeq = ++modelToggleSeq;
-
-    if (geminiBtn) {
-      geminiBtn.disabled = true;
-    }
-    if (claudeBtn) {
-      claudeBtn.disabled = true;
-    }
-
-    try {
-      const res = await apiJson("/api/model-garden/toggle", {
-        method: "POST",
-        body: JSON.stringify({ provider: provider, play_id: DEFAULT_PLAY_ID }),
-      });
-      if (reqSeq !== modelToggleSeq) {
-        return;
-      }
-      const cfg = res.model_config || {};
-      if (cfg.fallback_used) {
-        showBanner(
-          "Requested " + cfg.requested_coding_model + " -> graceful fallback to " + cfg.effective_coding_model,
-          "warning"
-        );
-      } else {
-        showBanner("Active coding model switched to " + cfg.effective_coding_model, "success");
-      }
-      await refreshState();
-    } catch (err) {
-      if (reqSeq === modelToggleSeq) {
-        showBanner("Model Garden toggle failed: " + err.message, "danger");
-      }
-    } finally {
-      if (reqSeq === modelToggleSeq) {
-        if (geminiBtn) {
-          geminiBtn.disabled = false;
+          exec_approver: execInp ? execInp.value : "",
+        });
+        await refreshFleetAndDetail();
+        if (res.promoted) {
+          showBanner(`Promoted ${agentName} from ${res.previous_tier} -> ${res.current_tier}!`, "success");
+        } else {
+          showBanner(`${agentName} stays in ${res.current_tier}: ${(res.blocking_reasons || []).join("; ")}`, "warning");
         }
-        if (claudeBtn) {
-          claudeBtn.disabled = false;
-        }
+      } catch (err) {
+        showBanner(err.message, "danger");
       }
-    }
+    });
   }
 
-  async function handleModelArmorTest(useCleanPayload) {
-    const textarea = document.getElementById("model-armor-input");
-    const content = useCleanPayload
-      ? "# Clean SimpleTelecom Auto-Pay Promo Check\n\nApproved synthetic promo terms: Save $25/mo with Internet + Mobile Bundle + Auto-Pay."
-      : ((textarea && textarea.value.trim()) || "");
-    try {
-      const res = await apiJson("/api/model-armor/test", {
-        method: "POST",
-        body: JSON.stringify({
-          play_id: DEFAULT_PLAY_ID,
-          stage: "02_DEFINE",
-          artifact_type: useCleanPayload ? "prd" : "prd_unsafe_test",
-          content: content,
-          author_role: "Product Manager",
-        }),
-      });
-      if (res.blocked || res.status === "BLOCKED_MODEL_ARMOR") {
-        showBanner(
-          "Model Armor BLOCKED payload (" + (res.matched_filters || []).join(", ") + ") — GCS write refused!",
-          "danger"
-        );
-      } else {
-        showBanner("Model Armor PASS — Published clean artifact SHA-256 " + shortSha(res.sha256), "success");
-      }
-      await refreshState();
-    } catch (err) {
-      showBanner("Model Armor test error: " + err.message, "danger");
-    }
-  }
-
-  async function handleIncidentTrigger(mode) {
-    const reason = mode === "P0_HOTFIX"
-      ? "Guardrail Watch checkout conversion drop >15% on simpletelecom-buyflow"
-      : "Simulated Verify stage automated test regression";
-    try {
-      const res = await apiJson("/api/incidents/trigger", {
-        method: "POST",
-        body: JSON.stringify({
-          play_id: DEFAULT_PLAY_ID,
-          mode: mode,
-          reason: reason,
-        }),
-      });
-      if (res.status === "CIRCUIT_BREAKER_OPEN") {
-        showBanner(
-          "CIRCUIT BREAKER OPEN after retry #" + res.retry_count + " — Escalated to human gate " + res.escalation_gate_code,
-          "danger"
-        );
-      } else if (res.status === "P0_FASTTRACK_ACTIVE") {
-        showBanner(
-          "P0 Hotfix Fast-Track active — Bypassed stages 01-04 straight to 05 Build with post-hoc audit!",
-          "danger"
-        );
-      } else {
-        showBanner(
-          "Verify Failure Retry #" + res.retry_count + "/2 routed back to 05 Build.",
-          "warning"
-        );
-      }
-      await refreshState();
-    } catch (err) {
-      showBanner("Incident trigger error: " + err.message, "danger");
-    }
-  }
-
-  async function handleTrackChange(track) {
-    try {
-      const res = await apiJson("/api/play/track", {
-        method: "POST",
-        body: JSON.stringify({
-          play_id: DEFAULT_PLAY_ID,
-          track: track,
-        }),
-      });
-      const meta = res.track_metadata || {};
-      showBanner(
-        "Right-Sized Track updated to " +
-          res.track +
-          " (" +
-          (meta.total_gates !== undefined ? meta.total_gates : "") +
-          " gates, " +
-          (meta.sync_gates !== undefined ? meta.sync_gates : "") +
-          " sync pauses).",
-        "success"
-      );
-      await refreshState();
-    } catch (err) {
-      showBanner("Track update error: " + err.message, "danger");
-    }
-  }
-
-  function handleClearEvents() {
-    eventFeedClearedBeforeTs = new Date().toISOString();
-    latestLiveEventId = null;
-    renderEvents((currentState && currentState.recent_events) || []);
-  }
-
-  async function handleDemoReset() {
-    const btn = document.getElementById("reset-demo-btn");
-    const startedAt = Date.now();
-    let timerHandle = null;
-    if (btn) {
-      btn.disabled = true;
-      btn.classList.add("btn-loading");
-      btn.textContent = "Resetting… 0.0s";
-      timerHandle = window.setInterval(function () {
-        const secs = ((Date.now() - startedAt) / 1000).toFixed(1);
-        btn.textContent = "Resetting… " + secs + "s";
-      }, 100);
-    }
-    showBanner("Restoring Play 1 baseline state (Firestore, GCS Stage 01 Discover docs & gates)…", "warning");
-
-    try {
-      const res = await apiJson("/api/demo/reset", { method: "POST" });
-      const resetTs =
-        (res && res.seed && res.seed.event && res.seed.event.event_ts) ||
-        new Date(startedAt).toISOString();
-      eventFeedClearedBeforeTs = resetTs;
-      latestLiveEventId =
-        (res && res.seed && res.seed.event && res.seed.event.event_id) || null;
-      if (res.state) {
-        currentState = res.state;
-        renderDashboard(res.state);
-      } else {
-        await refreshState();
-      }
-      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
-      showBanner("Demo state cleanly restored to Play 1 baseline (" + elapsed + "s).", "success");
-    } catch (err) {
-      showBanner("Reset Demo State error: " + err.message, "danger");
-    } finally {
-      if (timerHandle !== null) {
-        window.clearInterval(timerHandle);
-      }
-      if (btn) {
-        btn.disabled = false;
-        btn.classList.remove("btn-loading");
-        btn.textContent = "Reset Demo State";
-      }
-    }
-  }
-
-  // --- SSE Connection (Strict Live vs Offline Channel) ---
+  // --- Real-Time SSE Connection with Cursor Catch-Up ---
 
   function connectSSE() {
-    if (eventSource) {
-      eventSource.close();
-      eventSource = null;
+    if (state.sseSource) {
+      state.sseSource.close();
+      state.sseSource = null;
     }
     const badge = document.getElementById("sse-status-badge");
-    const offline = isOfflineEnabled();
     if (badge) {
-      badge.textContent = offline ? "SSE: Offline Connecting" : "SSE: Connecting";
+      badge.textContent = "SSE: Connecting";
       badge.className = "pill pill-sse-connecting";
     }
 
-    const url = buildUrl("/api/events");
-    eventSource = new EventSource(url);
+    const params = new URLSearchParams();
+    if (state.offline) {
+      params.set("offline", "true");
+    }
+    if (state.lastSseSeq > 0) {
+      params.set("since_seq", String(state.lastSseSeq));
+    }
+    const url = `/api/events${params.toString() ? "?" + params.toString() : ""}`;
+    const es = new EventSource(url);
+    state.sseSource = es;
 
-    eventSource.addEventListener("connected", function (evt) {
-      let info = {};
-      try {
-        info = JSON.parse(evt.data);
-      } catch (_err) {
-        // ignore parse errors
-      }
+    es.addEventListener("connected", () => {
       if (badge) {
-        if (info.channel === "offline" || offline) {
-          badge.textContent = "SSE: Connected (Offline)";
-          badge.className = "pill pill-sse-offline";
-        } else {
-          badge.textContent = "SSE: Live Connected";
-          badge.className = "pill pill-sse-live";
-        }
+        badge.textContent = state.offline ? "SSE: Offline Channel" : "SSE: Live Connected";
+        badge.className = state.offline ? "pill pill-sse-offline" : "pill pill-sse-live";
       }
     });
 
-    eventSource.addEventListener("aidlc_event", function (evt) {
+    es.addEventListener("aidlc_event", (evt) => {
       try {
-        const data = JSON.parse(evt.data);
-        if (data.event_id && seenEventIds.has(data.event_id)) {
-          return;
+        const payload = JSON.parse(evt.data);
+        if (typeof payload.seq === "number" && payload.seq > state.lastSseSeq) {
+          state.lastSseSeq = payload.seq;
         }
-        if (data.event_id) {
-          seenEventIds.add(data.event_id);
-          latestLiveEventId = data.event_id;
-          if (seenEventIds.size > 200) {
-            seenEventIds.clear();
-          }
+        const pid = payload.play_id;
+        if (pid) {
+          state.flashedPlayIds.add(pid);
+          window.setTimeout(() => state.flashedPlayIds.delete(pid), 1600);
         }
-        const info = describeEvent(data);
-        if (
-          info.evType === "CONVERSION_TELEMETRY" ||
-          info.evType === "ARTIFACT_PUBLISHED" ||
-          info.evType === "BLOCKED_MODEL_ARMOR"
-        ) {
-          const bannerTone =
-            info.evType === "BLOCKED_MODEL_ARMOR" ? "danger" : "success";
-          showBanner(
-            "Live Pub/Sub -> SSE [" + info.evType + " · " + (info.stage || "LIVE") + "]: " + info.detailText,
-            bannerTone
-          );
+
+        const et = payload.event_type || "";
+        const det = payload.details || {};
+        if (et === "WORKFLOW_CREATED") {
+          showBanner(`Live workflow originated: ${pid} (${det.title || ""}) via ${payload.actor_surface || "MCP"}.`, "success");
+        } else if (et === "ARTIFACT_PUBLISHED") {
+          showBanner(`Live artifact published on ${pid} (${payload.stage}): ${payload.artifact_type || "spec"} verified.`, "success");
+        } else if (et === "CONVERSION_TELEMETRY" || det.event_type === "CONVERSION_TELEMETRY") {
+          showBanner(`Live Buyflow order ${det.order_id || ""} recorded on ${pid} Stage 09 Operate ($${det.monthly_total || ""}/mo).`, "success");
+        } else if (et === "MODEL_ARMOR_BLOCKED") {
+          showBanner(`Model Armor blocked payload on ${pid}: ${(payload.matched_filters || []).join(", ")}.`, "danger");
         }
+
+        if (state.refreshTimer) {
+          window.clearTimeout(state.refreshTimer);
+        }
+        state.refreshTimer = window.setTimeout(() => {
+          refreshFleetAndDetail(pid).catch(() => {});
+        }, 120);
       } catch (_err) {
-        // refresh regardless
+        // ignore malformed frame
       }
-      refreshState().catch(function () {
-        // non-fatal background refresh error
-      });
     });
 
-    eventSource.onerror = function () {
+    es.onerror = () => {
       if (badge) {
         badge.textContent = "SSE: Reconnecting";
         badge.className = "pill pill-sse-connecting";
@@ -1248,105 +1933,256 @@
     };
   }
 
-  function wireControls() {
+  // --- Event Listeners Wiring ---
+
+  function bindGlobalListeners() {
+    document.getElementById("action-banner-dismiss")?.addEventListener("click", hideBanner);
+
+    // Offline Fallback Toggle
     const offlineToggle = document.getElementById("offline-toggle");
-    if (offlineToggle) {
-      offlineToggle.checked = isOfflineEnabled();
-      offlineToggle.addEventListener("change", function () {
-        setOfflineEnabled(offlineToggle.checked);
-        connectSSE();
-        refreshState()
-          .then(function () {
-            showBanner(
-              offlineToggle.checked
-                ? "Offline Demo Fallback enabled (isolated local demo store)."
-                : "Switched back to Live GCP Execution mode.",
-              offlineToggle.checked ? "warning" : "success"
-            );
-          })
-          .catch(function (err) {
-            showBanner("Mode switch error: " + err.message, "danger");
+    offlineToggle?.addEventListener("change", async () => {
+      state.offline = Boolean(offlineToggle.checked);
+      state.detailsByPlayId.clear();
+      state.lastSseSeq = 0;
+      connectSSE();
+      await refreshFleetAndDetail();
+      showBanner(
+        state.offline
+          ? "Switched UI session to isolated Offline Demo Fallback."
+          : "Switched UI session back to Live Google Cloud execution.",
+        state.offline ? "warning" : "success"
+      );
+    });
+
+    // Non-Destructive Seed Fleet
+    const seedBtn = document.getElementById("seed-fleet-btn");
+    seedBtn?.addEventListener("click", () =>
+      runWithButtonTimer(seedBtn, "Seeding", async (elapsed) => {
+        try {
+          const res = await apiPost("/api/demo/seed", {});
+          renderAllFromFleet(res.fleet);
+          showBanner(
+            `Baseline fleet verified (${res.seed.preserved_custom_workflows || 0} custom WF-* instances preserved, ${elapsed()}s).`,
+            "success"
+          );
+        } catch (err) {
+          showBanner(err.message, "danger");
+        }
+      })
+    );
+
+    // New Workflow Modal
+    const newModal = document.getElementById("new-workflow-modal");
+    document.getElementById("open-new-workflow-btn")?.addEventListener("click", () => newModal?.showModal());
+    document.getElementById("close-new-workflow-btn")?.addEventListener("click", () => newModal?.close());
+    document.getElementById("cancel-new-workflow-btn")?.addEventListener("click", () => newModal?.close());
+    document.getElementById("new-workflow-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById("submit-new-workflow-btn");
+      runWithButtonTimer(submitBtn, "Creating", async (elapsed) => {
+        try {
+          const res = await apiPost("/api/workflows", {
+            title: document.getElementById("new-wf-title").value,
+            originator_name: document.getElementById("new-wf-originator").value,
+            originator_role: document.getElementById("new-wf-role").value,
+            actor_surface: document.getElementById("new-wf-surface").value,
+            track: document.getElementById("new-wf-track").value,
+            promo_discount_usd: Number(document.getElementById("new-wf-discount").value),
+            promo_term_months: Number(document.getElementById("new-wf-term").value),
           });
+          newModal?.close();
+          state.page = 1;
+          state.expandedWorkflowIds.add(res.play_id);
+          await refreshFleetAndDetail(res.play_id);
+          showBanner(`Created persistent workflow ${res.play_id} (${res.track} track, ${elapsed()}s).`, "success");
+        } catch (err) {
+          showBanner(err.message, "danger");
+        }
       });
-    }
+    });
 
-    const resetBtn = document.getElementById("reset-demo-btn");
-    if (resetBtn) {
-      resetBtn.addEventListener("click", handleDemoReset);
-    }
-
-    const dismissBtn = document.getElementById("action-banner-dismiss");
-    if (dismissBtn) {
-      dismissBtn.addEventListener("click", hideBanner);
-    }
-
-    const clearEventsBtn = document.getElementById("clear-events-btn");
-    if (clearEventsBtn) {
-      clearEventsBtn.addEventListener("click", handleClearEvents);
-    }
-
-    const evalBtn = document.getElementById("run-eval-batch-btn");
-    if (evalBtn) {
-      evalBtn.addEventListener("click", handleRunEvalBatch);
-    }
-
-    const geminiBtn = document.getElementById("toggle-gemini-btn");
-    if (geminiBtn) {
-      geminiBtn.addEventListener("click", function () {
-        handleModelToggle("gemini");
-      });
-    }
-
-    const claudeBtn = document.getElementById("toggle-claude-btn");
-    if (claudeBtn) {
-      claudeBtn.addEventListener("click", function () {
-        handleModelToggle("claude");
-      });
-    }
-
-    const blockBtn = document.getElementById("test-model-armor-block-btn");
-    if (blockBtn) {
-      blockBtn.addEventListener("click", function () {
-        handleModelArmorTest(false);
-      });
-    }
-
-    const cleanBtn = document.getElementById("test-model-armor-clean-btn");
-    if (cleanBtn) {
-      cleanBtn.addEventListener("click", function () {
-        handleModelArmorTest(true);
-      });
-    }
-
-    const verifyFailBtn = document.getElementById("trigger-verify-fail-btn");
-    if (verifyFailBtn) {
-      verifyFailBtn.addEventListener("click", function () {
-        handleIncidentTrigger("VERIFY_FAIL");
-      });
-    }
-
-    const p0Btn = document.getElementById("trigger-p0-hotfix-btn");
-    if (p0Btn) {
-      p0Btn.addEventListener("click", function () {
-        handleIncidentTrigger("P0_HOTFIX");
-      });
-    }
-
-    ["FAST", "STANDARD", "DEEP"].forEach(function (trackKey) {
-      const btn = document.getElementById("track-btn-" + trackKey);
-      if (btn) {
-        btn.addEventListener("click", function () {
-          handleTrackChange(trackKey);
-        });
+    // Confirmation-Gated Hard Reset Modal
+    const hardModal = document.getElementById("hard-reset-modal");
+    const hardInput = document.getElementById("hard-reset-confirm-input");
+    document.getElementById("open-hard-reset-btn")?.addEventListener("click", () => {
+      if (hardInput) {
+        hardInput.value = "";
       }
+      hardModal?.showModal();
+    });
+    document.getElementById("close-hard-reset-btn")?.addEventListener("click", () => hardModal?.close());
+    document.getElementById("cancel-hard-reset-btn")?.addEventListener("click", () => hardModal?.close());
+    const confirmHardBtn = document.getElementById("confirm-hard-reset-btn");
+    confirmHardBtn?.addEventListener("click", () =>
+      runWithButtonTimer(confirmHardBtn, "Resetting", async (elapsed) => {
+        try {
+          const res = await apiPost("/api/demo/hard-reset", {
+            confirm: hardInput ? hardInput.value : "",
+          });
+          hardModal?.close();
+          state.expandedWorkflowIds.clear();
+          state.detailsByPlayId.clear();
+          state.dirtyFields.clear();
+          renderAllFromFleet(res.fleet);
+          showBanner(`Clean-slate Hard Reset restored the 4 canonical SimpleTelecom workflows (${elapsed()}s).`, "warning");
+        } catch (err) {
+          showBanner(err.message, "danger");
+        }
+      })
+    );
+
+    // Slide-Over Fleet Controls Drawer
+    const drawer = document.getElementById("fleet-controls-drawer");
+    document.getElementById("open-fleet-drawer-btn")?.addEventListener("click", () => drawer?.classList.toggle("hidden"));
+    document.getElementById("close-fleet-drawer-btn")?.addEventListener("click", () => drawer?.classList.add("hidden"));
+
+    // Drawer Track Buttons
+    ["FAST", "STANDARD", "DEEP"].forEach((t) => {
+      const btn = document.getElementById(`track-btn-${t}`);
+      btn?.addEventListener("click", () =>
+        runWithButtonTimer(btn, t, async () => {
+          const activeId = (state.fleet && state.fleet.active_release && state.fleet.active_release.active_play_id) || "P1-BUYFLOW-001";
+          await apiPost("/api/play/track", { play_id: activeId, track: t });
+          await refreshFleetAndDetail(activeId);
+          showBanner(`Updated ${activeId} Right-Sized Track to ${t}.`, "success");
+        })
+      );
+    });
+
+    // Drawer Model Garden & Model Armor
+    document.getElementById("toggle-gemini-btn")?.addEventListener("click", () => handleModelGardenToggle("gemini"));
+    document.getElementById("toggle-claude-btn")?.addEventListener("click", () => handleModelGardenToggle("claude"));
+
+    const armorBlockBtn = document.getElementById("test-model-armor-block-btn");
+    armorBlockBtn?.addEventListener("click", () =>
+      runWithButtonTimer(armorBlockBtn, "Scanning", async (elapsed) => {
+        const content = document.getElementById("model-armor-input")?.value || "";
+        const res = await apiPost("/api/model-armor/test", {
+          play_id: "P1-BUYFLOW-001",
+          stage: "02_DEFINE",
+          artifact_type: "adversarial_probe",
+          content,
+        });
+        await refreshFleetAndDetail("P1-BUYFLOW-001");
+        showBanner(
+          res.blocked
+            ? `Model Armor BLOCKED payload (${(res.matched_filters || []).join(", ")}, ${elapsed()}s) — GCS write refused.`
+            : `Payload passed Model Armor (${elapsed()}s).`,
+          res.blocked ? "danger" : "success"
+        );
+      })
+    );
+
+    const armorCleanBtn = document.getElementById("test-model-armor-clean-btn");
+    armorCleanBtn?.addEventListener("click", () =>
+      runWithButtonTimer(armorCleanBtn, "Publishing", async (elapsed) => {
+        const res = await apiPost("/api/model-armor/test", {
+          play_id: "P1-BUYFLOW-001",
+          stage: "02_DEFINE",
+          artifact_type: "clean_probe",
+          content: "# SimpleTelecom Bundle Auto-Pay Note\n\nVerified -$25/mo 24-month bundle discount copy.",
+        });
+        await refreshFleetAndDetail("P1-BUYFLOW-001");
+        showBanner(`Clean artifact passed Model Armor -> sha256:${String(res.sha256 || "").slice(0, 10)} (${elapsed()}s).`, "success");
+      })
+    );
+
+    document.getElementById("run-eval-batch-btn")?.addEventListener("click", () => handleRunEvalBatch("P1-BUYFLOW-001"));
+    document.getElementById("clear-events-btn")?.addEventListener("click", () => {
+      state.clearedEventsBeforeTs = new Date().toISOString();
+      renderEventFeed([]);
+    });
+
+    // Sortable Column Headers
+    document.querySelectorAll("[data-sort-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const col = btn.dataset.sortBtn;
+        if (state.sortCol === col) {
+          state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          state.sortCol = col;
+          state.sortDir = col === "created_at" || col === "updated_at" ? "desc" : "asc";
+        }
+        document.querySelectorAll("th[data-sort-col]").forEach((th) => {
+          const isMatch = th.dataset.sortCol === state.sortCol;
+          th.setAttribute("aria-sort", isMatch ? (state.sortDir === "desc" ? "descending" : "ascending") : "none");
+          const glyph = th.querySelector(".sort-glyph");
+          if (glyph) {
+            glyph.textContent = isMatch ? (state.sortDir === "desc" ? "↓" : "↑") : "";
+          }
+        });
+        reconcileWorkflowsTable();
+      });
+    });
+
+    // Inline Column Filters & Pagination
+    const filterBindings = [
+      ["filter-play-id", "play_id", "input"],
+      ["filter-title", "title", "input"],
+      ["filter-track", "track", "change"],
+      ["filter-stage", "stage", "change"],
+      ["filter-status", "status", "change"],
+      ["filter-surface", "surface", "change"],
+      ["filter-originator", "originator", "input"],
+    ];
+    for (const [id, key, evtName] of filterBindings) {
+      const node = document.getElementById(id);
+      node?.addEventListener(evtName, () => {
+        state.filters[key] = node.value.trim();
+        state.page = 1;
+        reconcileWorkflowsTable();
+      });
+    }
+
+    document.getElementById("clear-filters-btn")?.addEventListener("click", () => {
+      for (const [id, key] of filterBindings) {
+        state.filters[key] = "";
+        const node = document.getElementById(id);
+        if (node) {
+          node.value = "";
+        }
+      }
+      state.page = 1;
+      reconcileWorkflowsTable();
+    });
+
+    const pageSizeSel = document.getElementById("page-size-select");
+    pageSizeSel?.addEventListener("change", () => {
+      state.pageSize = Number(pageSizeSel.value) || 10;
+      state.page = 1;
+      reconcileWorkflowsTable();
+    });
+    document.getElementById("page-prev-btn")?.addEventListener("click", () => {
+      if (state.page > 1) {
+        state.page -= 1;
+        reconcileWorkflowsTable();
+      }
+    });
+    document.getElementById("page-next-btn")?.addEventListener("click", () => {
+      state.page += 1;
+      reconcileWorkflowsTable();
     });
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    wireControls();
-    connectSSE();
-    refreshState().catch(function (err) {
-      showBanner("Initial state load failed: " + err.message, "danger");
-    });
-  });
+  async function bootstrap() {
+    bindGlobalListeners();
+    try {
+      const fleet = await apiGet("/api/fleet");
+      const offlineToggle = document.getElementById("offline-toggle");
+      if (fleet.offline_mode && offlineToggle) {
+        state.offline = true;
+        offlineToggle.checked = true;
+      }
+      renderAllFromFleet(fleet);
+      connectSSE();
+    } catch (err) {
+      showBanner(`Initial fleet load failed: ${err.message}`, "danger");
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootstrap);
+  } else {
+    bootstrap();
+  }
 })();

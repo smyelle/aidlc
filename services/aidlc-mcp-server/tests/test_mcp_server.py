@@ -819,7 +819,51 @@ def test_fastmcp_streamable_http_list_and_call(client: TestClient) -> None:
         "approve_gate",
         "evaluate_and_promote_agent",
         "trigger_backloop_or_p0",
+        "create_workflow_instance",
+        "list_workflow_instances",
+        "update_stage_config",
     }
+
+    create_resp = client.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 20,
+            "method": "tools/call",
+            "params": {
+                "name": "create_workflow_instance",
+                "arguments": {
+                    "title": "MCP Streamable Workflow",
+                    "originator_name": "Maya Chen",
+                    "track": "FAST",
+                },
+            },
+        },
+        follow_redirects=False,
+    )
+    assert create_resp.status_code == 200
+    created_wf = create_resp.json()["result"]["structuredContent"]
+    assert created_wf["status"] == "CREATED"
+    assert created_wf["play_id"].startswith("WF-")
+
+    # Verify REST release promotion endpoint rejects missing CHG ticket and accepts valid CHG ticket
+    bad_rel = client.post(
+        "/api/workflows/release",
+        json={"play_id": created_wf["play_id"], "change_ticket_id": "INVALID"},
+    )
+    assert bad_rel.status_code == 400
+    good_rel = client.post(
+        "/api/workflows/release",
+        json={
+            "play_id": created_wf["play_id"],
+            "change_ticket_id": "CHG-2026-8801",
+            "canary_pct": 100,
+            "released_by": "Samira Khan",
+        },
+    )
+    assert good_rel.status_code == 200
+    assert good_rel.json()["status"] == "RELEASED"
 
     call_resp = client.post(
         "/mcp",

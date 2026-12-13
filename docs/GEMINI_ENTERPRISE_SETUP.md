@@ -153,7 +153,10 @@ Connect **Gemini Enterprise** directly to your live IAM-authenticated Cloud Run 
    - **Authentication Type:** `Google Cloud IAM / Service Agent OIDC`
    - **Service Account / Identity:** `service-1076501109559@gcp-sa-discoveryengine.iam.gserviceaccount.com` (default Gemini Enterprise service agent)
    - **OIDC Token Audience:** `https://aidlc-mcp-server-1076501109559.us-central1.run.app`
-3. Click **Discover Tools / Test Connection**. Confirm all **6 tools** appear automatically:
+3. Click **Discover Tools / Test Connection**. Confirm all **9 tools** appear automatically:
+   - `create_workflow_instance`
+   - `list_workflow_instances`
+   - `update_stage_config`
    - `publish_artifact`
    - `get_latest_artifact`
    - `request_gate_approval`
@@ -366,6 +369,85 @@ Executes the Verify -> Build 2-retry circuit breaker (`VERIFY_FAIL`: retries #1�
 
 ---
 
+### Tool 7: `create_workflow_instance`
+Creates a persistent `WF-YYYYMMDD-NNN` workflow instance in Firestore, automatically seeds Stage `01_DISCOVER` source document pointers (`q4_funnel_dropoff`, `autopay_commercial_brief`, `buyflow_a11y_ux_audit`), initializes track-scoped governance gates (`FAST`, `STANDARD`, `DEEP`), and broadcasts `WORKFLOW_CREATED` to BigQuery and Pub/Sub -> Control Tower v3 SSE.
+
+```json
+{
+  "name": "create_workflow_instance",
+  "description": "Originate a persistent WF-YYYYMMDD-NNN workflow instance with Stage 01 source docs and track gates.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "title": { "type": "string", "description": "Workflow initiative title." },
+      "originator_name": { "type": "string", "description": "Business or engineering originator name." },
+      "originator_role": { "type": "string", "default": "Product Manager" },
+      "actor_surface": {
+        "type": "string",
+        "default": "GEMINI_ENTERPRISE",
+        "enum": ["GEMINI_ENTERPRISE", "ANTIGRAVITY", "CONTROL_TOWER"]
+      },
+      "track": { "type": "string", "default": "STANDARD", "enum": ["FAST", "STANDARD", "DEEP"] },
+      "intake_id": { "type": "string", "default": "" },
+      "promo_discount_usd": { "type": "number", "default": 25.0 },
+      "promo_term_months": { "type": "integer", "default": 24 },
+      "parent_play_id": { "type": "string", "default": "" }
+    },
+    "required": ["title", "originator_name"]
+  }
+}
+```
+
+---
+
+### Tool 8: `list_workflow_instances`
+Lists persistent workflow instances ordered newest-first (`created_at DESC`) with active-release status, track, current stage, and promo parameters.
+
+```json
+{
+  "name": "list_workflow_instances",
+  "description": "List persistent workflow instances ordered newest-first.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "status_filter": { "type": "string", "default": "" },
+      "limit": { "type": "integer", "default": 25, "minimum": 1, "maximum": 200 }
+    }
+  }
+}
+```
+
+---
+
+### Tool 9: `update_stage_config`
+Validates and persists stakeholder parameters for any SDLC stage (`01_DISCOVER`..`10_LEARN`) and streams `STAGE_CONFIG_UPDATED` live to Control Tower v3.
+
+```json
+{
+  "name": "update_stage_config",
+  "description": "Validate and persist stakeholder configuration for a workflow stage.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "play_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+      "stage": { "type": "string" },
+      "actor_name": { "type": "string" },
+      "actor_role": { "type": "string", "default": "Governance Steward" },
+      "actor_surface": {
+        "type": "string",
+        "default": "CONTROL_TOWER",
+        "enum": ["GEMINI_ENTERPRISE", "ANTIGRAVITY", "CONTROL_TOWER"]
+      },
+      "config_updates": { "type": "object" },
+      "status_override": { "type": "string", "default": "" }
+    },
+    "required": ["play_id", "stage", "actor_name"]
+  }
+}
+```
+
+---
+
 ## 6. Step 5 — Configure Workflow Builder & Gemini Agent Personas (Ready-to-Paste)
 
 In **Gemini Enterprise** -> **Agent Builder / Workflow Builder**, create a **Gemini Agent** named **`SimpleTelecom AI-DLC Product & Commercialize Agent`** grounded on the `simpletelecom-play1-knowledge` datastore and linked to the **`AI-DLC Shared Context Steward (MCP)`** tool.
@@ -388,38 +470,35 @@ Mandatory Rules:
 
 ---
 
-### 6.2 Live Demo Prompt 1 — Product Manager Synthesizes & Publishes Play 1 PRD (`UJ-1` & `UJ-2`)
+### 6.2 Live Demo Prompt 1 — Product Manager Originates a New `WF-*` Instance & Publishes PRD (`UJ-1` & `UJ-2`)
 
-Paste this prompt into **Gemini Enterprise** while keeping the Stage 00 Control Tower open side-by-side (`http://127.0.0.1:8081` via `gcloud run services proxy`):
+Paste this prompt into **Gemini Enterprise** while keeping **Stage 00 Control Tower v3** open side-by-side (`http://127.0.0.1:8081` via `gcloud run services proxy`):
 
 ```text
-Act as the SimpleTelecom Product Manager for Play 1 (play_id: P1-BUYFLOW-001).
+Act as Maya Chen, SimpleTelecom Product Manager.
 
-1. Fetch our three Stage 01 Discover source documents from Context Steward by calling `get_latest_artifact` on `aidlc-mcp-sobi` for `play_id: "P1-BUYFLOW-001"` with each of these three `artifact_type` values:
+1. Originate a brand-new persistent workflow instance by calling `create_workflow_instance` on `aidlc-mcp-sobi` with:
+   - title: "SimpleTelecom Q1 Internet + Mobile Auto-Pay Bundle Promo"
+   - originator_name: "Maya Chen"
+   - originator_role: "Product Manager"
+   - actor_surface: "GEMINI_ENTERPRISE"
+   - track: "STANDARD"
+   - promo_discount_usd: 25.0
+   - promo_term_months: 24
+   Capture the returned `play_id` (e.g., `WF-YYYYMMDD-NNN`).
+2. Fetch our three Stage 01 Discover source documents from Context Steward by calling `get_latest_artifact` on `aidlc-mcp-sobi` for that new `play_id` with each of these three `artifact_type` values:
    - "q4_funnel_dropoff"
    - "autopay_commercial_brief"
    - "buyflow_a11y_ux_audit"
-2. Grounded strictly in those three artifacts, synthesize a complete, developer-ready Markdown PRD for "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo" targeting Buyflow Step 3 (`simpletelecom-buyflow` v2):
+3. Grounded strictly in those three artifacts, synthesize a complete, developer-ready Markdown PRD targeting Buyflow Step 3 (`simpletelecom-buyflow` v2):
    - Problem Statement (38.0% Step 3 drop-off, 11.5% mobile attach, 42.0% Auto-Pay enrollment) & Target KPIs
    - Exact SKU & Promo Pricing Truth Table (`fiber-300` $49.99, `fiber-500` $69.99, `fiber-1000` $89.99, `Unlimited 5G Mobile Line` $35.00, -$10.00 Auto-Pay, -$15.00 Bundle bonus = -$25.00/mo for 24 months)
    - Verbatim 24-month Eligibility Copy
-   - API Contracts (`GET /api/plans`, `POST /api/quote`, `POST /api/checkout`, `GET /api/telemetry`)
-   - WCAG 2.1 AA & Strict CSP Acceptance Criteria
-   - Stage 09 Operate Conversion Telemetry & Guardrail Watch (>15% drop P0 trigger)
-3. Publish the PRD to Context Steward by calling `publish_artifact` on `aidlc-mcp-sobi` with:
-   - play_id: "P1-BUYFLOW-001"
-   - stage: "02_DEFINE"
-   - artifact_type: "prd"
-   - author_role: "Product Manager"
-   - actor_surface: "GEMINI_ENTERPRISE"
-   - agent_name: "Spec Writer"
-4. Open the Stage 02 Commercial & Scope sign-off gate by calling `request_gate_approval` on `aidlc-mcp-sobi` with:
-   - play_id: "P1-BUYFLOW-001"
-   - gate_code: "P1.3"
-   - blast_radius: "MEDIUM"
-   - owner_role: "PRODUCT_LEAD"
-   - summary: "Approve Play 1 Internet + Mobile Bundle Auto-Pay Promo PRD ($25/mo savings for 24 months) for Architecture & Build"
-5. Return a concise summary containing the returned `artifact_uri`, `sha256`, `version`, `policy_status`, and `P1.3` gate status.
+   - API Contracts (`GET /api/plans`, `GET /api/release-context`, `POST /api/quote`, `POST /api/checkout`, `GET /api/telemetry`)
+   - WCAG 2.1 AA & Strict CSP Acceptance Criteria + Stage 09 Operate Conversion Telemetry & Guardrail Watch (>15% drop P0 trigger)
+4. Publish the PRD to Context Steward by calling `publish_artifact` on `aidlc-mcp-sobi` for that new `play_id` (`stage: "02_DEFINE"`, `artifact_type: "prd"`, `author_role: "Product Manager"`, `actor_surface: "GEMINI_ENTERPRISE"`, `agent_name: "Spec Writer"`).
+5. Confirm/open the Stage 02 Commercial & Scope sign-off gate by calling `request_gate_approval` on `aidlc-mcp-sobi` for that `play_id` (`gate_code: "P1.3"`, `blast_radius: "MEDIUM"`, `owner_role: "PRODUCT_LEAD"`, `summary: "Approve $25/mo Bundle Auto-Pay Promo PRD for Architecture & Build"`).
+6. Return a concise summary containing the minted `play_id`, `artifact_uri`, `sha256`, `version`, `policy_status`, and `P1.3` gate status.
 ```
 
 **Expected Live Proof Moment:**

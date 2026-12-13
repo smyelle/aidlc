@@ -53,6 +53,8 @@ Enforce strict **Elephant-Goldfish Maker-Checker separation** (4-Layer Secured A
    - 100% `Copyright 2026 Google LLC` Apache-2.0 license headers on `.py`, `.sh`, `.sql`, `.js`, and `.ts` files.
    - Zero deprecated models, zero legacy/banned product names, and 100% synthetic `SimpleTelecom` (`simpletelecom.com`) data.
 
-4. **Record Structured Goldfish Verdict & Gate Handoff**
-   - **On PASS:** Record structured zero-context verdict (`PASS`, test count, `.sdd/source_twins/manifest.json` SHA-256 pins, VDG golden status, L1-L4 audit summary) via `publish_artifact(play_id="P1-BUYFLOW-001", stage="06_VERIFY", artifact_type="review_verdict", ...)` before Cloud Run deployment.
-   - **On FAIL:** Do NOT deploy. Route back to `05 Build` via `trigger_backloop_or_p0(play_id="P1-BUYFLOW-001", mode="VERIFY_FAIL", reason=<exact defect with file:line and Source Twin / Golden citation>)` (capped at 2 retries before tripping the `P1.CB` circuit breaker).
+4. **Record Structured Goldfish Verdict & Stage 06 Config Handoff**
+   - **On PASS:**
+     1. Call `update_stage_config(play_id=<target_play_id>, stage="06_VERIFY", actor_name="Goldfish PR Reviewer", actor_role="Security & PR Reviewer", actor_surface="ANTIGRAVITY", config_updates={"vdg_golden_cases_passed": "15/15", "goldfish_review_status": "PASSED", "reviewer_session_id": "goldfish-zero-ctx"}, status_override="COMPLETED")`.
+     2. Publish the structured zero-context verdict (`PASS`, test count, `.sdd/source_twins/manifest.json` SHA-256 pins, VDG golden status, L1-L4 audit summary) via `publish_artifact(play_id=<target_play_id>, stage="06_VERIFY", artifact_type="review_verdict", ...)` before Stage `07 Release` promotion (`CHG-YYYY-NNNN`).
+   - **On FAIL:** Do NOT deploy. Route back to `05 Build` via `trigger_backloop_or_p0(play_id=<target_play_id>, mode="VERIFY_FAIL", reason=<exact defect with file:line and Source Twin / Golden citation>)` (capped at 2 retries before tripping the `P1.CB` circuit breaker).

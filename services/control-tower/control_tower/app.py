@@ -46,16 +46,21 @@ from control_tower.seed import seed_demo_state
 from control_tower.sse import SSEBroadcaster
 from control_tower.storage import (
     approve_gate_local,
+    create_workflow_local,
     env_offline_default,
     evaluate_and_promote_agent_local,
     get_dashboard_state,
+    get_fleet_snapshot,
+    get_workflow_detail,
     promote_agent_non_mutating,
+    promote_workflow_release_local,
     publish_artifact_local,
     request_gate_approval_local,
     score_eval_rubric_live,
     toggle_model_garden_local,
     trigger_backloop_or_p0_local,
     update_play_track_local,
+    update_stage_config_local,
 )
 
 logger = logging.getLogger(__name__)
@@ -183,11 +188,44 @@ class IncidentTriggerPayload(BaseModel):
     play_id: str = DEFAULT_PLAY_ID
     mode: str = "VERIFY_FAIL"
     reason: str = ""
+    spawn_child_workflow: bool = False
 
 
 class PlayTrackPayload(BaseModel):
     play_id: str = DEFAULT_PLAY_ID
     track: str = "STANDARD"
+
+
+class CreateWorkflowPayload(BaseModel):
+    title: str
+    originator_name: str = "Maya Chen"
+    originator_role: str = "Product Manager"
+    actor_surface: str = "CONTROL_TOWER"
+    track: str = "STANDARD"
+    intake_id: str = ""
+    promo_discount_usd: float = Field(default=25.0, ge=0.0, le=100.0)
+    promo_term_months: int = Field(default=24, ge=1, le=60)
+    parent_play_id: str = ""
+    play_id: str = ""
+
+
+class StageConfigUpdatePayload(BaseModel):
+    actor_name: str = "Governance Steward"
+    actor_role: str = "Governance Steward"
+    actor_surface: str = "CONTROL_TOWER"
+    config_updates: dict[str, Any] = Field(default_factory=dict)
+    status_override: str = ""
+
+
+class PromoteReleasePayload(BaseModel):
+    change_ticket_id: str
+    canary_pct: int = 100
+    released_by: str = "Samir Vance, Release Lead"
+    notes: str = ""
+
+
+class HardResetPayload(BaseModel):
+    confirm: str = ""
 
 
 # --- Core UI & Health Routes ---
@@ -236,11 +274,18 @@ async def api_state(
 
 @app.get("/api/events")
 async def api_events(request: Request) -> StreamingResponse:
-    """Real-time SSE stream strictly scoped to 'live' or 'offline' channel."""
+    """Real-time SSE stream strictly scoped to 'live' or 'offline' channel with cursor replay."""
     is_offline = _is_offline_request(request)
     channel = _channel_for(is_offline)
+    since_seq: int | None = None
+    raw_seq = (
+        request.headers.get("Last-Event-ID", "").strip()
+        or request.query_params.get("since_seq", "").strip()
+    )
+    if raw_seq.isdigit():
+        since_seq = int(raw_seq)
     return StreamingResponse(
-        broadcaster.stream(channel),
+        broadcaster.stream(channel, since_seq=since_seq),
         media_type="text/event-stream; charset=utf-8",
         headers={
             "Cache-Control": "no-cache",
@@ -248,6 +293,231 @@ async def api_events(request: Request) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.get("/api/fleet")
+async def api_fleet(request: Request) -> dict[str, Any]:
+    """Return full multi-instance Fleet Operations snapshot for Control Tower v3."""
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+    snapshot = await asyncio.to_thread(get_fleet_snapshot, offline=is_offline)
+    snapshot["sse_seq"] = broadcaster.current_seq(channel)
+    return snapshot
+
+
+@app.get("/api/workflows/{play_id}")
+async def api_workflow_detail(play_id: str, request: Request) -> dict[str, Any]:
+    """Return full 10-stage detail, Markdown previews, gates, and orders for one workflow."""
+    is_offline = _is_offline_request(request)
+    try:
+        validate_identifier(play_id, "play_id")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        return await asyncio.to_thread(
+            get_workflow_detail, play_id=play_id, offline=is_offline
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/workflows")
+async def api_create_workflow(
+    payload: CreateWorkflowPayload, request: Request
+) -> dict[str, Any]:
+    """Create a persistent WF-YYYYMMDD-NNN workflow instance."""
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+    mcp_client = get_mcp_client()
+
+    if not is_offline and mcp_client.is_configured:
+        status_code, body = await asyncio.to_thread(
+            mcp_client.call_tool,
+            "create_workflow_instance",
+            payload.model_dump(),
+        )
+        if status_code >= 400:
+            raise HTTPException(
+                status_code=status_code,
+                detail=body.get("detail", "Workflow creation failed"),
+            )
+        await broadcaster.broadcast(
+            "live",
+            {
+                "event_type": "WORKFLOW_CREATED",
+                "event_id": str(uuid.uuid4()),
+                "event_ts": utc_now_iso(),
+                "play_id": body.get("play_id"),
+                "stage": "02_DEFINE",
+                "agent_name": body.get("originator_name", payload.originator_name),
+                "actor_surface": body.get("actor_surface", payload.actor_surface),
+                "details": {
+                    "title": body.get("title", payload.title),
+                    "track": body.get("track", payload.track),
+                },
+            },
+        )
+        return body
+
+    try:
+        result, event = await asyncio.to_thread(
+            create_workflow_local,
+            title=payload.title,
+            originator_name=payload.originator_name,
+            originator_role=payload.originator_role,
+            actor_surface=payload.actor_surface,
+            track=payload.track,
+            intake_id=payload.intake_id,
+            promo_discount_usd=payload.promo_discount_usd,
+            promo_term_months=payload.promo_term_months,
+            parent_play_id=payload.parent_play_id,
+            play_id=payload.play_id,
+            offline=is_offline,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    await broadcaster.broadcast(channel, event)
+    return result
+
+
+@app.post("/api/workflows/{play_id}/stages/{stage}/config")
+async def api_update_stage_config(
+    play_id: str,
+    stage: str,
+    payload: StageConfigUpdatePayload,
+    request: Request,
+) -> dict[str, Any]:
+    """Validate and persist stakeholder configuration for a workflow stage."""
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+    mcp_client = get_mcp_client()
+
+    try:
+        safe_play = validate_identifier(play_id, "play_id")
+        stage_norm = normalize_stage(stage)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not is_offline and mcp_client.is_configured:
+        status_code, body = await asyncio.to_thread(
+            mcp_client.call_tool,
+            "update_stage_config",
+            {
+                "play_id": safe_play,
+                "stage": stage_norm,
+                "actor_name": payload.actor_name,
+                "actor_role": payload.actor_role,
+                "actor_surface": payload.actor_surface,
+                "config_updates": payload.config_updates,
+                "status_override": payload.status_override,
+            },
+        )
+        if status_code >= 400:
+            raise HTTPException(
+                status_code=status_code,
+                detail=body.get("detail", "Stage configuration update failed"),
+            )
+        await broadcaster.broadcast(
+            "live",
+            {
+                "event_type": "STAGE_CONFIG_UPDATED",
+                "event_id": str(uuid.uuid4()),
+                "event_ts": utc_now_iso(),
+                "play_id": safe_play,
+                "stage": stage_norm,
+                "agent_name": payload.actor_name,
+                "actor_surface": payload.actor_surface,
+                "details": {"config_updates": payload.config_updates},
+            },
+        )
+        return body
+
+    try:
+        result, event = await asyncio.to_thread(
+            update_stage_config_local,
+            play_id=safe_play,
+            stage=stage_norm,
+            actor_name=payload.actor_name,
+            actor_role=payload.actor_role,
+            actor_surface=payload.actor_surface,
+            config_updates=payload.config_updates,
+            status_override=payload.status_override,
+            offline=is_offline,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    await broadcaster.broadcast(channel, event)
+    return result
+
+
+@app.post("/api/workflows/{play_id}/release")
+async def api_promote_workflow_release(
+    play_id: str,
+    payload: PromoteReleasePayload,
+    request: Request,
+) -> dict[str, Any]:
+    """Promote a workflow at Stage 07 Release into active_release with CHG ticket & gate checks."""
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+    mcp_client = get_mcp_client()
+
+    try:
+        safe_play = validate_identifier(play_id, "play_id")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not is_offline and mcp_client.is_configured:
+        status_code, body = await asyncio.to_thread(
+            mcp_client.promote_release,
+            {
+                "play_id": safe_play,
+                "change_ticket_id": payload.change_ticket_id,
+                "canary_pct": payload.canary_pct,
+                "released_by": payload.released_by,
+                "notes": payload.notes,
+            },
+        )
+        if status_code >= 400:
+            raise HTTPException(
+                status_code=status_code,
+                detail=body.get("detail", "Workflow release promotion failed"),
+            )
+        await broadcaster.broadcast(
+            "live",
+            {
+                "event_type": "WORKFLOW_RELEASED",
+                "event_id": str(uuid.uuid4()),
+                "event_ts": utc_now_iso(),
+                "play_id": safe_play,
+                "stage": "07_RELEASE",
+                "agent_name": payload.released_by,
+                "actor_surface": "CONTROL_TOWER",
+                "details": body.get("active_release", {}),
+            },
+        )
+        return body
+
+    try:
+        result, event = await asyncio.to_thread(
+            promote_workflow_release_local,
+            play_id=safe_play,
+            change_ticket_id=payload.change_ticket_id,
+            canary_pct=payload.canary_pct,
+            released_by=payload.released_by,
+            notes=payload.notes,
+            offline=is_offline,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    await broadcaster.broadcast(channel, event)
+    return result
 
 
 # --- Pub/Sub OIDC Push Endpoints (Live Channel Fan-Out ONLY; Zero Re-Publish/Writes) ---
@@ -890,6 +1160,7 @@ async def api_incidents_trigger(
                 "play_id": payload.play_id,
                 "mode": norm_mode,
                 "reason": reason,
+                "spawn_child_workflow": payload.spawn_child_workflow,
             },
         )
         if status_code >= 400:
@@ -912,7 +1183,8 @@ async def api_incidents_trigger(
                 "event_type": ev_type,
                 "event_id": body.get("incident_id", str(uuid.uuid4())),
                 "event_ts": utc_now_iso(),
-                "play_id": payload.play_id,
+                "play_id": body.get("play_id", payload.play_id),
+                "parent_play_id": body.get("parent_play_id"),
                 "mode": norm_mode,
                 "reason": reason,
                 "target_stage": body.get("target_stage"),
@@ -929,6 +1201,7 @@ async def api_incidents_trigger(
         play_id=payload.play_id,
         mode=norm_mode,
         reason=reason,
+        spawn_child_workflow=payload.spawn_child_workflow,
         offline=is_offline,
     )
     for ev in events:
@@ -956,6 +1229,55 @@ async def api_play_track(
 
     await broadcaster.broadcast(channel, event)
     return result
+
+
+@app.post("/api/demo/seed")
+async def api_demo_seed(request: Request) -> dict[str, Any]:
+    """Non-destructively seed the 4 canonical SimpleTelecom fleet rows while preserving custom WF-* rows."""
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+
+    seed_result = await asyncio.to_thread(
+        seed_demo_state, offline=is_offline, preserve_custom=True
+    )
+    await broadcaster.broadcast(channel, seed_result["event"])
+    fleet = await asyncio.to_thread(get_fleet_snapshot, offline=is_offline)
+    fleet["sse_seq"] = broadcaster.current_seq(channel)
+    return {
+        "status": "SEEDED",
+        "mode": "upsert",
+        "offline_mode": is_offline,
+        "seed": seed_result,
+        "fleet": fleet,
+    }
+
+
+@app.post("/api/demo/hard-reset")
+async def api_demo_hard_reset(
+    payload: HardResetPayload, request: Request
+) -> dict[str, Any]:
+    """Confirmation-gated clean-slate wipe back to the 4 baseline SimpleTelecom workflows."""
+    if payload.confirm.strip().upper() != "HARD_RESET":
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit confirmation required: pass {\"confirm\": \"HARD_RESET\"}",
+        )
+    is_offline = _is_offline_request(request)
+    channel = _channel_for(is_offline)
+
+    seed_result = await asyncio.to_thread(
+        seed_demo_state, offline=is_offline, preserve_custom=False
+    )
+    await broadcaster.broadcast(channel, seed_result["event"])
+    fleet = await asyncio.to_thread(get_fleet_snapshot, offline=is_offline)
+    fleet["sse_seq"] = broadcaster.current_seq(channel)
+    return {
+        "status": "HARD_RESET",
+        "mode": "hard_reset",
+        "offline_mode": is_offline,
+        "seed": seed_result,
+        "fleet": fleet,
+    }
 
 
 @app.post("/api/demo/reset")

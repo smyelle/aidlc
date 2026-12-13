@@ -17,8 +17,9 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
 
 ## Workflow
 
-1. **Resolve Target Play & Artifact**
-   - Default `play_id`: `P1-BUYFLOW-001`
+1. **Resolve Target Workflow Instance & Artifact**
+   - Call `list_workflow_instances(limit=10)` on `aidlc-mcp-server` to inspect newest-first persistent workflow rows (`WF-YYYYMMDD-NNN` or baseline `P1-BUYFLOW-001`) if the operator has not named a specific `play_id`.
+   - Default `play_id`: newest active `WF-*` instance or `P1-BUYFLOW-001`
    - Default `artifact_type`: `prd` (also supports `architecture`, `ux_audit`, `release_notes`)
    - Endpoint: IAM-authenticated `aidlc-mcp-server` (`${MCP_SERVER_URL}`), called via MCP tool `get_latest_artifact` (or OIDC-authenticated `POST ${MCP_SERVER_URL}/api/tools/get_latest_artifact`).
 
@@ -47,8 +48,9 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
      - Verbatim eligibility copy: *"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: Save $25.00/mo ($10 Auto-Pay + $15 Bundle bonus) for 24 months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."*
      - Telemetry target: `CONVERSION_TELEMETRY` to BigQuery `aidlc_telemetry.stage_events` (`stage="09_OPERATE"`) and Pub/Sub `aidlc-stage-events`.
 
-4. **Publish Stage Alignment & VDG Hand-Off (Optional)**
-   - When transitioning into `05 Build` using **Gemini 4 Neon** (`gemini-4-neon`), reference the exact `sha256`, `.sdd/source_twins/manifest.json` pins, and `services/simpletelecom-buyflow/testdata/output_golden.json` (VDG Golden Provenance Rule) before handing off to an isolated **Elephant-Goldfish** `maker-checker-review` pass.
+4. **Publish Stage Alignment & VDG Hand-Off (Live Control Tower v3 Stream)**
+   - Call `update_stage_config(play_id=<resolved_play_id>, stage="05_BUILD", actor_name="Implementation Agent", actor_role="Staff Developer", actor_surface="ANTIGRAVITY", config_updates={"target_service": "simpletelecom-buyflow", "target_version": "v2", "source_twins_sha256": "<manifest_sha256>"}, status_override="IN_PROGRESS")` so Stage `05 Build` streams live inside the open workflow row in Control Tower v3 without page reload.
+   - Reference the exact `sha256`, `.sdd/source_twins/manifest.json` pins, and `services/simpletelecom-buyflow/testdata/output_golden.json` (VDG Golden Provenance Rule) before handing off to an isolated **Elephant-Goldfish** `maker-checker-review` pass.
 
 ## Guardrails
 - Never mutate `services/simpletelecom-buyflow` before confirming `integrity_verified: true`.

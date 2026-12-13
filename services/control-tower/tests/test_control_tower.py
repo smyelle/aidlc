@@ -1156,5 +1156,220 @@ def test_right_sized_track_selector_and_validation(client: TestClient) -> None:
     assert 'data-testid="track-btn-DEEP"' in html_text
 
 
+# --- 10. Control Tower v3: Multi-Instance Fleet, Stage Config, Release & Safe Seed ---
+
+
+def test_v3_fleet_four_seeded_instances_and_newest_first_ordering(
+    client: TestClient,
+) -> None:
+    resp = client.get("/api/fleet")
+    assert resp.status_code == 200
+    fleet = resp.json()
+    ids = [w["play_id"] for w in fleet["workflows"]]
+    assert ids == [
+        DEFAULT_PLAY_ID,
+        "WF-20261204-003",
+        "WF-20261129-002",
+        "WF-20261118-001",
+    ]
+    assert fleet["active_release"]["active_play_id"] == DEFAULT_PLAY_ID
+    assert fleet["fleet_metrics"]["pipeline"]["total"] == 4
+    assert fleet["fleet_metrics"]["pipeline"]["halted"] == 1
+    assert fleet["fleet_metrics"]["autonomy"]["total_agents"] == 5
+
+    # Create a new workflow -> must mint WF-YYYYMMDD-001 and sort to Row #1
+    r_new = client.post(
+        "/api/workflows",
+        json={
+            "title": "Q1 Loyalty Fiber + 2-Line Promo",
+            "originator_name": "Maya Chen",
+            "originator_role": "Product Manager",
+            "actor_surface": "GEMINI_ENTERPRISE",
+            "track": "STANDARD",
+            "promo_discount_usd": 30.0,
+            "promo_term_months": 18,
+        },
+    )
+    assert r_new.status_code == 200
+    new_wf = r_new.json()
+    wf_id = new_wf["play_id"]
+    assert wf_id.startswith("WF-")
+
+    fleet2 = client.get("/api/fleet").json()
+    assert fleet2["workflows"][0]["play_id"] == wf_id
+    assert fleet2["workflows"][0]["promo_discount_usd"] == 30.0
+    assert fleet2["workflows"][0]["promo_term_months"] == 18
+
+    # Detail endpoint returns all 10 stages with config & Stage 01 Discover previews
+    det = client.get(f"/api/workflows/{wf_id}")
+    assert det.status_code == 200
+    det_body = det.json()
+    assert len(det_body["stages"]) == 10
+    s02 = next(s for s in det_body["stages"] if s["key"] == "02_DEFINE")
+    assert s02["config"]["promo_discount_usd"] == 30.0
+    assert f"play_id={wf_id}" in det_body["buyflow_canary_url"]
+
+    # Unknown workflow -> 404
+    assert client.get("/api/workflows/WF-DOES-NOT-EXIST").status_code == 404
+
+
+def test_v3_stage_config_validation_and_release_promotion_lifecycle(
+    client: TestClient,
+) -> None:
+    r_new = client.post(
+        "/api/workflows",
+        json={
+            "title": "Spring Bundle $35 Promo",
+            "originator_name": "Maya Chen",
+            "track": "STANDARD",
+            "promo_discount_usd": 35.0,
+            "promo_term_months": 12,
+        },
+    )
+    wf_id = r_new.json()["play_id"]
+
+    # Reject unknown config key with HTTP 400
+    r_bad_cfg = client.post(
+        f"/api/workflows/{wf_id}/stages/04_ARCHITECT/config",
+        json={
+            "actor_name": "Devon Patel",
+            "config_updates": {"nonexistent_field": "x"},
+        },
+    )
+    assert r_bad_cfg.status_code == 400
+
+    # Valid Stage 04 Architect config save
+    r_ok_cfg = client.post(
+        f"/api/workflows/{wf_id}/stages/04_ARCHITECT/config",
+        json={
+            "actor_name": "Devon Patel",
+            "actor_role": "Staff Architect",
+            "config_updates": {
+                "coding_model": "gemini-4-carbon",
+                "avdh_mode": "MANDATORY_GATE",
+                "architecture_notes": "Approved zero-trust promo calculation contract",
+            },
+            "status_override": "COMPLETED",
+        },
+    )
+    assert r_ok_cfg.status_code == 200
+    assert r_ok_cfg.json()["config"]["avdh_mode"] == "MANDATORY_GATE"
+    assert r_ok_cfg.json()["stage_status"] == "COMPLETED"
+
+    # Attempt release with invalid CHG ticket -> HTTP 400
+    r_bad_chg = client.post(
+        f"/api/workflows/{wf_id}/release",
+        json={"change_ticket_id": "BAD-TICKET", "canary_pct": 100},
+    )
+    assert r_bad_chg.status_code == 400
+
+    # Attempt release while Tier 3 P1.6_PM + P1.6_ARCH are PENDING -> HTTP 400
+    r_blocked_rel = client.post(
+        f"/api/workflows/{wf_id}/release",
+        json={"change_ticket_id": "CHG-2026-4410", "canary_pct": 100},
+    )
+    assert r_blocked_rel.status_code == 400
+    assert "P1.6" in r_blocked_rel.json()["detail"]
+
+    # Approve both Tier 3 gates, then promote release -> supersedes P1-BUYFLOW-001
+    for gcode, who in (
+        ("P1.6_PM", "Maya Chen (PM Lead)"),
+        ("P1.6_ARCH", "Devon Patel (Staff Architect)"),
+    ):
+        rg = client.post(
+            "/api/gates/decide",
+            json={
+                "play_id": wf_id,
+                "gate_code": gcode,
+                "approver_name": who,
+                "decision": "APPROVED",
+            },
+        )
+        assert rg.status_code == 200
+
+    r_rel = client.post(
+        f"/api/workflows/{wf_id}/release",
+        json={
+            "change_ticket_id": "CHG-2026-4410",
+            "canary_pct": 100,
+            "released_by": "Samir Vance",
+        },
+    )
+    assert r_rel.status_code == 200
+    rel_body = r_rel.json()
+    assert rel_body["status"] == "RELEASED"
+    assert rel_body["active_release"]["active_play_id"] == wf_id
+    assert rel_body["active_release"]["promo_discount_usd"] == 35.0
+    assert rel_body["active_release"]["superseded_play_id"] == DEFAULT_PLAY_ID
+
+    fleet_after = client.get("/api/fleet").json()
+    by_id = {w["play_id"]: w for w in fleet_after["workflows"]}
+    assert by_id[wf_id]["is_active_release"] is True
+    assert by_id[wf_id]["status"] == "LIVE_RELEASE"
+    assert by_id[DEFAULT_PLAY_ID]["status"] == "RELEASED_SUPERSEDED"
+
+
+def test_v3_safe_seed_vs_confirmation_gated_hard_reset_and_child_p0(
+    client: TestClient,
+) -> None:
+    r_new = client.post(
+        "/api/workflows",
+        json={"title": "Custom Workflow Preserved Across Seed", "originator_name": "Maya"},
+    )
+    custom_id = r_new.json()["play_id"]
+
+    # Spawn a linked child P0 workflow from custom_id
+    r_child = client.post(
+        "/api/incidents/trigger",
+        json={
+            "play_id": custom_id,
+            "mode": "P0_HOTFIX",
+            "reason": "Step 3 latency spike",
+            "spawn_child_workflow": True,
+        },
+    )
+    assert r_child.status_code == 200
+    child_id = r_child.json()["play_id"]
+    assert child_id != custom_id
+    assert r_child.json()["parent_play_id"] == custom_id
+
+    # Non-destructive /api/demo/seed MUST preserve custom_id and child_id
+    r_seed = client.post("/api/demo/seed")
+    assert r_seed.status_code == 200
+    seeded_ids = {w["play_id"] for w in r_seed.json()["fleet"]["workflows"]}
+    assert custom_id in seeded_ids
+    assert child_id in seeded_ids
+    assert r_seed.json()["seed"]["preserved_custom_workflows"] == 2
+
+    # Hard Reset without confirmation MUST fail with HTTP 400
+    assert client.post("/api/demo/hard-reset", json={"confirm": "NOPE"}).status_code == 400
+
+    # Hard Reset WITH confirmation wipes transient custom rows back to 4 canonical workflows
+    r_hard = client.post("/api/demo/hard-reset", json={"confirm": "HARD_RESET"})
+    assert r_hard.status_code == 200
+    hard_ids = {w["play_id"] for w in r_hard.json()["fleet"]["workflows"]}
+    assert len(hard_ids) == 4
+    assert custom_id not in hard_ids
+
+
+def test_v3_sse_ring_buffer_cursor_replay() -> None:
+    async def _run() -> None:
+        b = SSEBroadcaster(heartbeat_seconds=0.05)
+        start_seq = b.current_seq("offline")
+        await b.broadcast("offline", {"event_type": "EVT_1", "play_id": "WF-1"})
+        await b.broadcast("offline", {"event_type": "EVT_2", "play_id": "WF-2"})
+
+        gen = b.stream("offline", max_events=2, since_seq=start_seq)
+        connected = await anext(gen)
+        assert connected.startswith("event: connected\ndata: ")
+        f1 = await anext(gen)
+        f2 = await anext(gen)
+        assert '"EVT_1"' in f1 and f"\nid: {start_seq + 1}\n\n" in f1
+        assert '"EVT_2"' in f2 and f"\nid: {start_seq + 2}\n\n" in f2
+        await gen.aclose()
+
+    asyncio.run(_run())
+
+
 
 

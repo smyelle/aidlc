@@ -36,6 +36,8 @@ import httpx
 
 from control_tower.constants import (
     ALLOWED_BQ_TABLES,
+    ALLOWED_STAGE_STATUSES,
+    CHANGE_TICKET_RE,
     DEFAULT_PLAY_ID,
     DEFAULT_PLAY_TITLE,
     DEFAULT_TRACK,
@@ -46,6 +48,7 @@ from control_tower.constants import (
     SAFE_GCP_ID_RE,
     SDLC_STAGES,
     STAGE_BY_KEY,
+    STAGE_CONFIG_DEFAULTS,
     agent_name_to_key,
     build_dora_metric_row,
     build_eval_score_row,
@@ -53,10 +56,13 @@ from control_tower.constants import (
     build_security_posture,
     build_stage_event_row,
     check_promotion_eligibility,
+    default_stage_config,
+    normalize_actor_surface,
     normalize_stage,
     normalize_track,
     stage_to_slug,
     utc_now_iso,
+    validate_and_merge_stage_config,
     validate_identifier,
 )
 
@@ -446,6 +452,11 @@ class OfflineStateStore:
         runtime_config: dict[str, Any],
         reset_stage_row: dict[str, Any],
         reset_event: dict[str, Any],
+        plays: dict[str, dict[str, Any]] | None = None,
+        artifacts: dict[str, dict[str, Any]] | None = None,
+        active_release: dict[str, Any] | None = None,
+        dora_rows: list[dict[str, Any]] | None = None,
+        conversion_rows: list[dict[str, Any]] | None = None,
     ) -> None:
         with _OFFLINE_LOCK:
             existing = self._load()
@@ -464,19 +475,87 @@ class OfflineStateStore:
                 artifact_doc["artifact_type"],
                 prd_markdown,
             )
+            existing_event_ids = {
+                r.get("event_id") for r in bq_existing.get("stage_events", [])
+            }
+            for crow in conversion_rows or []:
+                if crow.get("event_id") not in existing_event_ids:
+                    bq_existing.setdefault("stage_events", []).append(crow)
+                    existing_event_ids.add(crow.get("event_id"))
             bq_existing.setdefault("stage_events", []).append(reset_stage_row)
+
+            existing_metric_ids = {
+                r.get("metric_id") for r in bq_existing.get("dora_metrics", [])
+            }
+            for drow in dora_rows or []:
+                if drow.get("metric_id") not in existing_metric_ids:
+                    bq_existing.setdefault("dora_metrics", []).append(drow)
+                    existing_metric_ids.add(drow.get("metric_id"))
+
+            rc_map: dict[str, Any] = {"settings": runtime_config}
+            if active_release:
+                rc_map["active_release"] = active_release
+
             fresh = {
-                "plays": {play_doc["play_id"]: play_doc},
-                "artifacts": {artifact_doc["doc_id"]: artifact_doc},
-                "gates": gates,
-                "eval_agents": eval_agents,
+                "plays": dict(plays) if plays else {play_doc["play_id"]: play_doc},
+                "artifacts": dict(artifacts)
+                if artifacts
+                else {artifact_doc["doc_id"]: artifact_doc},
+                "gates": dict(gates),
+                "eval_agents": dict(eval_agents),
                 "model_armor_blocks": {},
                 "incidents": {},
-                "runtime_config": {"settings": runtime_config},
+                "runtime_config": rc_map,
                 "bq": bq_existing,
                 "recent_events": [reset_event],
             }
             self._save(fresh)
+
+    def upsert_baseline_collections(
+        self,
+        *,
+        plays: dict[str, dict[str, Any]],
+        artifacts: dict[str, dict[str, Any]],
+        gates: dict[str, dict[str, Any]],
+        eval_agents: dict[str, dict[str, Any]],
+        runtime_config: dict[str, Any],
+        active_release: dict[str, Any],
+        stage_row: dict[str, Any],
+        event: dict[str, Any],
+    ) -> int:
+        """Non-destructively ensure canonical baseline workflows exist without deleting custom WF-* rows."""
+        with _OFFLINE_LOCK:
+            data = self._load()
+            existing_plays = data.setdefault("plays", {})
+            preserved_custom = len(set(existing_plays.keys()) - set(plays.keys()))
+
+            for pid, pdoc in plays.items():
+                if pid not in existing_plays:
+                    existing_plays[pid] = pdoc
+
+            existing_arts = data.setdefault("artifacts", {})
+            for doc_id, adoc in artifacts.items():
+                if doc_id not in existing_arts or adoc.get("stage") == "01_DISCOVER":
+                    existing_arts[doc_id] = adoc
+
+            existing_gates = data.setdefault("gates", {})
+            for doc_id, gdoc in gates.items():
+                if doc_id not in existing_gates:
+                    existing_gates[doc_id] = gdoc
+
+            existing_agents = data.setdefault("eval_agents", {})
+            for agent_key, agdoc in eval_agents.items():
+                if agent_key not in existing_agents:
+                    existing_agents[agent_key] = agdoc
+
+            rc = data.setdefault("runtime_config", {})
+            rc.setdefault("settings", runtime_config)
+            rc.setdefault("active_release", active_release)
+
+            data.setdefault("bq", {}).setdefault("stage_events", []).append(stage_row)
+            data.setdefault("recent_events", []).append(event)
+            self._save(data)
+            return preserved_custom
 
     def write_blob(
         self, play_id: str, stage: str, artifact_type: str, content: str
@@ -681,6 +760,29 @@ class LiveGCPBackend:
         uri = f"gs://{bucket_name}/{object_path}"
         return (uri, generation, sha256)
 
+    def download_gcs_artifact_text(
+        self, artifact_uri: str, max_chars: int = 16000
+    ) -> str | None:
+        """Download UTF-8 Markdown artifact text from a gs:// URI inside the artifact bucket."""
+        if not artifact_uri or not artifact_uri.startswith("gs://"):
+            return None
+        stripped = artifact_uri[5:]
+        if "/" not in stripped:
+            return None
+        bucket_name, object_path = stripped.split("/", 1)
+        if bucket_name != self.env["artifact_bucket"]:
+            return None
+        try:
+            bucket = self.storage_client.bucket(bucket_name)
+            blob = bucket.blob(object_path)
+            if not blob.exists():
+                return None
+            text = blob.download_as_text(encoding="utf-8")
+            return text[:max_chars]
+        except Exception as exc:
+            logger.warning("GCS artifact download skipped for %s: %s", artifact_uri, exc)
+            return None
+
     def clear_firestore_collection(self, collection_name: str) -> int:
         """Delete all documents in a Firestore collection (used on demo reset)."""
         deleted = 0
@@ -709,13 +811,25 @@ def _assemble_stages(
     play_doc: dict[str, Any],
     artifacts: list[dict[str, Any]],
     model_config: dict[str, Any],
+    *,
+    include_artifact_content: bool = False,
+    offline: bool = False,
+    offline_dir: str | None = None,
 ) -> list[dict[str, Any]]:
     play_stages = play_doc.get("stages", {}) or {}
+    sorted_arts = sorted(
+        artifacts, key=lambda a: str(a.get("updated_at") or ""), reverse=True
+    )
     art_by_stage: dict[str, dict[str, Any]] = {}
-    for art in artifacts:
+    arts_list_by_stage: dict[str, list[dict[str, Any]]] = {}
+    for art in sorted_arts:
         st = art.get("stage")
         if st:
-            art_by_stage[st] = art
+            art_by_stage.setdefault(st, art)
+            arts_list_by_stage.setdefault(st, []).append(dict(art))
+
+    offline_store = get_offline_store(offline_dir) if (include_artifact_content and offline) else None
+    live_backend = get_live_backend() if (include_artifact_content and not offline) else None
 
     effective_coding = model_config.get(
         "effective_coding_model", MODEL_ROUTING["coding"]
@@ -723,11 +837,39 @@ def _assemble_stages(
     ordered: list[dict[str, Any]] = []
     for meta in SDLC_STAGES:
         key = meta["key"]
-        st_state = play_stages.get(key, {})
+        st_state = play_stages.get(key, {}) or {}
         art = art_by_stage.get(key)
+        stage_cfg = validate_and_merge_stage_config(key, st_state.get("config"), None)
+
         model_id = st_state.get("model_id") or meta["default_model"]
         if key in ("02_DEFINE", "05_BUILD"):
             model_id = effective_coding
+        elif key == "04_ARCHITECT" and stage_cfg.get("coding_model"):
+            model_id = str(stage_cfg["coding_model"])
+
+        stage_artifacts: list[dict[str, Any]] = []
+        for raw_art in arts_list_by_stage.get(key, []):
+            enriched_art = dict(raw_art)
+            if include_artifact_content:
+                md_text: str | None = None
+                if offline_store is not None:
+                    try:
+                        md_text = offline_store.read_blob(
+                            str(raw_art.get("play_id") or play_doc.get("play_id") or DEFAULT_PLAY_ID),
+                            key,
+                            str(raw_art.get("artifact_type") or "prd"),
+                        )
+                    except Exception:
+                        md_text = None
+                elif live_backend is not None:
+                    md_text = live_backend.download_gcs_artifact_text(
+                        str(raw_art.get("artifact_uri") or "")
+                    )
+                if md_text:
+                    enriched_art["markdown_content"] = md_text[:12000]
+                    enriched_art["markdown_preview"] = md_text[:600]
+            stage_artifacts.append(enriched_art)
+
         ordered.append(
             {
                 "order": meta["order"],
@@ -739,6 +881,10 @@ def _assemble_stages(
                 "model_id": model_id,
                 "status": st_state.get("status", "PENDING"),
                 "updated_at": st_state.get("updated_at"),
+                "updated_by": st_state.get("updated_by"),
+                "updated_role": st_state.get("updated_role"),
+                "config": stage_cfg,
+                "stage_artifacts": stage_artifacts,
                 "last_artifact_uri": st_state.get("last_artifact_uri")
                 or (art.get("artifact_uri") if art else None),
                 "last_artifact_sha256": st_state.get("last_artifact_sha256")
@@ -1176,13 +1322,17 @@ def publish_artifact_local(
             )
             play_doc["current_stage"] = stage_norm
             play_doc["updated_at"] = now
-            play_doc.setdefault("stages", {})[stage_norm] = {
-                "status": "IN_PROGRESS",
-                "updated_at": now,
-                "last_artifact_uri": uri,
-                "last_artifact_sha256": sha256,
-                "model_id": model_id,
-            }
+            prev_stage = dict(play_doc.setdefault("stages", {}).get(stage_norm) or {})
+            prev_stage.update(
+                {
+                    "status": "IN_PROGRESS",
+                    "updated_at": now,
+                    "last_artifact_uri": uri,
+                    "last_artifact_sha256": sha256,
+                    "model_id": model_id,
+                }
+            )
+            play_doc["stages"][stage_norm] = prev_stage
             bq_row = build_stage_event_row(
                 event_id=event_id,
                 event_ts=now,
@@ -2340,6 +2490,7 @@ def trigger_backloop_or_p0_local(
     play_id: str,
     mode: str,
     reason: str,
+    spawn_child_workflow: bool = False,
     offline: bool = False,
     offline_dir: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -2632,10 +2783,26 @@ def trigger_backloop_or_p0_local(
             )
 
         # Mode: P0_HOTFIX (Guardrail Watch Fast-Track)
+        target_play_id = safe_play
+        if spawn_child_workflow:
+            child_res, child_ev = create_workflow_local(
+                title=f"P0 Hotfix: {safe_play} ({clean_reason[:64]})",
+                originator_name="Guardrail Watch",
+                originator_role="SRE Lead",
+                actor_surface="CONTROL_TOWER",
+                track="FAST",
+                parent_play_id=safe_play,
+                offline=offline,
+                offline_dir=offline_dir,
+            )
+            target_play_id = str(child_res["play_id"])
+            events.append(child_ev)
+
         incident_doc = {
             "incident_id": incident_id,
             "event_ts": now,
-            "play_id": safe_play,
+            "play_id": target_play_id,
+            "parent_play_id": safe_play if spawn_child_workflow else None,
             "mode": "P0_HOTFIX",
             "reason": clean_reason,
             "target_stage": "05_BUILD",
@@ -2647,7 +2814,7 @@ def trigger_backloop_or_p0_local(
         dora_row = build_dora_metric_row(
             metric_id=str(uuid.uuid4()),
             event_ts=now,
-            play_id=safe_play,
+            play_id=target_play_id,
             deploy_version="p0-hotfix",
             idea_to_live_minutes=15.0,
             change_failure=True,
@@ -2658,7 +2825,7 @@ def trigger_backloop_or_p0_local(
         stage_row = build_stage_event_row(
             event_id=str(uuid.uuid4()),
             event_ts=now,
-            play_id=safe_play,
+            play_id=target_play_id,
             stage="05_BUILD",
             agent_name="Guardrail Watch",
             actor_surface="CONTROL_TOWER",
@@ -2667,6 +2834,7 @@ def trigger_backloop_or_p0_local(
             details={
                 "mode": "P0_HOTFIX",
                 "p0_fasttrack": True,
+                "parent_play_id": safe_play if spawn_child_workflow else None,
                 "bypassed_stages": list(P0_BYPASSED_STAGES),
                 "reason": clean_reason,
             },
@@ -2675,7 +2843,8 @@ def trigger_backloop_or_p0_local(
             "event_type": "P0_HOTFIX_TRIGGERED",
             "event_id": incident_id,
             "event_ts": now,
-            "play_id": safe_play,
+            "play_id": target_play_id,
+            "parent_play_id": safe_play if spawn_child_workflow else None,
             "mode": "P0_HOTFIX",
             "reason": clean_reason,
             "target_stage": "05_BUILD",
@@ -2689,7 +2858,7 @@ def trigger_backloop_or_p0_local(
             "event_type": "STAGE_UPDATED",
             "event_id": stage_row["event_id"],
             "event_ts": now,
-            "play_id": safe_play,
+            "play_id": target_play_id,
             "stage": "05_BUILD",
             "agent_name": "Guardrail Watch",
             "actor_surface": "CONTROL_TOWER",
@@ -2702,21 +2871,30 @@ def trigger_backloop_or_p0_local(
         if offline:
             store = get_offline_store(offline_dir)
             data = store.load_seeded()
-            p = data["plays"].setdefault(safe_play, _default_play_doc(safe_play, now))
+            p = data["plays"].setdefault(
+                target_play_id, _default_play_doc(target_play_id, now)
+            )
             stages_map = p.setdefault("stages", {})
             for st in P0_BYPASSED_STAGES:
-                existing_st = stages_map.get(st, {})
-                if existing_st.get("status") != "COMPLETED":
-                    stages_map[st] = {
-                        "status": "SKIPPED_P0",
-                        "updated_at": now,
-                        "model_id": STAGE_BY_KEY[st]["default_model"],
-                    }
-            stages_map["05_BUILD"] = {
-                "status": "IN_PROGRESS",
-                "updated_at": now,
-                "model_id": MODEL_ROUTING["coding"],
-            }
+                existing_st = dict(stages_map.get(st, {}) or {})
+                if spawn_child_workflow or existing_st.get("status") != "COMPLETED":
+                    existing_st.update(
+                        {
+                            "status": "SKIPPED_P0",
+                            "updated_at": now,
+                            "model_id": STAGE_BY_KEY[st]["default_model"],
+                        }
+                    )
+                    stages_map[st] = existing_st
+            b_st = dict(stages_map.get("05_BUILD", {}) or {})
+            b_st.update(
+                {
+                    "status": "IN_PROGRESS",
+                    "updated_at": now,
+                    "model_id": MODEL_ROUTING["coding"],
+                }
+            )
+            stages_map["05_BUILD"] = b_st
             p["current_stage"] = "05_BUILD"
             p["status"] = "P0_HOTFIX"
             p["p0_fasttrack"] = True
@@ -2724,36 +2902,44 @@ def trigger_backloop_or_p0_local(
             data["incidents"][incident_id] = incident_doc
             data["bq"]["dora_metrics"].append(dora_row)
             data["bq"]["stage_events"].append(stage_row)
-            data["recent_events"].extend(events)
+            data["recent_events"].extend([p0_event, stage_event])
             store.save_state(data)
         else:
             backend = get_live_backend()
             fs = backend.firestore_client
-            play_ref = fs.collection("plays").document(safe_play)
+            play_ref = fs.collection("plays").document(target_play_id)
             play_snap = play_ref.get()
             existing_play = (
                 play_snap.to_dict()
                 if play_snap.exists
-                else _default_play_doc(safe_play, now)
+                else _default_play_doc(target_play_id, now)
             )
             existing_stages = existing_play.get("stages", {})
             stage_updates: dict[str, Any] = {}
             for st in P0_BYPASSED_STAGES:
-                if existing_stages.get(st, {}).get("status") != "COMPLETED":
-                    stage_updates[st] = {
-                        "status": "SKIPPED_P0",
-                        "updated_at": now,
-                        "model_id": STAGE_BY_KEY[st]["default_model"],
-                    }
-            stage_updates["05_BUILD"] = {
-                "status": "IN_PROGRESS",
-                "updated_at": now,
-                "model_id": MODEL_ROUTING["coding"],
-            }
+                prev_st = dict(existing_stages.get(st, {}) or {})
+                if spawn_child_workflow or prev_st.get("status") != "COMPLETED":
+                    prev_st.update(
+                        {
+                            "status": "SKIPPED_P0",
+                            "updated_at": now,
+                            "model_id": STAGE_BY_KEY[st]["default_model"],
+                        }
+                    )
+                    stage_updates[st] = prev_st
+            prev_build = dict(existing_stages.get("05_BUILD", {}) or {})
+            prev_build.update(
+                {
+                    "status": "IN_PROGRESS",
+                    "updated_at": now,
+                    "model_id": MODEL_ROUTING["coding"],
+                }
+            )
+            stage_updates["05_BUILD"] = prev_build
             fs.collection("incidents").document(incident_id).set(incident_doc)
             play_ref.set(
                 {
-                    "play_id": safe_play,
+                    "play_id": target_play_id,
                     "title": existing_play.get("title", DEFAULT_PLAY_TITLE),
                     "current_stage": "05_BUILD",
                     "status": "P0_HOTFIX",
@@ -2768,19 +2954,21 @@ def trigger_backloop_or_p0_local(
             backend.publish_pubsub(
                 "incident",
                 p0_event,
-                {"event_type": "P0_HOTFIX_TRIGGERED", "play_id": safe_play},
+                {"event_type": "P0_HOTFIX_TRIGGERED", "play_id": target_play_id},
             )
             backend.publish_pubsub(
                 "stage",
                 stage_event,
-                {"event_type": "STAGE_UPDATED", "play_id": safe_play},
+                {"event_type": "STAGE_UPDATED", "play_id": target_play_id},
             )
 
         return (
             {
                 "status": "P0_FASTTRACK_ACTIVE",
                 "mode": "P0_HOTFIX",
-                "play_id": safe_play,
+                "play_id": target_play_id,
+                "parent_play_id": safe_play if spawn_child_workflow else None,
+                "spawned_child_workflow": bool(spawn_child_workflow),
                 "target_stage": "05_BUILD",
                 "bypassed_stages": list(P0_BYPASSED_STAGES),
                 "p0_fasttrack": True,
@@ -2920,20 +3108,38 @@ def update_play_track_local(
             data = store.load_seeded()
             play_doc = data["plays"].get(safe_play) or _default_play_doc(safe_play, now)
             play_doc["track"] = norm_track
+            def_st = dict(play_doc.setdefault("stages", {}).get("02_DEFINE") or {})
+            def_cfg = dict(def_st.get("config") or {})
+            def_cfg["track"] = norm_track
+            def_st["config"] = def_cfg
+            play_doc["stages"]["02_DEFINE"] = def_st
             play_doc["updated_at"] = now
             data["plays"][safe_play] = play_doc
+            act_rel = data.setdefault("runtime_config", {}).get("active_release")
+            if isinstance(act_rel, dict) and act_rel.get("active_play_id") == safe_play:
+                act_rel["track"] = norm_track
             data.setdefault("bq", {}).setdefault("stage_events", []).append(stage_row)
             data["recent_events"].append(event)
             store.save_state(data)
     else:
         backend = get_live_backend()
-        play_ref = backend.firestore_client.collection("plays").document(safe_play)
+        fs = backend.firestore_client
+        play_ref = fs.collection("plays").document(safe_play)
+        rel_ref = fs.collection("runtime_config").document("active_release")
         with _LIVE_TX_LOCK:
             snap = play_ref.get()
             play_doc = snap.to_dict() if snap.exists else _default_play_doc(safe_play, now)
             play_doc["track"] = norm_track
+            def_st = dict(play_doc.setdefault("stages", {}).get("02_DEFINE") or {})
+            def_cfg = dict(def_st.get("config") or {})
+            def_cfg["track"] = norm_track
+            def_st["config"] = def_cfg
+            play_doc["stages"]["02_DEFINE"] = def_st
             play_doc["updated_at"] = now
             play_ref.set(play_doc)
+            rel_snap = rel_ref.get()
+            if rel_snap.exists and rel_snap.to_dict().get("active_play_id") == safe_play:
+                rel_ref.set({"track": norm_track}, merge=True)
         backend.insert_bq_row("stage_events", stage_row)
         backend.publish_pubsub(
             "stage", event, {"event_type": "TRACK_UPDATED", "play_id": safe_play}
@@ -2944,5 +3150,1233 @@ def update_play_track_local(
         "play_id": safe_play,
         "track": norm_track,
         "track_metadata": track_meta,
+    }
+    return (result, event)
+
+
+# --- v3 Multi-Instance Fleet & Stage Configuration Operations ---
+
+
+def _default_active_release(now: str | None = None) -> dict[str, Any]:
+    return {
+        "active_play_id": DEFAULT_PLAY_ID,
+        "title": DEFAULT_PLAY_TITLE,
+        "track": DEFAULT_TRACK,
+        "promo_discount_usd": 25.0,
+        "promo_term_months": 24,
+        "canary_pct": 100,
+        "release_status": "LIVE",
+        "change_ticket_id": "CHG-2026-4100",
+        "released_by": "Samir Vance",
+        "released_at": now or utc_now_iso(),
+        "notes": "Baseline Play 1 Internet + Mobile Bundle Auto-Pay Promo",
+        "superseded_play_id": "WF-20261118-001",
+    }
+
+
+def _extract_conversion_orders(
+    stage_events: list[dict[str, Any]], play_id: str | None = None
+) -> list[dict[str, Any]]:
+    """Parse Stage 09 CONVERSION_TELEMETRY events into structured Buyflow order rows."""
+    orders: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for ev in stage_events:
+        if play_id and ev.get("play_id") != play_id:
+            continue
+        if ev.get("stage") != "09_OPERATE":
+            continue
+        details = ev.get("details")
+        if not isinstance(details, dict):
+            raw_json = ev.get("details_json")
+            if isinstance(raw_json, str) and raw_json.strip():
+                try:
+                    details = json.loads(raw_json)
+                except ValueError:
+                    details = {}
+            else:
+                details = {}
+        ev_type = str(ev.get("event_type") or details.get("event_type") or "")
+        if ev_type != "CONVERSION_TELEMETRY" and "order_id" not in details:
+            continue
+        order_id = str(details.get("order_id") or ev.get("event_id") or "")
+        if not order_id or order_id in seen_ids:
+            continue
+        seen_ids.add(order_id)
+        orders.append(
+            {
+                "order_id": order_id,
+                "play_id": str(ev.get("play_id") or DEFAULT_PLAY_ID),
+                "event_ts": str(ev.get("event_ts") or ""),
+                "plan_id": str(details.get("plan_id") or "fiber-500"),
+                "plan_name": str(details.get("plan_name") or details.get("plan_id") or "Fiber Plan"),
+                "bundle_mobile": bool(details.get("bundle_mobile", False)),
+                "autopay": bool(
+                    details.get("autopay_enabled", details.get("autopay", False))
+                ),
+                "promo_eligible": bool(
+                    details.get("promo_applied", details.get("promo_eligible", False))
+                ),
+                "monthly_total": float(details.get("monthly_total", 0.0)),
+                "total_discount": float(details.get("total_discount", 0.0)),
+            }
+        )
+    orders.sort(key=lambda o: o["event_ts"], reverse=True)
+    return orders
+
+
+def _summarize_workflow_doc(
+    raw: dict[str, Any],
+    *,
+    active_play_id: str,
+    play_gates: list[dict[str, Any]],
+) -> dict[str, Any]:
+    pid = str(raw.get("play_id") or "")
+    created_at = str(raw.get("created_at") or raw.get("updated_at") or "")
+    updated_at = str(raw.get("updated_at") or created_at)
+    stages = raw.get("stages") or {}
+    def_cfg = validate_and_merge_stage_config(
+        "02_DEFINE", (stages.get("02_DEFINE") or {}).get("config"), None
+    )
+    rel_cfg = validate_and_merge_stage_config(
+        "07_RELEASE", (stages.get("07_RELEASE") or {}).get("config"), None
+    )
+    stage_statuses: dict[str, str] = {}
+    for meta in SDLC_STAGES:
+        s_key = meta["key"]
+        stage_statuses[s_key] = str(
+            (stages.get(s_key) or {}).get("status") or "PENDING"
+        ).upper()
+
+    pending_gates = [
+        g["gate_code"]
+        for g in play_gates
+        if str(g.get("decision") or "PENDING").upper() == "PENDING"
+    ]
+    return {
+        "play_id": pid,
+        "title": str(raw.get("title") or pid),
+        "track": str(raw.get("track") or DEFAULT_TRACK).upper(),
+        "status": str(raw.get("status") or "ACTIVE").upper(),
+        "current_stage": str(raw.get("current_stage") or "02_DEFINE"),
+        "originator_name": str(raw.get("originator_name") or "Product Manager"),
+        "originator_role": str(raw.get("originator_role") or "Product Manager"),
+        "actor_surface": str(raw.get("actor_surface") or "GEMINI_ENTERPRISE"),
+        "intake_id": str(raw.get("intake_id") or f"INT-{pid}"),
+        "parent_play_id": raw.get("parent_play_id"),
+        "p0_fasttrack": bool(raw.get("p0_fasttrack", False)),
+        "circuit_breaker_open": bool(raw.get("circuit_breaker_open", False)),
+        "retry_count": int(raw.get("retry_count", 0)),
+        "promo_discount_usd": float(def_cfg.get("promo_discount_usd", 25.0)),
+        "promo_term_months": int(def_cfg.get("promo_term_months", 24)),
+        "change_ticket_id": str(rel_cfg.get("change_ticket_id") or ""),
+        "canary_pct": int(rel_cfg.get("canary_pct", 100)),
+        "release_status": str(rel_cfg.get("release_status") or "UNRELEASED"),
+        "is_active_release": pid == active_play_id,
+        "pending_gates": sorted(pending_gates),
+        "pending_gates_count": len(pending_gates),
+        "stage_statuses": stage_statuses,
+        "created_at": created_at,
+        "updated_at": updated_at,
+    }
+
+
+def compute_fleet_metrics(
+    *,
+    workflows: list[dict[str, Any]],
+    gates_all: list[dict[str, Any]],
+    eval_agents: list[dict[str, Any]],
+    model_armor_blocks: list[dict[str, Any]],
+    dora_metrics: list[dict[str, Any]],
+    orders: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Compute structured fleet KPIs for the 4 top Mini-Dashboard SVG charts."""
+    live_rel = 0
+    active_cnt = 0
+    paused_cnt = 0
+    halted_cnt = 0
+    p0_cnt = 0
+    completed_cnt = 0
+    for wf in workflows:
+        st = wf["status"]
+        if wf.get("is_active_release") or st == "LIVE_RELEASE":
+            live_rel += 1
+        elif st == "P0_HOTFIX":
+            p0_cnt += 1
+        elif st in ("PAUSED_GATE", "ESCALATED_HUMAN"):
+            paused_cnt += 1
+        elif st == "HALTED_GATE":
+            halted_cnt += 1
+        elif st in ("COMPLETED", "RELEASED_SUPERSEDED"):
+            completed_cnt += 1
+        else:
+            active_cnt += 1
+
+    lead_points: list[dict[str, Any]] = []
+    for row in reversed(dora_metrics[:10]):
+        mins = row.get("idea_to_live_minutes")
+        if mins is not None:
+            lead_points.append(
+                {
+                    "play_id": str(row.get("play_id") or ""),
+                    "minutes": round(float(mins), 1),
+                    "p0_fasttrack": bool(row.get("p0_fasttrack", False)),
+                }
+            )
+    if not lead_points:
+        lead_points = [
+            {"play_id": "WF-20261118-001", "minutes": 34.0, "p0_fasttrack": False},
+            {"play_id": "WF-20261204-003", "minutes": 11.8, "p0_fasttrack": True},
+        ]
+    avg_lead = round(
+        sum(p["minutes"] for p in lead_points) / max(1, len(lead_points)), 1
+    )
+    mttr_vals = [
+        float(r["mttr_minutes"])
+        for r in dora_metrics
+        if r.get("mttr_minutes") is not None
+    ]
+    avg_mttr = round(sum(mttr_vals) / len(mttr_vals), 1) if mttr_vals else 11.8
+
+    pending_gates = sum(
+        1 for g in gates_all if str(g.get("decision") or "").upper() == "PENDING"
+    )
+    decided_gates = [
+        g
+        for g in gates_all
+        if str(g.get("decision") or "").upper() in ("APPROVED", "REJECTED", "AUTO_PASSED")
+    ]
+    avg_wait_sec = (
+        round(
+            sum(int(g.get("wait_seconds") or 0) for g in decided_gates)
+            / max(1, len(decided_gates)),
+            1,
+        )
+        if decided_gates
+        else 0.0
+    )
+
+    shadow_cnt = sum(1 for a in eval_agents if a.get("current_tier") == "SHADOW")
+    assist_cnt = sum(1 for a in eval_agents if a.get("current_tier") == "ASSIST")
+    act_cnt = sum(1 for a in eval_agents if a.get("current_tier") == "ACT")
+    total_ag = max(1, len(eval_agents))
+    fleet_agreement = round(
+        sum(float(a.get("avg_agreement_pct") or 0.0) for a in eval_agents) / total_ag,
+        1,
+    )
+    readiness_idx = round(
+        ((shadow_cnt * 40.0) + (assist_cnt * 75.0) + (act_cnt * 100.0)) / total_ag,
+        1,
+    )
+
+    bundle_orders = sum(1 for o in orders if o.get("bundle_mobile"))
+    autopay_orders = sum(1 for o in orders if o.get("autopay"))
+    monthly_arr = round(sum(float(o.get("monthly_total") or 0.0) for o in orders), 2)
+
+    return {
+        "pipeline": {
+            "total": len(workflows),
+            "live_release": live_rel,
+            "active": active_cnt,
+            "paused_gate": paused_cnt,
+            "halted": halted_cnt,
+            "p0_hotfix": p0_cnt,
+            "completed": completed_cnt,
+        },
+        "dora": {
+            "avg_lead_time_minutes": avg_lead,
+            "avg_p0_mttr_minutes": avg_mttr,
+            "pending_gates": pending_gates,
+            "decided_gates": len(decided_gates),
+            "avg_gate_wait_seconds": avg_wait_sec,
+            "points": lead_points,
+        },
+        "autonomy": {
+            "total_agents": len(eval_agents),
+            "shadow": shadow_cnt,
+            "assist": assist_cnt,
+            "act": act_cnt,
+            "fleet_agreement_pct": fleet_agreement,
+            "readiness_index_pct": readiness_idx,
+        },
+        "security_and_commerce": {
+            "layers_enforced": 4,
+            "model_armor_blocks": len(model_armor_blocks),
+            "total_orders": len(orders),
+            "bundle_orders": bundle_orders,
+            "autopay_orders": autopay_orders,
+            "monthly_revenue_usd": monthly_arr,
+        },
+    }
+
+
+def get_fleet_snapshot(
+    *,
+    offline: bool = False,
+    offline_dir: str | None = None,
+) -> dict[str, Any]:
+    """Return full multi-instance Fleet Operations snapshot for Control Tower v3."""
+    env = get_runtime_env()
+    if offline:
+        store = get_offline_store(offline_dir)
+        data = store.load_seeded()
+        plays_raw = list(data.get("plays", {}).values())
+        gates_all = list(data.get("gates", {}).values())
+        eval_agents_raw = sorted(
+            data.get("eval_agents", {}).values(), key=lambda a: a.get("agent_name", "")
+        )
+        rc_all = data.get("runtime_config", {})
+        model_config = rc_all.get("settings") or _default_model_config()
+        active_release = rc_all.get("active_release") or _default_active_release()
+        blocks = sorted(
+            data.get("model_armor_blocks", {}).values(),
+            key=lambda b: b.get("event_ts", ""),
+            reverse=True,
+        )[:25]
+        dora_metrics = list(
+            reversed(data.get("bq", {}).get("dora_metrics", [])[-30:])
+        )
+        stage_events = list(
+            reversed(data.get("bq", {}).get("stage_events", [])[-60:])
+        )
+        recent_events = list(reversed(data.get("recent_events", [])[-40:]))
+    else:
+        backend = get_live_backend()
+        fs = backend.firestore_client
+        plays_raw = [d.to_dict() for d in fs.collection("plays").stream()]
+        if not plays_raw:
+            from control_tower.seed import seed_demo_state
+
+            seed_demo_state(offline=False, preserve_custom=True)
+            plays_raw = [d.to_dict() for d in fs.collection("plays").stream()]
+        gates_all = [d.to_dict() for d in fs.collection("gates").stream()]
+        eval_agents_raw = sorted(
+            [d.to_dict() for d in fs.collection("eval_agents").stream()],
+            key=lambda a: a.get("agent_name", ""),
+        )
+        cfg_snap = fs.collection("runtime_config").document("settings").get()
+        model_config = (
+            cfg_snap.to_dict() if cfg_snap.exists else _default_model_config()
+        )
+        rel_snap = fs.collection("runtime_config").document("active_release").get()
+        active_release = (
+            rel_snap.to_dict() if rel_snap.exists else _default_active_release()
+        )
+        blocks = sorted(
+            [d.to_dict() for d in fs.collection("model_armor_blocks").stream()],
+            key=lambda b: b.get("event_ts", ""),
+            reverse=True,
+        )[:25]
+        try:
+            dora_metrics = backend.query_recent_bq("dora_metrics", play_id=None, limit=30)
+        except Exception as exc:
+            logger.warning("Fleet dora_metrics query skipped: %s", exc)
+            dora_metrics = []
+        try:
+            stage_events = backend.query_recent_bq("stage_events", play_id=None, limit=60)
+        except Exception as exc:
+            logger.warning("Fleet stage_events query skipped: %s", exc)
+            stage_events = []
+        recent_events = stage_events[:35]
+
+    active_play_id = str(active_release.get("active_play_id") or DEFAULT_PLAY_ID)
+    gates_by_play: dict[str, list[dict[str, Any]]] = {}
+    for g in gates_all:
+        pid = str(g.get("play_id") or "")
+        if pid:
+            gates_by_play.setdefault(pid, []).append(g)
+
+    workflows = [
+        _summarize_workflow_doc(
+            pdoc,
+            active_play_id=active_play_id,
+            play_gates=gates_by_play.get(str(pdoc.get("play_id") or ""), []),
+        )
+        for pdoc in plays_raw
+        if pdoc.get("play_id")
+    ]
+    workflows.sort(
+        key=lambda item: (item["created_at"], item["updated_at"], item["play_id"]),
+        reverse=True,
+    )
+
+    enriched_agents: list[dict[str, Any]] = []
+    for agent in eval_agents_raw:
+        item = dict(agent)
+        exact_avg, exact_no_rework = _exact_eval_percentages(item)
+        next_tier, reasons = check_promotion_eligibility(
+            current_tier=item.get("current_tier", "SHADOW"),
+            total_runs=int(item.get("total_runs", 0)),
+            avg_agreement_pct=exact_avg,
+            no_rework_pct=exact_no_rework,
+            critical_policy_blocks=int(item.get("critical_policy_blocks", 0)),
+            exec_approver="preview" if item.get("current_tier") == "ASSIST" else "",
+        )
+        item["next_tier_candidate"] = next_tier
+        item["metrics_ready_for_promotion"] = next_tier is not None
+        item["blocking_reasons"] = reasons
+        enriched_agents.append(item)
+
+    active_play_doc = next(
+        (p for p in plays_raw if p.get("play_id") == active_play_id),
+        plays_raw[0] if plays_raw else _default_play_doc(DEFAULT_PLAY_ID),
+    )
+    security_posture = build_security_posture(
+        play_doc=active_play_doc,
+        model_armor_blocks=blocks,
+        eval_agents=enriched_agents,
+        mcp_server_url=env["mcp_server_url"],
+        offline=offline,
+    )
+    orders = _extract_conversion_orders(stage_events, play_id=None)
+    fleet_metrics = compute_fleet_metrics(
+        workflows=workflows,
+        gates_all=gates_all,
+        eval_agents=enriched_agents,
+        model_armor_blocks=blocks,
+        dora_metrics=dora_metrics,
+        orders=orders,
+    )
+
+    return {
+        "fleet_metrics": fleet_metrics,
+        "active_release": active_release,
+        "workflows": workflows,
+        "eval_agents": enriched_agents,
+        "model_config": model_config,
+        "model_armor_blocks": blocks,
+        "security_posture": security_posture,
+        "available_tracks": list(RIGHT_SIZED_TRACKS.values()),
+        "stage_config_defaults": STAGE_CONFIG_DEFAULTS,
+        "recent_events": recent_events,
+        "orders": orders[:25],
+        "offline_mode": offline,
+        "buyflow_url": env["buyflow_url"],
+        "mcp_server_url": env["mcp_server_url"],
+    }
+
+
+def get_workflow_detail(
+    *,
+    play_id: str,
+    offline: bool = False,
+    offline_dir: str | None = None,
+) -> dict[str, Any]:
+    """Return full 10-stage detail, Markdown artifact previews, gates, and orders for one workflow."""
+    safe_play = validate_identifier(play_id, "play_id")
+    env = get_runtime_env()
+
+    if offline:
+        store = get_offline_store(offline_dir)
+        data = store.load_seeded()
+        play_doc = data.get("plays", {}).get(safe_play)
+        if play_doc is None:
+            raise KeyError(f"Workflow instance '{safe_play}' not found")
+        artifacts = [
+            a for a in data.get("artifacts", {}).values() if a.get("play_id") == safe_play
+        ]
+        gates = [
+            g for g in data.get("gates", {}).values() if g.get("play_id") == safe_play
+        ]
+        rc_all = data.get("runtime_config", {})
+        model_config = rc_all.get("settings") or _default_model_config()
+        active_release = rc_all.get("active_release") or _default_active_release()
+        blocks = sorted(
+            [
+                b
+                for b in data.get("model_armor_blocks", {}).values()
+                if b.get("play_id") == safe_play
+            ],
+            key=lambda b: b.get("event_ts", ""),
+            reverse=True,
+        )[:20]
+        incidents = sorted(
+            [
+                inc
+                for inc in data.get("incidents", {}).values()
+                if inc.get("play_id") == safe_play
+                or inc.get("parent_play_id") == safe_play
+            ],
+            key=lambda i: i.get("event_ts", ""),
+            reverse=True,
+        )[:20]
+        dora_metrics = [
+            d
+            for d in reversed(data.get("bq", {}).get("dora_metrics", []))
+            if d.get("play_id") == safe_play
+        ][:20]
+        stage_events = [
+            e
+            for e in reversed(data.get("bq", {}).get("stage_events", []))
+            if e.get("play_id") == safe_play
+        ][:40]
+        recent_events = [
+            e
+            for e in reversed(data.get("recent_events", []))
+            if e.get("play_id") == safe_play
+        ][:30]
+    else:
+        backend = get_live_backend()
+        fs = backend.firestore_client
+        snap = fs.collection("plays").document(safe_play).get()
+        if not snap.exists:
+            raise KeyError(f"Workflow instance '{safe_play}' not found")
+        play_doc = snap.to_dict()
+        artifacts = [
+            d.to_dict()
+            for d in fs.collection("artifacts").where("play_id", "==", safe_play).stream()
+        ]
+        gates = [
+            d.to_dict()
+            for d in fs.collection("gates").where("play_id", "==", safe_play).stream()
+        ]
+        cfg_snap = fs.collection("runtime_config").document("settings").get()
+        model_config = (
+            cfg_snap.to_dict() if cfg_snap.exists else _default_model_config()
+        )
+        rel_snap = fs.collection("runtime_config").document("active_release").get()
+        active_release = (
+            rel_snap.to_dict() if rel_snap.exists else _default_active_release()
+        )
+        blocks = sorted(
+            [
+                d.to_dict()
+                for d in fs.collection("model_armor_blocks")
+                .where("play_id", "==", safe_play)
+                .stream()
+            ],
+            key=lambda b: b.get("event_ts", ""),
+            reverse=True,
+        )[:20]
+        incidents = sorted(
+            [
+                d.to_dict()
+                for d in fs.collection("incidents").stream()
+                if d.to_dict().get("play_id") == safe_play
+                or d.to_dict().get("parent_play_id") == safe_play
+            ],
+            key=lambda i: i.get("event_ts", ""),
+            reverse=True,
+        )[:20]
+        try:
+            dora_metrics = backend.query_recent_bq(
+                "dora_metrics", play_id=safe_play, limit=20
+            )
+        except Exception:
+            dora_metrics = []
+        try:
+            stage_events = backend.query_recent_bq(
+                "stage_events", play_id=safe_play, limit=40
+            )
+        except Exception:
+            stage_events = []
+        recent_events = stage_events[:30]
+
+    stages = _assemble_stages(
+        play_doc,
+        artifacts,
+        model_config,
+        include_artifact_content=True,
+        offline=offline,
+        offline_dir=offline_dir,
+    )
+    track_key = str(play_doc.get("track") or DEFAULT_TRACK).upper()
+    if track_key not in RIGHT_SIZED_TRACKS:
+        track_key = DEFAULT_TRACK
+    orders = _extract_conversion_orders(stage_events + recent_events, play_id=safe_play)
+    active_play_id = str(active_release.get("active_play_id") or DEFAULT_PLAY_ID)
+    base_buyflow = env["buyflow_url"] or "http://127.0.0.1:8082"
+
+    return {
+        "play": _summarize_workflow_doc(
+            play_doc, active_play_id=active_play_id, play_gates=gates
+        ),
+        "raw_play": play_doc,
+        "is_active_release": safe_play == active_play_id,
+        "active_release": active_release,
+        "track_metadata": RIGHT_SIZED_TRACKS[track_key],
+        "stages": stages,
+        "gates": sorted(
+            gates, key=lambda g: (int(g.get("gate_tier", 1)), g.get("gate_code", ""))
+        ),
+        "gates_by_tier": _group_gates_by_tier(gates),
+        "artifacts": sorted(
+            artifacts, key=lambda a: str(a.get("updated_at") or ""), reverse=True
+        ),
+        "orders": orders,
+        "dora_metrics": dora_metrics,
+        "incidents": incidents,
+        "model_armor_blocks": blocks,
+        "events": recent_events,
+        "buyflow_canary_url": f"{base_buyflow}/?play_id={safe_play}",
+    }
+
+
+def _mint_local_workflow_id(existing_ids: set[str], now_iso: str) -> str:
+    ymd = now_iso[:10].replace("-", "")
+    prefix = f"WF-{ymd}-"
+    max_seq = 0
+    for pid in existing_ids:
+        if pid.startswith(prefix):
+            tail = pid[len(prefix) :]
+            if tail.isdigit():
+                max_seq = max(max_seq, int(tail))
+    seq = max_seq + 1
+    candidate = f"{prefix}{seq:03d}"
+    while candidate in existing_ids:
+        seq += 1
+        candidate = f"{prefix}{seq:03d}"
+    return candidate
+
+
+def create_workflow_local(
+    *,
+    title: str,
+    originator_name: str,
+    originator_role: str = "Product Manager",
+    actor_surface: str = "CONTROL_TOWER",
+    track: str = DEFAULT_TRACK,
+    intake_id: str = "",
+    promo_discount_usd: float = 25.0,
+    promo_term_months: int = 24,
+    parent_play_id: str = "",
+    play_id: str = "",
+    offline: bool = False,
+    offline_dir: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Create a persistent WF-YYYYMMDD-NNN workflow instance in offline or live storage."""
+    clean_title = (title or "").strip()
+    if not clean_title:
+        raise ValueError("title must be a non-empty string")
+    if len(clean_title) > 160:
+        raise ValueError("title exceeds 160 characters")
+    clean_originator = (originator_name or "").strip()
+    if not clean_originator:
+        raise ValueError("originator_name must be a non-empty string")
+    norm_track = normalize_track(track)
+    surface_norm = normalize_actor_surface(actor_surface)
+    discount_val = round(float(promo_discount_usd), 2)
+    if discount_val < 0.0 or discount_val > 100.0:
+        raise ValueError("promo_discount_usd must be between 0.0 and 100.0")
+    term_val = int(promo_term_months)
+    if isinstance(promo_term_months, bool) or term_val < 1 or term_val > 60:
+        raise ValueError("promo_term_months must be an integer in [1, 60]")
+    safe_parent = (
+        validate_identifier(parent_play_id, "parent_play_id")
+        if parent_play_id and parent_play_id.strip()
+        else None
+    )
+
+    now = utc_now_iso()
+    event_id = str(uuid.uuid4())
+    tx_lock = _OFFLINE_LOCK if offline else _LIVE_TX_LOCK
+
+    with tx_lock:
+        if offline:
+            store = get_offline_store(offline_dir)
+            data = store.load_seeded()
+            existing_ids = set(data.get("plays", {}).keys())
+        else:
+            backend = get_live_backend()
+            fs = backend.firestore_client
+            existing_ids = {d.id for d in fs.collection("plays").stream()}
+
+        explicit_id = (play_id or "").strip()
+        if explicit_id and explicit_id.upper() != "NEW":
+            wf_id = validate_identifier(explicit_id, "play_id")
+            if wf_id in existing_ids:
+                raise ValueError(f"Workflow instance '{wf_id}' already exists")
+        else:
+            wf_id = _mint_local_workflow_id(existing_ids, now)
+
+        resolved_intake = (
+            intake_id.strip()[:64] if intake_id and intake_id.strip() else f"INT-{wf_id}"
+        )
+
+        stages_map: dict[str, dict[str, Any]] = {}
+        for meta in SDLC_STAGES:
+            s_key = meta["key"]
+            cfg = default_stage_config(s_key)
+            if s_key == "01_DISCOVER":
+                cfg["intake_id"] = resolved_intake
+            elif s_key == "02_DEFINE":
+                cfg["track"] = norm_track
+                cfg["promo_discount_usd"] = discount_val
+                cfg["promo_term_months"] = term_val
+            elif s_key == "04_ARCHITECT":
+                cfg["avdh_mode"] = "MANDATORY_GATE" if norm_track == "DEEP" else "ARMED"
+            stages_map[s_key] = {
+                "status": "COMPLETED"
+                if s_key == "01_DISCOVER"
+                else ("IN_PROGRESS" if s_key == "02_DEFINE" else "PENDING"),
+                "updated_at": now if s_key in ("01_DISCOVER", "02_DEFINE") else None,
+                "model_id": meta["default_model"],
+                "config": cfg,
+            }
+
+        play_doc: dict[str, Any] = {
+            "play_id": wf_id,
+            "title": clean_title,
+            "track": norm_track,
+            "originator_name": clean_originator[:100],
+            "originator_role": (originator_role or "Product Manager").strip()[:80],
+            "actor_surface": surface_norm,
+            "intake_id": resolved_intake,
+            "parent_play_id": safe_parent,
+            "current_stage": "02_DEFINE",
+            "status": "ACTIVE",
+            "retry_count": 0,
+            "circuit_breaker_open": False,
+            "p0_fasttrack": False,
+            "stages": stages_map,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+        created_gates: dict[str, dict[str, Any]] = {
+            f"{wf_id}_P1.5": {
+                "doc_id": f"{wf_id}_P1.5",
+                "play_id": wf_id,
+                "gate_code": "P1.5",
+                "parent_gate_code": "P1.5",
+                "required_pair": [],
+                "blast_radius": "LOW",
+                "gate_tier": 1,
+                "owner_role": "AUTO_GOVERNANCE",
+                "summary": "Tier 1 Automated Policy, WCAG 2.1 AA & CSP Check",
+                "decision": "AUTO_PASSED",
+                "decided_by": "AUTO_GOVERNANCE",
+                "notes": f"Auto-passed on workflow creation ({norm_track} track)",
+                "requested_at": now,
+                "decided_at": now,
+                "wait_seconds": 0,
+            }
+        }
+        if norm_track in ("STANDARD", "DEEP"):
+            created_gates[f"{wf_id}_P1.3"] = {
+                "doc_id": f"{wf_id}_P1.3",
+                "play_id": wf_id,
+                "gate_code": "P1.3",
+                "parent_gate_code": "P1.3",
+                "required_pair": [],
+                "blast_radius": "MEDIUM",
+                "gate_tier": 2,
+                "owner_role": "PRODUCT_LEAD",
+                "summary": f"PRD Scope & Promo Terms (${discount_val:.2f}/mo for {term_val} mos)",
+                "decision": "PENDING",
+                "decided_by": None,
+                "notes": "",
+                "requested_at": now,
+                "decided_at": None,
+                "wait_seconds": 0,
+            }
+            for gcode, grole, gsum in (
+                ("P1.6_PM", "PM_LEAD", "Commercial Blast-Radius Sign-Off (PM Lead)"),
+                (
+                    "P1.6_ARCH",
+                    "STAFF_ARCHITECT",
+                    "Architecture & Security Sign-Off (Staff Architect)",
+                ),
+            ):
+                created_gates[f"{wf_id}_{gcode}"] = {
+                    "doc_id": f"{wf_id}_{gcode}",
+                    "play_id": wf_id,
+                    "gate_code": gcode,
+                    "parent_gate_code": "P1.6",
+                    "required_pair": ["P1.6_PM", "P1.6_ARCH"],
+                    "blast_radius": "HIGH",
+                    "gate_tier": 3,
+                    "owner_role": grole,
+                    "summary": gsum,
+                    "decision": "PENDING",
+                    "decided_by": None,
+                    "notes": "",
+                    "requested_at": now,
+                    "decided_at": None,
+                    "wait_seconds": 0,
+                }
+        if norm_track == "DEEP":
+            created_gates[f"{wf_id}_P1.9"] = {
+                "doc_id": f"{wf_id}_P1.9",
+                "play_id": wf_id,
+                "gate_code": "P1.9",
+                "parent_gate_code": "P1.9",
+                "required_pair": [],
+                "blast_radius": "HIGH",
+                "gate_tier": 3,
+                "owner_role": "INFOSEC_AVDH_LEAD",
+                "summary": "DEEP Track L4 AVDH Pre-Prod Red-Team Sign-Off",
+                "decision": "PENDING",
+                "decided_by": None,
+                "notes": "",
+                "requested_at": now,
+                "decided_at": None,
+                "wait_seconds": 0,
+            }
+
+        details_obj = {
+            "event_type": "WORKFLOW_CREATED",
+            "title": clean_title,
+            "track": norm_track,
+            "originator_name": play_doc["originator_name"],
+            "intake_id": resolved_intake,
+            "promo_discount_usd": discount_val,
+            "promo_term_months": term_val,
+        }
+        stage_row = build_stage_event_row(
+            event_id=event_id,
+            event_ts=now,
+            play_id=wf_id,
+            stage="01_DISCOVER",
+            agent_name=play_doc["originator_name"],
+            actor_surface=surface_norm,
+            model_id=MODEL_ROUTING["orchestrator"],
+            policy_status="PASS",
+            latency_ms=1,
+            details=details_obj,
+        )
+        event = {
+            "event_type": "WORKFLOW_CREATED",
+            "event_id": event_id,
+            "event_ts": now,
+            "play_id": wf_id,
+            "stage": "02_DEFINE",
+            "agent_name": play_doc["originator_name"],
+            "actor_surface": surface_norm,
+            "model_id": MODEL_ROUTING["orchestrator"],
+            "policy_status": "PASS",
+            "details": details_obj,
+        }
+
+        if offline:
+            # Copy Stage 01 Discover source pointers from P1-BUYFLOW-001 if present
+            for art_type in ("q4_funnel_dropoff", "autopay_commercial_brief", "buyflow_a11y_ux_audit"):
+                src_doc = data.get("artifacts", {}).get(f"{DEFAULT_PLAY_ID}_{art_type}")
+                if src_doc:
+                    src_md = store.read_blob(DEFAULT_PLAY_ID, "01_DISCOVER", art_type)
+                    if src_md:
+                        c_uri, c_gen = store.write_blob(wf_id, "01_DISCOVER", art_type, src_md)
+                    else:
+                        c_uri = src_doc["artifact_uri"]
+                        c_gen = src_doc["gcs_generation"]
+                    new_art = dict(src_doc)
+                    new_art.update(
+                        {
+                            "doc_id": f"{wf_id}_{art_type}",
+                            "play_id": wf_id,
+                            "artifact_uri": c_uri,
+                            "gcs_generation": c_gen,
+                            "updated_at": now,
+                        }
+                    )
+                    data["artifacts"][new_art["doc_id"]] = new_art
+            data["plays"][wf_id] = play_doc
+            data["gates"].update(created_gates)
+            data["bq"]["stage_events"].append(stage_row)
+            data["recent_events"].append(event)
+            store.save_state(data)
+        else:
+            fs.collection("plays").document(wf_id).set(play_doc)
+            for doc_id, gdoc in created_gates.items():
+                fs.collection("gates").document(doc_id).set(gdoc)
+            for art_type in ("q4_funnel_dropoff", "autopay_commercial_brief", "buyflow_a11y_ux_audit"):
+                src_snap = fs.collection("artifacts").document(f"{DEFAULT_PLAY_ID}_{art_type}").get()
+                if src_snap.exists:
+                    new_art = dict(src_snap.to_dict())
+                    new_art.update(
+                        {
+                            "doc_id": f"{wf_id}_{art_type}",
+                            "play_id": wf_id,
+                            "updated_at": now,
+                        }
+                    )
+                    fs.collection("artifacts").document(new_art["doc_id"]).set(new_art)
+            backend.insert_bq_row("stage_events", stage_row)
+            backend.publish_pubsub(
+                "stage", event, {"event_type": "WORKFLOW_CREATED", "play_id": wf_id}
+            )
+
+    result = {
+        "status": "CREATED",
+        "play_id": wf_id,
+        "title": clean_title,
+        "track": norm_track,
+        "current_stage": "02_DEFINE",
+        "play_status": "ACTIVE",
+        "originator_name": play_doc["originator_name"],
+        "originator_role": play_doc["originator_role"],
+        "actor_surface": surface_norm,
+        "intake_id": resolved_intake,
+        "created_gates": sorted(g["gate_code"] for g in created_gates.values()),
+        "created_at": now,
+    }
+    return (result, event)
+
+
+def update_stage_config_local(
+    *,
+    play_id: str,
+    stage: str,
+    actor_name: str,
+    actor_role: str = "Governance Steward",
+    actor_surface: str = "CONTROL_TOWER",
+    config_updates: dict[str, Any] | None = None,
+    status_override: str = "",
+    offline: bool = False,
+    offline_dir: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Validate and persist stakeholder stage configuration for a workflow instance."""
+    safe_play = validate_identifier(play_id, "play_id")
+    stage_norm = normalize_stage(stage)
+    if stage_norm == "00_CONTROL_TOWER":
+        raise ValueError("update_stage_config targets SDLC stages 01_DISCOVER..10_LEARN")
+    clean_actor = (actor_name or "").strip()
+    if not clean_actor:
+        raise ValueError("actor_name must be a non-empty string")
+    surface_norm = normalize_actor_surface(actor_surface)
+    norm_status = (status_override or "").strip().upper()
+    if norm_status and norm_status not in ALLOWED_STAGE_STATUSES:
+        raise ValueError(
+            f"Invalid status_override '{status_override}'. Expected one of {sorted(ALLOWED_STAGE_STATUSES)}"
+        )
+
+    now = utc_now_iso()
+    event_id = str(uuid.uuid4())
+    tx_lock = _OFFLINE_LOCK if offline else _LIVE_TX_LOCK
+
+    with tx_lock:
+        if offline:
+            store = get_offline_store(offline_dir)
+            data = store.load_seeded()
+            play_doc = data.get("plays", {}).get(safe_play)
+            if play_doc is None:
+                raise KeyError(f"Workflow instance '{safe_play}' not found")
+        else:
+            backend = get_live_backend()
+            fs = backend.firestore_client
+            play_ref = fs.collection("plays").document(safe_play)
+            snap = play_ref.get()
+            if not snap.exists:
+                raise KeyError(f"Workflow instance '{safe_play}' not found")
+            play_doc = snap.to_dict()
+
+        stages_map = play_doc.setdefault("stages", {})
+        st_entry = dict(stages_map.get(stage_norm) or {})
+        merged_cfg = validate_and_merge_stage_config(
+            stage_norm, st_entry.get("config"), config_updates or {}
+        )
+        st_entry["config"] = merged_cfg
+        st_entry["updated_at"] = now
+        st_entry["updated_by"] = clean_actor[:80]
+        st_entry["updated_role"] = (actor_role or "Governance Steward").strip()[:80]
+        if norm_status:
+            st_entry["status"] = norm_status
+            if norm_status in ("IN_PROGRESS", "COMPLETED"):
+                play_doc["current_stage"] = stage_norm
+        if stage_norm == "02_DEFINE" and "track" in merged_cfg:
+            play_doc["track"] = merged_cfg["track"]
+        if stage_norm == "04_ARCHITECT" and "coding_model" in merged_cfg:
+            st_entry["model_id"] = merged_cfg["coding_model"]
+
+        stages_map[stage_norm] = st_entry
+        play_doc["updated_at"] = now
+
+        model_id = st_entry.get("model_id") or STAGE_BY_KEY[stage_norm]["default_model"]
+        details_obj = {
+            "event_type": "STAGE_CONFIG_UPDATED",
+            "stage": stage_norm,
+            "updated_by": st_entry["updated_by"],
+            "updated_role": st_entry["updated_role"],
+            "config_updates": config_updates or {},
+            "status_override": norm_status or None,
+        }
+        stage_row = build_stage_event_row(
+            event_id=event_id,
+            event_ts=now,
+            play_id=safe_play,
+            stage=stage_norm,
+            agent_name=st_entry["updated_by"],
+            actor_surface=surface_norm,
+            model_id=model_id,
+            artifact_uri=st_entry.get("last_artifact_uri"),
+            artifact_sha256=st_entry.get("last_artifact_sha256"),
+            policy_status="PASS",
+            latency_ms=1,
+            details=details_obj,
+        )
+        event = {
+            "event_type": "STAGE_CONFIG_UPDATED",
+            "event_id": event_id,
+            "event_ts": now,
+            "play_id": safe_play,
+            "stage": stage_norm,
+            "agent_name": st_entry["updated_by"],
+            "actor_surface": surface_norm,
+            "model_id": model_id,
+            "policy_status": "PASS",
+            "details": details_obj,
+        }
+
+        if offline:
+            data["plays"][safe_play] = play_doc
+            data["bq"]["stage_events"].append(stage_row)
+            data["recent_events"].append(event)
+            store.save_state(data)
+        else:
+            play_ref.set(play_doc)
+            backend.insert_bq_row("stage_events", stage_row)
+            backend.publish_pubsub(
+                "stage", event, {"event_type": "STAGE_CONFIG_UPDATED", "play_id": safe_play}
+            )
+
+    result = {
+        "status": "UPDATED",
+        "play_id": safe_play,
+        "stage": stage_norm,
+        "stage_status": st_entry.get("status", "PENDING"),
+        "config": merged_cfg,
+        "updated_by": st_entry["updated_by"],
+        "updated_role": st_entry["updated_role"],
+        "updated_at": now,
+    }
+    return (result, event)
+
+
+def promote_workflow_release_local(
+    *,
+    play_id: str,
+    change_ticket_id: str,
+    canary_pct: int = 100,
+    released_by: str = "Release Steward",
+    notes: str = "",
+    offline: bool = False,
+    offline_dir: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Promote a workflow at Stage 07 Release into runtime_config/active_release."""
+    safe_play = validate_identifier(play_id, "play_id")
+    ticket = (change_ticket_id or "").strip().upper()
+    if not CHANGE_TICKET_RE.fullmatch(ticket):
+        raise ValueError(
+            "change_ticket_id is required and must match CHG-YYYY-NNNN (e.g., CHG-2026-4410)"
+        )
+    if isinstance(canary_pct, bool) or int(canary_pct) not in {10, 25, 50, 100}:
+        raise ValueError("canary_pct must be one of 10, 25, 50, 100")
+    canary_val = int(canary_pct)
+    steward = (released_by or "Release Steward").strip()[:80]
+    if not steward:
+        raise ValueError("released_by must be a non-empty string")
+
+    now = utc_now_iso()
+    event_id = str(uuid.uuid4())
+    tx_lock = _OFFLINE_LOCK if offline else _LIVE_TX_LOCK
+
+    with tx_lock:
+        if offline:
+            store = get_offline_store(offline_dir)
+            data = store.load_seeded()
+            play_doc = data.get("plays", {}).get(safe_play)
+            if play_doc is None:
+                raise KeyError(f"Workflow instance '{safe_play}' not found")
+            play_gates = [
+                g for g in data.get("gates", {}).values() if g.get("play_id") == safe_play
+            ]
+            prev_active = data.get("runtime_config", {}).get("active_release") or {}
+        else:
+            backend = get_live_backend()
+            fs = backend.firestore_client
+            play_ref = fs.collection("plays").document(safe_play)
+            snap = play_ref.get()
+            if not snap.exists:
+                raise KeyError(f"Workflow instance '{safe_play}' not found")
+            play_doc = snap.to_dict()
+            play_gates = [
+                d.to_dict()
+                for d in fs.collection("gates").where("play_id", "==", safe_play).stream()
+            ]
+            rel_snap = fs.collection("runtime_config").document("active_release").get()
+            prev_active = rel_snap.to_dict() if rel_snap.exists else {}
+
+        if bool(play_doc.get("circuit_breaker_open", False)):
+            raise ValueError(
+                "Cannot promote release while Verify Circuit Breaker is OPEN (approve P1.CB first)"
+            )
+        rejected = [
+            g["gate_code"]
+            for g in play_gates
+            if str(g.get("decision") or "").upper() == "REJECTED"
+        ]
+        if rejected:
+            raise ValueError(
+                f"Cannot promote workflow with rejected gate(s): {', '.join(sorted(rejected))}"
+            )
+
+        track = str(play_doc.get("track") or DEFAULT_TRACK).upper()
+        p0_fast = bool(play_doc.get("p0_fasttrack", False))
+        if track != "FAST" and not p0_fast:
+            tier3_pending = [
+                g["gate_code"]
+                for g in play_gates
+                if int(g.get("gate_tier", 0)) >= 3
+                and str(g.get("decision") or "").upper() != "APPROVED"
+            ]
+            if tier3_pending:
+                raise ValueError(
+                    f"Tier 3 governance sign-off required before release: {', '.join(sorted(tier3_pending))}"
+                )
+
+        prev_play_id = prev_active.get("active_play_id")
+        stages_map = play_doc.setdefault("stages", {})
+        def_cfg = validate_and_merge_stage_config(
+            "02_DEFINE", (stages_map.get("02_DEFINE") or {}).get("config"), None
+        )
+        promo_usd = float(def_cfg.get("promo_discount_usd", 25.0))
+        promo_mos = int(def_cfg.get("promo_term_months", 24))
+        rel_status_val = "LIVE" if canary_val == 100 else "CANARY"
+
+        rel_stage = dict(stages_map.get("07_RELEASE") or {})
+        rel_cfg = validate_and_merge_stage_config(
+            "07_RELEASE",
+            rel_stage.get("config"),
+            {
+                "change_ticket_id": ticket,
+                "canary_pct": canary_val,
+                "release_status": rel_status_val,
+                "released_by": steward,
+                "released_at": now,
+            },
+        )
+        rel_stage.update(
+            {
+                "status": "COMPLETED",
+                "updated_at": now,
+                "updated_by": steward,
+                "updated_role": "Release Steward",
+                "config": rel_cfg,
+            }
+        )
+        stages_map["07_RELEASE"] = rel_stage
+
+        op_stage = dict(stages_map.get("09_OPERATE") or {})
+        op_stage.update(
+            {
+                "status": "IN_PROGRESS",
+                "updated_at": now,
+                "config": validate_and_merge_stage_config(
+                    "09_OPERATE", op_stage.get("config"), None
+                ),
+            }
+        )
+        stages_map["09_OPERATE"] = op_stage
+
+        play_doc["status"] = "LIVE_RELEASE"
+        play_doc["current_stage"] = "09_OPERATE"
+        play_doc["updated_at"] = now
+
+        active_release_doc = {
+            "active_play_id": safe_play,
+            "title": play_doc.get("title") or safe_play,
+            "track": track,
+            "promo_discount_usd": promo_usd,
+            "promo_term_months": promo_mos,
+            "canary_pct": canary_val,
+            "release_status": rel_status_val,
+            "change_ticket_id": ticket,
+            "released_by": steward,
+            "released_at": now,
+            "notes": (notes or "").strip()[:240],
+            "superseded_play_id": prev_play_id if prev_play_id != safe_play else None,
+        }
+
+        created_dt = _parse_iso(play_doc.get("created_at") or now)
+        now_dt = _parse_iso(now)
+        lead_mins = round(max(1.0, (now_dt - created_dt).total_seconds() / 60.0), 2)
+
+        dora_row = build_dora_metric_row(
+            metric_id=str(uuid.uuid4()),
+            event_ts=now,
+            play_id=safe_play,
+            deploy_version=f"v2-{ticket.lower()}",
+            idea_to_live_minutes=lead_mins,
+            change_failure=False,
+            rollback_triggered=False,
+            mttr_minutes=12.5 if p0_fast else None,
+            p0_fasttrack=p0_fast,
+        )
+        details_obj = {
+            "event_type": "WORKFLOW_RELEASED",
+            "change_ticket_id": ticket,
+            "canary_pct": canary_val,
+            "release_status": rel_status_val,
+            "promo_discount_usd": promo_usd,
+            "promo_term_months": promo_mos,
+            "released_by": steward,
+            "superseded_play_id": active_release_doc["superseded_play_id"],
+            "idea_to_live_minutes": lead_mins,
+        }
+        stage_row = build_stage_event_row(
+            event_id=event_id,
+            event_ts=now,
+            play_id=safe_play,
+            stage="07_RELEASE",
+            agent_name=steward,
+            actor_surface="CONTROL_TOWER",
+            model_id=STAGE_BY_KEY["07_RELEASE"]["default_model"],
+            artifact_uri=rel_stage.get("last_artifact_uri"),
+            artifact_sha256=rel_stage.get("last_artifact_sha256"),
+            policy_status="PASS",
+            latency_ms=1,
+            details=details_obj,
+        )
+        event = {
+            "event_type": "WORKFLOW_RELEASED",
+            "event_id": event_id,
+            "event_ts": now,
+            "play_id": safe_play,
+            "stage": "07_RELEASE",
+            "agent_name": steward,
+            "actor_surface": "CONTROL_TOWER",
+            "model_id": STAGE_BY_KEY["07_RELEASE"]["default_model"],
+            "policy_status": "PASS",
+            "details": details_obj,
+        }
+
+        if offline:
+            if prev_play_id and prev_play_id != safe_play:
+                prev_doc = data.get("plays", {}).get(prev_play_id)
+                if prev_doc and prev_doc.get("status") in ("LIVE_RELEASE", "ACTIVE"):
+                    prev_doc["status"] = "RELEASED_SUPERSEDED"
+                    prev_doc["updated_at"] = now
+            data["plays"][safe_play] = play_doc
+            data.setdefault("runtime_config", {})["active_release"] = active_release_doc
+            data["bq"]["dora_metrics"].append(dora_row)
+            data["bq"]["stage_events"].append(stage_row)
+            data["recent_events"].append(event)
+            store.save_state(data)
+        else:
+            if prev_play_id and prev_play_id != safe_play:
+                prev_ref = fs.collection("plays").document(prev_play_id)
+                prev_snap = prev_ref.get()
+                if prev_snap.exists and prev_snap.to_dict().get("status") in (
+                    "LIVE_RELEASE",
+                    "ACTIVE",
+                ):
+                    prev_ref.set(
+                        {"status": "RELEASED_SUPERSEDED", "updated_at": now},
+                        merge=True,
+                    )
+            play_ref.set(play_doc)
+            fs.collection("runtime_config").document("active_release").set(
+                active_release_doc
+            )
+            backend.insert_bq_row("dora_metrics", dora_row)
+            backend.insert_bq_row("stage_events", stage_row)
+            backend.publish_pubsub(
+                "stage", event, {"event_type": "WORKFLOW_RELEASED", "play_id": safe_play}
+            )
+
+    result = {
+        "status": "RELEASED",
+        "play_id": safe_play,
+        "active_release": active_release_doc,
+        "idea_to_live_minutes": lead_mins,
     }
     return (result, event)

@@ -19,20 +19,27 @@ import json
 import math
 import time
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from aidlc_mcp import model_armor, model_router
 from aidlc_mcp.config import (
+    ALLOWED_STAGE_STATUSES,
+    ALLOWED_TRACKS,
     BYPASSABLE_P0_STAGES,
+    CHANGE_TICKET_RE,
     SDLC_TEN_STAGES,
     STAGE_BY_KEY,
     agent_slug,
+    default_stage_config,
     normalize_actor_surface,
     normalize_stage,
     parse_utc_iso,
     stage_to_slug,
     utc_now_iso,
+    validate_and_merge_stage_config,
     validate_identifier,
 )
 from aidlc_mcp.storage import (
@@ -67,6 +74,24 @@ def _ensure_play_doc(backend: StorageBackend, play_id: str) -> dict[str, Any]:
         stages = existing.get("stages")
         if not isinstance(stages, dict):
             existing["stages"] = {}
+        for stage_key in SDLC_TEN_STAGES:
+            st = existing["stages"].setdefault(
+                stage_key,
+                {
+                    "status": "PENDING",
+                    "updated_at": now,
+                    "last_artifact_uri": None,
+                    "model_id": STAGE_BY_KEY[stage_key]["default_model"],
+                },
+            )
+            st["config"] = validate_and_merge_stage_config(
+                stage_key, st.get("config"), None
+            )
+        existing.setdefault("created_at", existing.get("updated_at") or now)
+        existing.setdefault("track", "STANDARD")
+        existing.setdefault("originator_name", "Maya Chen")
+        existing.setdefault("originator_role", "Product Manager")
+        existing.setdefault("actor_surface", "GEMINI_ENTERPRISE")
         return existing
 
     stages_map: dict[str, dict[str, Any]] = {}
@@ -75,17 +100,25 @@ def _ensure_play_doc(backend: StorageBackend, play_id: str) -> dict[str, Any]:
             "status": "PENDING",
             "updated_at": now,
             "last_artifact_uri": None,
+            "last_artifact_sha256": None,
             "model_id": STAGE_BY_KEY[stage_key]["default_model"],
+            "config": default_stage_config(stage_key),
         }
     return {
         "play_id": play_id,
         "title": "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo",
+        "track": "STANDARD",
+        "originator_name": "Maya Chen",
+        "originator_role": "Product Manager",
+        "actor_surface": "GEMINI_ENTERPRISE",
+        "parent_play_id": None,
         "current_stage": "01_DISCOVER",
         "status": "ACTIVE",
         "retry_count": 0,
         "circuit_breaker_open": False,
         "p0_fasttrack": False,
         "stages": stages_map,
+        "created_at": now,
         "updated_at": now,
     }
 
@@ -366,12 +399,20 @@ def publish_artifact(
     play_doc["current_stage"] = stage_norm
     play_doc["updated_at"] = now
     stages_map = play_doc.setdefault("stages", {})
-    stages_map[stage_norm] = {
-        "status": "COMPLETED",
-        "updated_at": now,
-        "last_artifact_uri": artifact_uri,
-        "model_id": model_id,
-    }
+    prev_stage = dict(stages_map.get(stage_norm) or {})
+    prev_stage.update(
+        {
+            "status": "COMPLETED",
+            "updated_at": now,
+            "last_artifact_uri": artifact_uri,
+            "last_artifact_sha256": sha256,
+            "model_id": model_id,
+            "config": validate_and_merge_stage_config(
+                stage_norm, prev_stage.get("config"), None
+            ),
+        }
+    )
+    stages_map[stage_norm] = prev_stage
     store.set_doc("plays", safe_play, play_doc)
 
     latency_ms = int((time.perf_counter() - start) * 1000)
@@ -1544,6 +1585,7 @@ def trigger_backloop_or_p0(
     play_id: str,
     mode: str,
     reason: str,
+    spawn_child_workflow: bool = False,
     *,
     backend: StorageBackend | None = None,
 ) -> dict[str, Any]:
@@ -1565,6 +1607,7 @@ def trigger_backloop_or_p0(
             safe_play=safe_play,
             mode_norm=mode_norm,
             reason_clean=reason_clean,
+            spawn_child_workflow=bool(spawn_child_workflow),
         )
 
 
@@ -1574,6 +1617,7 @@ def _trigger_backloop_or_p0_locked(
     safe_play: str,
     mode_norm: str,
     reason_clean: str,
+    spawn_child_workflow: bool = False,
 ) -> dict[str, Any]:
     """Execute Verify->Build retry / CB / P0 hotfix atomically under backend lock."""
     now = utc_now_iso()
@@ -1589,14 +1633,15 @@ def _trigger_backloop_or_p0_locked(
             play_doc["retry_count"] = new_retry
             play_doc["circuit_breaker_open"] = False
             play_doc["updated_at"] = now
-            stages_map["05_BUILD"] = {
-                "status": "IN_PROGRESS",
-                "updated_at": now,
-                "last_artifact_uri": (
-                    stages_map.get("05_BUILD", {}).get("last_artifact_uri")
-                ),
-                "model_id": _active_model_for_stage(store, "05_BUILD"),
-            }
+            prev_build = dict(stages_map.get("05_BUILD") or {})
+            prev_build.update(
+                {
+                    "status": "IN_PROGRESS",
+                    "updated_at": now,
+                    "model_id": _active_model_for_stage(store, "05_BUILD"),
+                }
+            )
+            stages_map["05_BUILD"] = prev_build
             store.set_doc("plays", safe_play, play_doc)
 
             incident_doc = {
@@ -1705,14 +1750,15 @@ def _trigger_backloop_or_p0_locked(
         play_doc["retry_count"] = new_retry
         play_doc["circuit_breaker_open"] = True
         play_doc["updated_at"] = now
-        stages_map["06_VERIFY"] = {
-            "status": "BLOCKED",
-            "updated_at": now,
-            "last_artifact_uri": (
-                stages_map.get("06_VERIFY", {}).get("last_artifact_uri")
-            ),
-            "model_id": STAGE_BY_KEY["06_VERIFY"]["default_model"],
-        }
+        prev_ver = dict(stages_map.get("06_VERIFY") or {})
+        prev_ver.update(
+            {
+                "status": "BLOCKED",
+                "updated_at": now,
+                "model_id": STAGE_BY_KEY["06_VERIFY"]["default_model"],
+            }
+        )
+        stages_map["06_VERIFY"] = prev_ver
         store.set_doc("plays", safe_play, play_doc)
 
         incident_doc = {
@@ -1784,34 +1830,61 @@ def _trigger_backloop_or_p0_locked(
         }
 
     # Mode P0_HOTFIX (Guardrail Watch Fast-Track)
-    for bypass_stage in BYPASSABLE_P0_STAGES:
-        existing_stage = stages_map.get(bypass_stage) or {}
-        if existing_stage.get("status") != "COMPLETED":
-            stages_map[bypass_stage] = {
-                "status": "SKIPPED_P0",
+    target_play = safe_play
+    if spawn_child_workflow:
+        target_play = _mint_workflow_id_locked(store, now)
+        parent_title = str(play_doc.get("title") or "SimpleTelecom Buyflow")
+        child_doc = _ensure_play_doc(store, target_play)
+        child_doc.update(
+            {
+                "play_id": target_play,
+                "title": f"P0 Hotfix: {parent_title[:80]}",
+                "track": "FAST",
+                "originator_name": "Guardrail Watch",
+                "originator_role": "SRE Incident Responder",
+                "actor_surface": "CONTROL_TOWER",
+                "parent_play_id": safe_play,
+                "created_at": now,
                 "updated_at": now,
-                "last_artifact_uri": existing_stage.get("last_artifact_uri"),
-                "model_id": existing_stage.get(
-                    "model_id", STAGE_BY_KEY[bypass_stage]["default_model"]
-                ),
             }
+        )
+        play_doc = child_doc
+        stages_map = play_doc["stages"]
+
+    for bypass_stage in BYPASSABLE_P0_STAGES:
+        existing_stage = dict(stages_map.get(bypass_stage) or {})
+        if existing_stage.get("status") != "COMPLETED":
+            existing_stage.update(
+                {
+                    "status": "SKIPPED_P0",
+                    "updated_at": now,
+                    "model_id": existing_stage.get(
+                        "model_id", STAGE_BY_KEY[bypass_stage]["default_model"]
+                    ),
+                }
+            )
+            stages_map[bypass_stage] = existing_stage
 
     play_doc["current_stage"] = "05_BUILD"
     play_doc["status"] = "P0_HOTFIX"
     play_doc["p0_fasttrack"] = True
     play_doc["updated_at"] = now
-    stages_map["05_BUILD"] = {
-        "status": "IN_PROGRESS",
-        "updated_at": now,
-        "last_artifact_uri": stages_map.get("05_BUILD", {}).get("last_artifact_uri"),
-        "model_id": _active_model_for_stage(store, "05_BUILD"),
-    }
-    store.set_doc("plays", safe_play, play_doc)
+    prev_p0_build = dict(stages_map.get("05_BUILD") or {})
+    prev_p0_build.update(
+        {
+            "status": "IN_PROGRESS",
+            "updated_at": now,
+            "model_id": _active_model_for_stage(store, "05_BUILD"),
+        }
+    )
+    stages_map["05_BUILD"] = prev_p0_build
+    store.set_doc("plays", target_play, play_doc)
 
     incident_doc = {
         "incident_id": incident_id,
         "event_ts": now,
-        "play_id": safe_play,
+        "play_id": target_play,
+        "parent_play_id": safe_play if spawn_child_workflow else None,
         "mode": "P0_HOTFIX",
         "reason": reason_clean,
         "target_stage": "05_BUILD",
@@ -1828,7 +1901,7 @@ def _trigger_backloop_or_p0_locked(
         build_dora_metric_row(
             metric_id=dora_id,
             event_ts=now,
-            play_id=safe_play,
+            play_id=target_play,
             deploy_version="p0-hotfix",
             idea_to_live_minutes=15.0,
             change_failure=True,
@@ -1844,7 +1917,7 @@ def _trigger_backloop_or_p0_locked(
         build_stage_event_row(
             event_id=stage_event_id,
             event_ts=now,
-            play_id=safe_play,
+            play_id=target_play,
             stage="05_BUILD",
             agent_name="Guardrail Watch",
             actor_surface="CONTROL_TOWER",
@@ -1859,6 +1932,7 @@ def _trigger_backloop_or_p0_locked(
                     "reason": reason_clean,
                     "p0_fasttrack": True,
                     "bypassed_stages": list(BYPASSABLE_P0_STAGES),
+                    "parent_play_id": safe_play if spawn_child_workflow else None,
                 }
             ),
         ),
@@ -1870,7 +1944,8 @@ def _trigger_backloop_or_p0_locked(
             "event_type": "P0_HOTFIX_TRIGGERED",
             "event_id": incident_id,
             "event_ts": now,
-            "play_id": safe_play,
+            "play_id": target_play,
+            "parent_play_id": safe_play if spawn_child_workflow else None,
             "mode": "P0_HOTFIX",
             "reason": reason_clean,
             "target_stage": "05_BUILD",
@@ -1886,7 +1961,7 @@ def _trigger_backloop_or_p0_locked(
             "event_type": "STAGE_UPDATED",
             "event_id": stage_event_id,
             "event_ts": now,
-            "play_id": safe_play,
+            "play_id": target_play,
             "stage": "05_BUILD",
             "agent_name": "Guardrail Watch",
             "actor_surface": "CONTROL_TOWER",
@@ -1899,6 +1974,7 @@ def _trigger_backloop_or_p0_locked(
                 "p0_fasttrack": True,
                 "bypassed_stages": list(BYPASSABLE_P0_STAGES),
                 "reason": reason_clean,
+                "parent_play_id": safe_play if spawn_child_workflow else None,
             },
         },
     )
@@ -1906,12 +1982,752 @@ def _trigger_backloop_or_p0_locked(
     return {
         "status": "P0_FASTTRACK_ACTIVE",
         "mode": "P0_HOTFIX",
-        "play_id": safe_play,
+        "play_id": target_play,
+        "parent_play_id": safe_play if spawn_child_workflow else None,
         "target_stage": "05_BUILD",
         "bypassed_stages": list(BYPASSABLE_P0_STAGES),
         "p0_fasttrack": True,
         "incident_id": incident_id,
         "play_status": "P0_HOTFIX",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Multi-Instance Workflow Tools (Tools 7, 8, 9 & Release Promotion)
+# ---------------------------------------------------------------------------
+
+_STAGE01_DISCOVER_DOC_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("q4_funnel_dropoff", "simpletelecom_q4_funnel_dropoff.md", "Analytics Lead"),
+    (
+        "autopay_commercial_brief",
+        "simpletelecom_autopay_commercial_brief.md",
+        "Commercialize Lead",
+    ),
+    ("buyflow_a11y_ux_audit", "simpletelecom_buyflow_a11y_ux_audit.md", "UX & CRO Lead"),
+)
+
+
+def _mint_workflow_id_locked(store: StorageBackend, now_iso: str) -> str:
+    """Mint a unique monotonic WF-YYYYMMDD-NNN identifier."""
+    day_prefix = parse_utc_iso(now_iso).strftime("WF-%Y%m%d-")
+    max_seq = 0
+    for doc in store.list_docs("plays"):
+        pid = str(doc.get("play_id") or "")
+        if pid.startswith(day_prefix):
+            suffix = pid[len(day_prefix) :]
+            if suffix.isdigit():
+                max_seq = max(max_seq, int(suffix))
+    candidate = f"{day_prefix}{max_seq + 1:03d}"
+    while store.get_doc("plays", candidate) is not None:
+        max_seq += 1
+        candidate = f"{day_prefix}{max_seq + 1:03d}"
+    return candidate
+
+
+def _seed_stage01_discover_pointers_for_play(
+    store: StorageBackend, target_play_id: str, now_iso: str
+) -> list[str]:
+    """Attach Stage 01 Discover source document pointers to a newly created workflow."""
+    seeded: list[str] = []
+    _here = Path(__file__).resolve()
+    repo_docs_dir = (
+        (_here.parents[3] if len(_here.parents) > 3 else _here.parent)
+        / "scenarios"
+        / "docs"
+    )
+    for art_type, filename, role in _STAGE01_DISCOVER_DOC_SPECS:
+        target_doc_id = f"{target_play_id}_{art_type}"
+        if store.get_doc("artifacts", target_doc_id) is not None:
+            seeded.append(art_type)
+            continue
+        base_doc = store.get_doc("artifacts", f"P1-BUYFLOW-001_{art_type}")
+        if base_doc is not None and base_doc.get("artifact_uri"):
+            copied = dict(base_doc)
+            copied.update(
+                {
+                    "doc_id": target_doc_id,
+                    "play_id": target_play_id,
+                    "updated_at": now_iso,
+                }
+            )
+            store.set_doc("artifacts", target_doc_id, copied)
+            seeded.append(art_type)
+            continue
+        local_file = repo_docs_dir / filename
+        if local_file.exists():
+            md_text = local_file.read_text(encoding="utf-8")
+            uploaded = store.upload_markdown_artifact(
+                play_id=target_play_id,
+                stage_canonical="01_DISCOVER",
+                stage_slug="01-discover",
+                artifact_type=art_type,
+                author_role=role,
+                markdown_content=md_text,
+            )
+            store.set_doc(
+                "artifacts",
+                target_doc_id,
+                {
+                    "doc_id": target_doc_id,
+                    "play_id": target_play_id,
+                    "stage": "01_DISCOVER",
+                    "artifact_type": art_type,
+                    "author_role": role,
+                    "actor_surface": "GEMINI_ENTERPRISE",
+                    "artifact_uri": uploaded["artifact_uri"],
+                    "gcs_generation": uploaded["gcs_generation"],
+                    "sha256": uploaded["sha256"],
+                    "version": 1,
+                    "model_id": STAGE_BY_KEY["01_DISCOVER"]["default_model"],
+                    "policy_status": "PASS",
+                    "updated_at": now_iso,
+                },
+            )
+            seeded.append(art_type)
+    return seeded
+
+
+def create_workflow_instance(
+    title: str,
+    originator_name: str,
+    originator_role: str = "Product Manager",
+    actor_surface: str = "GEMINI_ENTERPRISE",
+    track: str = "STANDARD",
+    intake_id: str = "",
+    promo_discount_usd: float = 25.0,
+    promo_term_months: int = 24,
+    parent_play_id: str = "",
+    play_id: str = "",
+    *,
+    backend: StorageBackend | None = None,
+) -> dict[str, Any]:
+    """Create a persistent AI-DLC workflow instance with unique WF-YYYYMMDD-NNN ID."""
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("title must be a non-empty string")
+    if len(title.strip()) > 160:
+        raise ValueError("title exceeds 160 characters")
+    if not isinstance(originator_name, str) or not originator_name.strip():
+        raise ValueError("originator_name must be a non-empty string")
+    if len(originator_name.strip()) > 100:
+        raise ValueError("originator_name exceeds 100 characters")
+
+    norm_track = str(track or "STANDARD").strip().upper()
+    if norm_track not in ALLOWED_TRACKS:
+        raise ValueError(f"track must be one of {sorted(ALLOWED_TRACKS)}")
+    surface_norm = normalize_actor_surface(actor_surface)
+    discount_val = round(float(promo_discount_usd), 2)
+    if discount_val < 0.0 or discount_val > 100.0:
+        raise ValueError("promo_discount_usd must be between 0.0 and 100.0")
+    term_val = int(promo_term_months)
+    if isinstance(promo_term_months, bool) or term_val < 1 or term_val > 60:
+        raise ValueError("promo_term_months must be an integer in [1, 60]")
+
+    safe_parent: str | None = None
+    if parent_play_id and str(parent_play_id).strip():
+        safe_parent = validate_identifier(parent_play_id, "parent_play_id")
+
+    store = backend or get_backend()
+    with store.transaction_lock():
+        now = utc_now_iso()
+        explicit_id = str(play_id or "").strip()
+        if explicit_id and explicit_id.upper() != "NEW":
+            wf_id = validate_identifier(explicit_id, "play_id")
+            if store.get_doc("plays", wf_id) is not None:
+                raise ValueError(f"Workflow instance '{wf_id}' already exists")
+        else:
+            wf_id = _mint_workflow_id_locked(store, now)
+
+        resolved_intake = (
+            str(intake_id).strip()[:64]
+            if intake_id and str(intake_id).strip()
+            else f"INT-{wf_id}"
+        )
+
+        stages_map: dict[str, dict[str, Any]] = {}
+        for stage_key in SDLC_TEN_STAGES:
+            cfg = default_stage_config(stage_key)
+            if stage_key == "01_DISCOVER":
+                cfg["intake_id"] = resolved_intake
+            elif stage_key == "02_DEFINE":
+                cfg["track"] = norm_track
+                cfg["promo_discount_usd"] = discount_val
+                cfg["promo_term_months"] = term_val
+            elif stage_key == "04_ARCHITECT":
+                cfg["avdh_mode"] = "MANDATORY_GATE" if norm_track == "DEEP" else "ARMED"
+            stages_map[stage_key] = {
+                "status": "COMPLETED" if stage_key == "01_DISCOVER" else (
+                    "IN_PROGRESS" if stage_key == "02_DEFINE" else "PENDING"
+                ),
+                "updated_at": now if stage_key in {"01_DISCOVER", "02_DEFINE"} else None,
+                "last_artifact_uri": None,
+                "last_artifact_sha256": None,
+                "model_id": _active_model_for_stage(store, stage_key),
+                "config": cfg,
+            }
+
+        seeded_docs = _seed_stage01_discover_pointers_for_play(store, wf_id, now)
+
+        play_doc: dict[str, Any] = {
+            "play_id": wf_id,
+            "title": title.strip(),
+            "track": norm_track,
+            "originator_name": originator_name.strip(),
+            "originator_role": (originator_role or "Product Manager").strip()[:80],
+            "actor_surface": surface_norm,
+            "intake_id": resolved_intake,
+            "parent_play_id": safe_parent,
+            "current_stage": "02_DEFINE",
+            "status": "ACTIVE",
+            "retry_count": 0,
+            "circuit_breaker_open": False,
+            "p0_fasttrack": False,
+            "stages": stages_map,
+            "created_at": now,
+            "updated_at": now,
+        }
+        store.set_doc("plays", wf_id, play_doc)
+
+        # Initialize default track-appropriate governance gates
+        created_gates: list[str] = []
+        p15_doc = {
+            "doc_id": f"{wf_id}_P1.5",
+            "play_id": wf_id,
+            "gate_code": "P1.5",
+            "parent_gate_code": "P1.5",
+            "required_pair": [],
+            "blast_radius": "LOW",
+            "gate_tier": 1,
+            "owner_role": "AUTO_GOVERNANCE",
+            "summary": "Tier 1 Automated Policy, WCAG 2.1 AA & CSP Check",
+            "decision": "AUTO_PASSED",
+            "decided_by": "AUTO_GOVERNANCE",
+            "notes": f"Auto-passed on workflow creation ({norm_track} track)",
+            "requested_at": now,
+            "decided_at": now,
+            "wait_seconds": 0,
+        }
+        store.set_doc("gates", p15_doc["doc_id"], p15_doc)
+        created_gates.append("P1.5")
+
+        if norm_track in {"STANDARD", "DEEP"}:
+            p13_doc = {
+                "doc_id": f"{wf_id}_P1.3",
+                "play_id": wf_id,
+                "gate_code": "P1.3",
+                "parent_gate_code": "P1.3",
+                "required_pair": [],
+                "blast_radius": "MEDIUM",
+                "gate_tier": 2,
+                "owner_role": "PRODUCT_LEAD",
+                "summary": f"PRD Scope & Promo Terms (${discount_val:.2f}/mo for {term_val} mos)",
+                "decision": "PENDING",
+                "decided_by": None,
+                "notes": "",
+                "requested_at": now,
+                "decided_at": None,
+                "wait_seconds": 0,
+            }
+            store.set_doc("gates", p13_doc["doc_id"], p13_doc)
+            created_gates.extend(["P1.3", "P1.6_PM", "P1.6_ARCH"])
+            for gcode, grole, gsum in (
+                ("P1.6_PM", "PM_LEAD", "Commercial Blast-Radius Sign-Off (PM Lead)"),
+                (
+                    "P1.6_ARCH",
+                    "STAFF_ARCHITECT",
+                    "Architecture & Security Sign-Off (Staff Architect)",
+                ),
+            ):
+                store.set_doc(
+                    "gates",
+                    f"{wf_id}_{gcode}",
+                    {
+                        "doc_id": f"{wf_id}_{gcode}",
+                        "play_id": wf_id,
+                        "gate_code": gcode,
+                        "parent_gate_code": "P1.6",
+                        "required_pair": ["P1.6_PM", "P1.6_ARCH"],
+                        "blast_radius": "HIGH",
+                        "gate_tier": 3,
+                        "owner_role": grole,
+                        "summary": gsum,
+                        "decision": "PENDING",
+                        "decided_by": None,
+                        "notes": "",
+                        "requested_at": now,
+                        "decided_at": None,
+                        "wait_seconds": 0,
+                    },
+                )
+        if norm_track == "DEEP":
+            store.set_doc(
+                "gates",
+                f"{wf_id}_P1.9",
+                {
+                    "doc_id": f"{wf_id}_P1.9",
+                    "play_id": wf_id,
+                    "gate_code": "P1.9",
+                    "parent_gate_code": "P1.9",
+                    "required_pair": [],
+                    "blast_radius": "HIGH",
+                    "gate_tier": 3,
+                    "owner_role": "INFOSEC_AVDH_LEAD",
+                    "summary": "DEEP Track L4 AVDH Pre-Prod Red-Team Sign-Off",
+                    "decision": "PENDING",
+                    "decided_by": None,
+                    "notes": "",
+                    "requested_at": now,
+                    "decided_at": None,
+                    "wait_seconds": 0,
+                },
+            )
+            created_gates.append("P1.9")
+
+        event_id = str(uuid.uuid4())
+        model_id = STAGE_BY_KEY["00_CONTROL_TOWER"]["default_model"]
+        details_obj = {
+            "event_type": "WORKFLOW_CREATED",
+            "title": play_doc["title"],
+            "track": norm_track,
+            "originator_name": play_doc["originator_name"],
+            "originator_role": play_doc["originator_role"],
+            "intake_id": resolved_intake,
+            "promo_discount_usd": discount_val,
+            "promo_term_months": term_val,
+            "seeded_stage01_docs": seeded_docs,
+            "created_gates": created_gates,
+        }
+        store.insert_bq_row(
+            "stage_events",
+            build_stage_event_row(
+                event_id=event_id,
+                event_ts=now,
+                play_id=wf_id,
+                stage="01_DISCOVER",
+                agent_name=play_doc["originator_name"],
+                actor_surface=surface_norm,
+                model_id=model_id,
+                artifact_uri=None,
+                artifact_sha256=None,
+                policy_status="PASS",
+                latency_ms=1,
+                details_json=json.dumps(details_obj),
+            ),
+        )
+        store.publish_event(
+            "stage",
+            {
+                "event_type": "WORKFLOW_CREATED",
+                "event_id": event_id,
+                "event_ts": now,
+                "play_id": wf_id,
+                "stage": "02_DEFINE",
+                "agent_name": play_doc["originator_name"],
+                "actor_surface": surface_norm,
+                "model_id": model_id,
+                "policy_status": "PASS",
+                "details": details_obj,
+            },
+        )
+
+    return {
+        "status": "CREATED",
+        "play_id": wf_id,
+        "title": play_doc["title"],
+        "track": norm_track,
+        "current_stage": "02_DEFINE",
+        "play_status": "ACTIVE",
+        "originator_name": play_doc["originator_name"],
+        "originator_role": play_doc["originator_role"],
+        "actor_surface": surface_norm,
+        "intake_id": resolved_intake,
+        "created_gates": created_gates,
+        "seeded_stage01_docs": seeded_docs,
+        "created_at": now,
+    }
+
+
+def list_workflow_instances(
+    status_filter: str = "",
+    limit: int = 25,
+    *,
+    backend: StorageBackend | None = None,
+) -> dict[str, Any]:
+    """List persistent workflow instances ordered newest-first."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 200:
+        raise ValueError("limit must be an integer between 1 and 200")
+    norm_filter = str(status_filter or "").strip().upper()
+
+    store = backend or get_backend()
+    active_rel = store.get_doc("runtime_config", "active_release") or {}
+    active_play_id = active_rel.get("active_play_id") or "P1-BUYFLOW-001"
+
+    docs = store.list_docs("plays")
+    summaries: list[dict[str, Any]] = []
+    for raw in docs:
+        pid = str(raw.get("play_id") or "")
+        if not pid:
+            continue
+        pstatus = str(raw.get("status") or "ACTIVE").upper()
+        if norm_filter and pstatus != norm_filter:
+            continue
+        created_at = str(raw.get("created_at") or raw.get("updated_at") or "")
+        updated_at = str(raw.get("updated_at") or created_at)
+        stages = raw.get("stages") or {}
+        def_cfg = (stages.get("02_DEFINE") or {}).get("config") or {}
+        rel_cfg = (stages.get("07_RELEASE") or {}).get("config") or {}
+        summaries.append(
+            {
+                "play_id": pid,
+                "title": raw.get("title") or pid,
+                "track": str(raw.get("track") or "STANDARD").upper(),
+                "status": pstatus,
+                "current_stage": raw.get("current_stage") or "01_DISCOVER",
+                "originator_name": raw.get("originator_name") or "Product Manager",
+                "originator_role": raw.get("originator_role") or "Product Manager",
+                "actor_surface": raw.get("actor_surface") or "GEMINI_ENTERPRISE",
+                "intake_id": raw.get("intake_id") or f"INT-{pid}",
+                "parent_play_id": raw.get("parent_play_id"),
+                "p0_fasttrack": bool(raw.get("p0_fasttrack", False)),
+                "circuit_breaker_open": bool(raw.get("circuit_breaker_open", False)),
+                "retry_count": int(raw.get("retry_count", 0)),
+                "promo_discount_usd": float(def_cfg.get("promo_discount_usd", 25.0)),
+                "promo_term_months": int(def_cfg.get("promo_term_months", 24)),
+                "change_ticket_id": str(rel_cfg.get("change_ticket_id") or ""),
+                "is_active_release": pid == active_play_id,
+                "created_at": created_at,
+                "updated_at": updated_at,
+            }
+        )
+
+    summaries.sort(
+        key=lambda item: (item["created_at"], item["updated_at"], item["play_id"]),
+        reverse=True,
+    )
+    sliced = summaries[:limit]
+    return {
+        "status": "OK",
+        "count": len(sliced),
+        "total_available": len(summaries),
+        "active_release_play_id": active_play_id,
+        "workflows": sliced,
+    }
+
+
+def update_stage_config(
+    play_id: str,
+    stage: str,
+    actor_name: str,
+    actor_role: str = "Governance Steward",
+    actor_surface: str = "CONTROL_TOWER",
+    config_updates: dict[str, Any] | None = None,
+    status_override: str = "",
+    *,
+    backend: StorageBackend | None = None,
+) -> dict[str, Any]:
+    """Validate and persist stakeholder stage configuration and emit live telemetry."""
+    safe_play = validate_identifier(play_id, "play_id")
+    stage_norm = normalize_stage(stage)
+    if stage_norm == "00_CONTROL_TOWER":
+        raise ValueError("update_stage_config targets SDLC stages 01_DISCOVER..10_LEARN")
+    if not isinstance(actor_name, str) or not actor_name.strip():
+        raise ValueError("actor_name must be a non-empty string")
+    surface_norm = normalize_actor_surface(actor_surface)
+
+    norm_status = str(status_override or "").strip().upper()
+    if norm_status and norm_status not in ALLOWED_STAGE_STATUSES:
+        raise ValueError(
+            f"Invalid status_override '{status_override}'. Expected one of: "
+            f"{sorted(ALLOWED_STAGE_STATUSES)}"
+        )
+
+    store = backend or get_backend()
+    with store.transaction_lock():
+        now = utc_now_iso()
+        play_doc = _ensure_play_doc(store, safe_play)
+        stages_map = play_doc.setdefault("stages", {})
+        st_entry = dict(stages_map.get(stage_norm) or {})
+        merged_cfg = validate_and_merge_stage_config(
+            stage_norm, st_entry.get("config"), config_updates or {}
+        )
+        st_entry["config"] = merged_cfg
+        st_entry["updated_at"] = now
+        st_entry["updated_by"] = actor_name.strip()[:80]
+        st_entry["updated_role"] = (actor_role or "Governance Steward").strip()[:80]
+        if norm_status:
+            st_entry["status"] = norm_status
+            if norm_status in {"IN_PROGRESS", "COMPLETED"}:
+                play_doc["current_stage"] = stage_norm
+        stages_map[stage_norm] = st_entry
+
+        if stage_norm == "02_DEFINE" and "track" in merged_cfg:
+            play_doc["track"] = merged_cfg["track"]
+        if stage_norm == "04_ARCHITECT" and "coding_model" in merged_cfg:
+            st_entry["model_id"] = merged_cfg["coding_model"]
+
+        play_doc["updated_at"] = now
+        store.set_doc("plays", safe_play, play_doc)
+
+        event_id = str(uuid.uuid4())
+        model_id = st_entry.get("model_id") or _active_model_for_stage(store, stage_norm)
+        details_obj = {
+            "event_type": "STAGE_CONFIG_UPDATED",
+            "stage": stage_norm,
+            "updated_by": st_entry["updated_by"],
+            "updated_role": st_entry["updated_role"],
+            "config_updates": config_updates or {},
+            "status_override": norm_status or None,
+        }
+        store.insert_bq_row(
+            "stage_events",
+            build_stage_event_row(
+                event_id=event_id,
+                event_ts=now,
+                play_id=safe_play,
+                stage=stage_norm,
+                agent_name=st_entry["updated_by"],
+                actor_surface=surface_norm,
+                model_id=model_id,
+                artifact_uri=st_entry.get("last_artifact_uri"),
+                artifact_sha256=st_entry.get("last_artifact_sha256"),
+                policy_status="PASS",
+                latency_ms=1,
+                details_json=json.dumps(details_obj),
+            ),
+        )
+        store.publish_event(
+            "stage",
+            {
+                "event_type": "STAGE_CONFIG_UPDATED",
+                "event_id": event_id,
+                "event_ts": now,
+                "play_id": safe_play,
+                "stage": stage_norm,
+                "agent_name": st_entry["updated_by"],
+                "actor_surface": surface_norm,
+                "model_id": model_id,
+                "policy_status": "PASS",
+                "details": details_obj,
+            },
+        )
+
+    return {
+        "status": "UPDATED",
+        "play_id": safe_play,
+        "stage": stage_norm,
+        "stage_status": st_entry.get("status", "PENDING"),
+        "config": merged_cfg,
+        "updated_by": st_entry["updated_by"],
+        "updated_role": st_entry["updated_role"],
+        "updated_at": now,
+    }
+
+
+def promote_workflow_release(
+    play_id: str,
+    change_ticket_id: str,
+    canary_pct: int = 100,
+    released_by: str = "Release Steward",
+    notes: str = "",
+    *,
+    backend: StorageBackend | None = None,
+) -> dict[str, Any]:
+    """Promote a governed workflow at Stage 07 Release into active_release."""
+    safe_play = validate_identifier(play_id, "play_id")
+    ticket = str(change_ticket_id or "").strip().upper()
+    if not CHANGE_TICKET_RE.fullmatch(ticket):
+        raise ValueError(
+            "change_ticket_id is required and must match CHG-YYYY-NNNN (e.g., CHG-2026-4410)"
+        )
+    if isinstance(canary_pct, bool) or int(canary_pct) not in {10, 25, 50, 100}:
+        raise ValueError("canary_pct must be one of 10, 25, 50, 100")
+    canary_val = int(canary_pct)
+    steward = (released_by or "Release Steward").strip()[:80]
+    if not steward:
+        raise ValueError("released_by must be a non-empty string")
+
+    store = backend or get_backend()
+    with store.transaction_lock():
+        existing_play = store.get_doc("plays", safe_play)
+        if existing_play is None:
+            raise ValueError(f"Workflow instance '{safe_play}' not found")
+        play_doc = _ensure_play_doc(store, safe_play)
+
+        if bool(play_doc.get("circuit_breaker_open", False)):
+            raise ValueError(
+                "Cannot promote release while Verify Circuit Breaker is OPEN (approve P1.CB first)"
+            )
+
+        play_gates = [
+            g for g in store.list_docs("gates") if g.get("play_id") == safe_play
+        ]
+        rejected = [
+            g["gate_code"]
+            for g in play_gates
+            if str(g.get("decision", "")).upper() == "REJECTED"
+        ]
+        if rejected:
+            raise ValueError(
+                f"Cannot promote workflow with rejected gate(s): {', '.join(sorted(rejected))}"
+            )
+
+        track = str(play_doc.get("track") or "STANDARD").upper()
+        p0_fast = bool(play_doc.get("p0_fasttrack", False))
+        if track != "FAST" and not p0_fast:
+            tier3_pending = [
+                g["gate_code"]
+                for g in play_gates
+                if int(g.get("gate_tier", 0)) >= 3
+                and str(g.get("decision", "")).upper() != "APPROVED"
+            ]
+            if tier3_pending:
+                raise ValueError(
+                    f"Tier 3 governance sign-off required before release: "
+                    f"{', '.join(sorted(tier3_pending))}"
+                )
+
+        now = utc_now_iso()
+        prev_active = store.get_doc("runtime_config", "active_release") or {}
+        prev_play_id = prev_active.get("active_play_id")
+        if prev_play_id and prev_play_id != safe_play:
+            prev_doc = store.get_doc("plays", prev_play_id)
+            if prev_doc is not None and prev_doc.get("status") == "LIVE_RELEASE":
+                prev_doc["status"] = "RELEASED_SUPERSEDED"
+                prev_doc["updated_at"] = now
+                store.set_doc("plays", prev_play_id, prev_doc)
+
+        stages_map = play_doc.setdefault("stages", {})
+        def_cfg = validate_and_merge_stage_config(
+            "02_DEFINE", (stages_map.get("02_DEFINE") or {}).get("config"), None
+        )
+        promo_usd = float(def_cfg.get("promo_discount_usd", 25.0))
+        promo_mos = int(def_cfg.get("promo_term_months", 24))
+
+        rel_stage = dict(stages_map.get("07_RELEASE") or {})
+        rel_status_val = "LIVE" if canary_val == 100 else "CANARY"
+        rel_cfg = validate_and_merge_stage_config(
+            "07_RELEASE",
+            rel_stage.get("config"),
+            {
+                "change_ticket_id": ticket,
+                "canary_pct": canary_val,
+                "release_status": rel_status_val,
+                "released_by": steward,
+                "released_at": now,
+            },
+        )
+        rel_stage.update(
+            {
+                "status": "COMPLETED",
+                "updated_at": now,
+                "updated_by": steward,
+                "updated_role": "Release Steward",
+                "config": rel_cfg,
+            }
+        )
+        stages_map["07_RELEASE"] = rel_stage
+
+        op_stage = dict(stages_map.get("09_OPERATE") or {})
+        op_stage.update(
+            {
+                "status": "IN_PROGRESS",
+                "updated_at": now,
+                "config": validate_and_merge_stage_config(
+                    "09_OPERATE", op_stage.get("config"), None
+                ),
+            }
+        )
+        stages_map["09_OPERATE"] = op_stage
+
+        play_doc["status"] = "LIVE_RELEASE"
+        play_doc["current_stage"] = "09_OPERATE"
+        play_doc["updated_at"] = now
+        store.set_doc("plays", safe_play, play_doc)
+
+        active_release_doc = {
+            "active_play_id": safe_play,
+            "title": play_doc.get("title") or safe_play,
+            "track": track,
+            "promo_discount_usd": promo_usd,
+            "promo_term_months": promo_mos,
+            "canary_pct": canary_val,
+            "release_status": rel_status_val,
+            "change_ticket_id": ticket,
+            "released_by": steward,
+            "released_at": now,
+            "notes": str(notes or "").strip()[:240],
+            "superseded_play_id": prev_play_id if prev_play_id != safe_play else None,
+        }
+        store.set_doc("runtime_config", "active_release", active_release_doc)
+
+        created_dt = parse_utc_iso(play_doc.get("created_at") or now)
+        now_dt = parse_utc_iso(now)
+        lead_mins = round(max(1.0, (now_dt - created_dt).total_seconds() / 60.0), 2)
+
+        store.insert_bq_row(
+            "dora_metrics",
+            build_dora_metric_row(
+                metric_id=str(uuid.uuid4()),
+                event_ts=now,
+                play_id=safe_play,
+                deploy_version=f"v2-{ticket.lower()}",
+                idea_to_live_minutes=lead_mins,
+                change_failure=False,
+                rollback_triggered=False,
+                mttr_minutes=12.5 if p0_fast else None,
+                p0_fasttrack=p0_fast,
+            ),
+        )
+
+        event_id = str(uuid.uuid4())
+        details_obj = {
+            "event_type": "WORKFLOW_RELEASED",
+            "change_ticket_id": ticket,
+            "canary_pct": canary_val,
+            "release_status": rel_status_val,
+            "promo_discount_usd": promo_usd,
+            "promo_term_months": promo_mos,
+            "released_by": steward,
+            "superseded_play_id": active_release_doc["superseded_play_id"],
+            "idea_to_live_minutes": lead_mins,
+        }
+        store.insert_bq_row(
+            "stage_events",
+            build_stage_event_row(
+                event_id=event_id,
+                event_ts=now,
+                play_id=safe_play,
+                stage="07_RELEASE",
+                agent_name=steward,
+                actor_surface="CONTROL_TOWER",
+                model_id=STAGE_BY_KEY["07_RELEASE"]["default_model"],
+                artifact_uri=rel_stage.get("last_artifact_uri"),
+                artifact_sha256=rel_stage.get("last_artifact_sha256"),
+                policy_status="PASS",
+                latency_ms=1,
+                details_json=json.dumps(details_obj),
+            ),
+        )
+        store.publish_event(
+            "stage",
+            {
+                "event_type": "WORKFLOW_RELEASED",
+                "event_id": event_id,
+                "event_ts": now,
+                "play_id": safe_play,
+                "stage": "07_RELEASE",
+                "agent_name": steward,
+                "actor_surface": "CONTROL_TOWER",
+                "model_id": STAGE_BY_KEY["07_RELEASE"]["default_model"],
+                "policy_status": "PASS",
+                "details": details_obj,
+            },
+        )
+
+    return {
+        "status": "RELEASED",
+        "play_id": safe_play,
+        "active_release": active_release_doc,
+        "idea_to_live_minutes": lead_mins,
     }
 
 

@@ -152,12 +152,80 @@ def evaluate_and_promote_agent(
 
 
 @mcp.tool()
-def trigger_backloop_or_p0(play_id: str, mode: str, reason: str) -> dict[str, Any]:
+def trigger_backloop_or_p0(
+    play_id: str,
+    mode: str,
+    reason: str,
+    spawn_child_workflow: bool = False,
+) -> dict[str, Any]:
     """Trigger Verify->Build 2-retry circuit breaker or Guardrail Watch P0 Hotfix."""
     return tools.trigger_backloop_or_p0(
         play_id=play_id,
         mode=mode,
         reason=reason,
+        spawn_child_workflow=spawn_child_workflow,
+    )
+
+
+@mcp.tool()
+def create_workflow_instance(
+    title: str,
+    originator_name: str,
+    originator_role: str = "Product Manager",
+    actor_surface: str = "GEMINI_ENTERPRISE",
+    track: str = "STANDARD",
+    intake_id: str = "",
+    promo_discount_usd: float = 25.0,
+    promo_term_months: int = 24,
+    parent_play_id: str = "",
+    play_id: str = "",
+) -> dict[str, Any]:
+    """Create a persistent AI-DLC workflow instance with unique WF-YYYYMMDD-NNN ID."""
+    return tools.create_workflow_instance(
+        title=title,
+        originator_name=originator_name,
+        originator_role=originator_role,
+        actor_surface=actor_surface,
+        track=track,
+        intake_id=intake_id,
+        promo_discount_usd=promo_discount_usd,
+        promo_term_months=promo_term_months,
+        parent_play_id=parent_play_id,
+        play_id=play_id,
+    )
+
+
+@mcp.tool()
+def list_workflow_instances(
+    status_filter: str = "",
+    limit: int = 25,
+) -> dict[str, Any]:
+    """List persistent workflow instances ordered newest-first."""
+    return tools.list_workflow_instances(
+        status_filter=status_filter,
+        limit=limit,
+    )
+
+
+@mcp.tool()
+def update_stage_config(
+    play_id: str,
+    stage: str,
+    actor_name: str,
+    actor_role: str = "Governance Steward",
+    actor_surface: str = "CONTROL_TOWER",
+    config_updates: dict[str, Any] | None = None,
+    status_override: str = "",
+) -> dict[str, Any]:
+    """Validate and persist stakeholder stage configuration and emit live telemetry."""
+    return tools.update_stage_config(
+        play_id=play_id,
+        stage=stage,
+        actor_name=actor_name,
+        actor_role=actor_role,
+        actor_surface=actor_surface,
+        config_updates=config_updates,
+        status_override=status_override,
     )
 
 
@@ -168,6 +236,9 @@ TOOL_REGISTRY: dict[str, Callable[..., dict[str, Any]]] = {
     "approve_gate": tools.approve_gate,
     "evaluate_and_promote_agent": tools.evaluate_and_promote_agent,
     "trigger_backloop_or_p0": tools.trigger_backloop_or_p0,
+    "create_workflow_instance": tools.create_workflow_instance,
+    "list_workflow_instances": tools.list_workflow_instances,
+    "update_stage_config": tools.update_stage_config,
 }
 
 # Build stateless FastMCP ASGI sub-app at /mcp (no 307 redirects, no /mcp/mcp)
@@ -337,6 +408,32 @@ def promote_agent_rest(body: PromoteAgentRequest) -> JSONResponse:
 
     status_code = 404 if result.get("status") == "NOT_FOUND" else 200
     return JSONResponse(content=result, status_code=status_code)
+
+
+class PromoteReleaseRequest(BaseModel):
+    """Request body for POST /api/workflows/release."""
+
+    play_id: str = Field(..., min_length=1)
+    change_ticket_id: str = Field(..., min_length=1)
+    canary_pct: int = Field(default=100)
+    released_by: str = Field(default="Release Steward")
+    notes: str = Field(default="")
+
+
+@app.post("/api/workflows/release")
+def promote_workflow_release_rest(body: PromoteReleaseRequest) -> JSONResponse:
+    """Promote a workflow at Stage 07 Release into runtime_config/active_release."""
+    try:
+        result = tools.promote_workflow_release(
+            play_id=body.play_id,
+            change_ticket_id=body.change_ticket_id,
+            canary_pct=body.canary_pct,
+            released_by=body.released_by,
+            notes=body.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(content=result, status_code=200)
 
 
 @app.get("/api/config/model")

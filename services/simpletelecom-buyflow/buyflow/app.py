@@ -113,6 +113,8 @@ class QuoteRequest(BaseModel):
   plan_id: str = Field(..., min_length=1, max_length=64)
   bundle_mobile: bool = False
   autopay_enabled: bool = False
+  promo_discount_usd: float | None = Field(default=None, ge=0.0, le=100.0)
+  promo_term_months: int | None = Field(default=None, ge=1, le=60)
 
 
 class CheckoutRequest(BaseModel):
@@ -124,11 +126,152 @@ class CheckoutRequest(BaseModel):
   bundle_mobile: bool = False
   autopay_enabled: bool = False
   play_id: str = Field(default="P1-BUYFLOW-001", min_length=1, max_length=64)
+  promo_discount_usd: float | None = Field(default=None, ge=0.0, le=100.0)
+  promo_term_months: int | None = Field(default=None, ge=1, le=60)
 
   @field_validator("customer_email")
   @classmethod
   def check_customer_email(cls, value: str) -> str:
     return _validate_email_strict(value)
+
+
+_RELEASE_CACHE_LOCK = threading.Lock()
+_RELEASE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_RELEASE_CACHE_TTL_SECONDS = 5.0
+
+
+def _decode_firestore_val(val_obj: dict[str, Any]) -> Any:
+  """Decode a single Firestore REST v1 Value union object into native Python."""
+  if "stringValue" in val_obj:
+    return val_obj["stringValue"]
+  if "integerValue" in val_obj:
+    return int(val_obj["integerValue"])
+  if "doubleValue" in val_obj:
+    return float(val_obj["doubleValue"])
+  if "booleanValue" in val_obj:
+    return bool(val_obj["booleanValue"])
+  if "nullValue" in val_obj:
+    return None
+  if "mapValue" in val_obj:
+    fields = val_obj["mapValue"].get("fields", {})
+    return {k: _decode_firestore_val(v) for k, v in fields.items()}
+  if "arrayValue" in val_obj:
+    vals = val_obj["arrayValue"].get("values", [])
+    return [_decode_firestore_val(v) for v in vals]
+  return None
+
+
+def _fetch_firestore_doc_rest(
+    project_id: str, collection_name: str, doc_id: str
+) -> dict[str, Any] | None:
+  """Read a single Firestore document over HTTPS REST using ADC (zero gRPC bloat)."""
+  import google.auth  # pylint: disable=import-outside-toplevel
+  import google.auth.transport.requests  # pylint: disable=import-outside-toplevel
+  import httpx  # pylint: disable=import-outside-toplevel
+
+  creds, _ = google.auth.default(
+      scopes=["https://www.googleapis.com/auth/cloud-platform"]
+  )
+  creds.refresh(google.auth.transport.requests.Request())
+  url = (
+      f"https://firestore.googleapis.com/v1/projects/{project_id}/"
+      f"databases/(default)/documents/{collection_name}/{doc_id}"
+  )
+  with httpx.Client(timeout=4.0) as client:
+    resp = client.get(url, headers={"Authorization": f"Bearer {creds.token}"})
+    if resp.status_code == 404:
+      return None
+    resp.raise_for_status()
+    raw = resp.json()
+  fields = raw.get("fields", {})
+  return {k: _decode_firestore_val(v) for k, v in fields.items()}
+
+
+def resolve_release_context(
+    *, project_id: str, requested_play_id: str = "", offline: bool = False
+) -> dict[str, Any]:
+  """Resolve governed promo parameters from ?play_id= canary or active_release."""
+  safe_play = ""
+  if requested_play_id and requested_play_id.strip():
+    safe_play = validate_safe_identifier(requested_play_id.strip(), "play_id")
+
+  baseline = {
+      "play_id": safe_play or "P1-BUYFLOW-001",
+      "title": "SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo",
+      "track": "STANDARD",
+      "promo_discount_usd": 25.0,
+      "promo_term_months": 24,
+      "canary_pct": 100,
+      "change_ticket_id": "CHG-2026-4100",
+      "release_status": "CANARY_PREVIEW" if safe_play else "LIVE",
+      "canary_preview": bool(safe_play),
+      "mode": "offline" if offline else "live",
+  }
+  if offline:
+    return baseline
+
+  cache_key = f"{project_id}::{safe_play or '__ACTIVE__'}"
+  now_mono = time.monotonic()
+  with _RELEASE_CACHE_LOCK:
+    cached = _RELEASE_CACHE.get(cache_key)
+    if cached and (now_mono - cached[0]) < _RELEASE_CACHE_TTL_SECONDS:
+      return dict(cached[1])
+
+  resolved = dict(baseline)
+  try:
+    if safe_play:
+      pdoc = _fetch_firestore_doc_rest(project_id, "plays", safe_play)
+      if pdoc:
+        stages = pdoc.get("stages") or {}
+        def_cfg = (stages.get("02_DEFINE") or {}).get("config") or {}
+        rel_cfg = (stages.get("07_RELEASE") or {}).get("config") or {}
+        resolved.update(
+            {
+                "play_id": safe_play,
+                "title": str(pdoc.get("title") or baseline["title"]),
+                "track": str(pdoc.get("track") or "STANDARD"),
+                "promo_discount_usd": float(
+                    def_cfg.get("promo_discount_usd", 25.0)
+                ),
+                "promo_term_months": int(def_cfg.get("promo_term_months", 24)),
+                "canary_pct": int(rel_cfg.get("canary_pct", 100)),
+                "change_ticket_id": str(
+                    rel_cfg.get("change_ticket_id") or "CANARY"
+                ),
+                "release_status": str(
+                    rel_cfg.get("release_status") or "CANARY_PREVIEW"
+                ),
+                "canary_preview": True,
+            }
+        )
+    else:
+      rel = _fetch_firestore_doc_rest(
+          project_id, "runtime_config", "active_release"
+      )
+      if rel and rel.get("active_play_id"):
+        resolved.update(
+            {
+                "play_id": str(rel["active_play_id"]),
+                "title": str(rel.get("title") or baseline["title"]),
+                "track": str(rel.get("track") or "STANDARD"),
+                "promo_discount_usd": float(
+                    rel.get("promo_discount_usd", 25.0)
+                ),
+                "promo_term_months": int(rel.get("promo_term_months", 24)),
+                "canary_pct": int(rel.get("canary_pct", 100)),
+                "change_ticket_id": str(
+                    rel.get("change_ticket_id") or "CHG-2026-4100"
+                ),
+                "release_status": str(rel.get("release_status") or "LIVE"),
+                "canary_preview": False,
+            }
+        )
+  except Exception as exc:  # pylint: disable=broad-exception-caught
+    logger.warning("Release context fallback used for %r: %s", safe_play, exc)
+
+  with _RELEASE_CACHE_LOCK:
+    _RELEASE_CACHE[cache_key] = (now_mono, dict(resolved))
+  return resolved
 
 
 class ToggleVerifyFailureRequest(BaseModel):
@@ -237,6 +380,22 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
     settings = load_settings()
     return get_catalog(version=settings.buyflow_version)
 
+  @app.get("/api/release-context")
+  async def get_release_context(
+      request: Request, play_id: str = ""
+  ) -> dict[str, Any]:
+    settings = load_settings()
+    offline = _is_request_offline(request, settings.offline_default)
+    try:
+      return await asyncio.to_thread(
+          resolve_release_context,
+          project_id=settings.project_id,
+          requested_play_id=play_id,
+          offline=offline,
+      )
+    except ValueError as exc:
+      raise HTTPException(status_code=400, detail=str(exc)) from exc
+
   @app.post("/api/quote")
   async def post_quote(payload: QuoteRequest) -> dict[str, Any]:
     settings = load_settings()
@@ -246,6 +405,8 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
           bundle_mobile=payload.bundle_mobile,
           autopay_enabled=payload.autopay_enabled,
           version=settings.buyflow_version,
+          promo_discount_usd=payload.promo_discount_usd,
+          promo_term_months=payload.promo_term_months,
       )
     except ValueError as exc:
       raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -264,6 +425,8 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
           bundle_mobile=payload.bundle_mobile,
           autopay_enabled=payload.autopay_enabled,
           version=settings.buyflow_version,
+          promo_discount_usd=payload.promo_discount_usd,
+          promo_term_months=payload.promo_term_months,
       )
     except ValueError as exc:
       raise HTTPException(status_code=400, detail=str(exc)) from exc

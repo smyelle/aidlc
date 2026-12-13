@@ -1053,3 +1053,94 @@ def test_uj5_buyflow_checkout_telemetry_and_verify_toggle(
     )
     assert pass_check.status_code == 200
     assert pass_check.json()["status"] == "VERIFY_PASS"
+
+
+# ---------------------------------------------------------------------------
+# UJ-6 (v3): Multi-Instance Fleet, Stage Config, Release Promotion & Buyflow Sync
+# ---------------------------------------------------------------------------
+
+
+def test_uj6_v3_multi_instance_fleet_and_active_release_routing(
+    authed_headers: dict[str, str],
+) -> None:
+    """Verify v3 /api/fleet, WF-* creation, stage config, CHG release promotion, and Buyflow sync."""
+    # Start from clean 4-instance hard-reset baseline
+    hr = httpx.post(
+        f"{TOWER_URL}/api/demo/hard-reset",
+        headers=authed_headers,
+        json={"confirm": "HARD_RESET"},
+        timeout=HTTP_TIMEOUT,
+    )
+    assert hr.status_code == 200, hr.text
+
+    fleet0 = httpx.get(
+        f"{TOWER_URL}/api/fleet",
+        headers={"Authorization": authed_headers["Authorization"]},
+        timeout=HTTP_TIMEOUT,
+    )
+    assert fleet0.status_code == 200
+    wf_ids = [w["play_id"] for w in fleet0.json()["workflows"]]
+    assert len(wf_ids) >= 4
+    assert PLAY_ID in wf_ids
+
+    # Originate a new persistent workflow instance ($30/mo for 18 months)
+    create_resp = httpx.post(
+        f"{TOWER_URL}/api/workflows",
+        headers=authed_headers,
+        json={
+            "title": "Live Integration Test $30 Loyalty Promo",
+            "originator_name": "Maya Chen",
+            "originator_role": "Product Manager",
+            "actor_surface": "GEMINI_ENTERPRISE",
+            "track": "STANDARD",
+            "promo_discount_usd": 30.0,
+            "promo_term_months": 18,
+        },
+        timeout=HTTP_TIMEOUT,
+    )
+    assert create_resp.status_code == 200, create_resp.text
+    wf_id = create_resp.json()["play_id"]
+    assert wf_id.startswith("WF-")
+
+    # Approve Tier 3 split P1.6_PM + P1.6_ARCH gates
+    for gcode, who in (
+        ("P1.6_PM", "Maya Chen (PM Lead)"),
+        ("P1.6_ARCH", "Devon Patel (Staff Architect)"),
+    ):
+        g_resp = httpx.post(
+            f"{TOWER_URL}/api/gates/decide",
+            headers=authed_headers,
+            json={
+                "play_id": wf_id,
+                "gate_code": gcode,
+                "approver_name": who,
+                "decision": "APPROVED",
+            },
+            timeout=HTTP_TIMEOUT,
+        )
+        assert g_resp.status_code == 200, g_resp.text
+
+    # Promote Stage 07 Release with authentic CHG ticket
+    rel_resp = httpx.post(
+        f"{TOWER_URL}/api/workflows/{wf_id}/release",
+        headers=authed_headers,
+        json={
+            "change_ticket_id": "CHG-2026-4410",
+            "canary_pct": 100,
+            "released_by": "Samir Vance",
+        },
+        timeout=HTTP_TIMEOUT,
+    )
+    assert rel_resp.status_code == 200, rel_resp.text
+    assert rel_resp.json()["active_release"]["active_play_id"] == wf_id
+
+    # Verify live Buyflow /api/release-context picks up the newly promoted WF-* release!
+    bf_ctx = httpx.get(
+        f"{BUYFLOW_URL}/api/release-context?play_id={wf_id}",
+        headers={"Authorization": authed_headers["Authorization"]},
+        timeout=HTTP_TIMEOUT,
+    )
+    assert bf_ctx.status_code == 200, bf_ctx.text
+    assert bf_ctx.json()["play_id"] == wf_id
+    assert bf_ctx.json()["promo_discount_usd"] == 30.0
+    assert bf_ctx.json()["promo_term_months"] == 18

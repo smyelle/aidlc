@@ -176,6 +176,203 @@ P0_BYPASSED_STAGES: tuple[str, ...] = (
     "04_ARCHITECT",
 )
 
+ALLOWED_ACTOR_SURFACES: frozenset[str] = frozenset(
+    {"GEMINI_ENTERPRISE", "ANTIGRAVITY", "CONTROL_TOWER"}
+)
+ALLOWED_STAGE_STATUSES: frozenset[str] = frozenset(
+    {"PENDING", "IN_PROGRESS", "COMPLETED", "PAUSED_GATE", "BLOCKED", "SKIPPED_P0"}
+)
+CHANGE_TICKET_RE = re.compile(r"^CHG-\d{4}-\d{3,8}$")
+
+STAGE_CONFIG_DEFAULTS: dict[str, dict[str, Any]] = {
+    "01_DISCOVER": {
+        "intake_id": "INT-2026-0104",
+        "business_unit": "Digital Commerce & Growth",
+        "discovery_hypothesis": "Surface $25/mo Bundle Auto-Pay savings upfront to cut Step 3 drop-off",
+        "target_dropoff_reduction_pct": 10.0,
+    },
+    "02_DEFINE": {
+        "track": "STANDARD",
+        "promo_discount_usd": 25.0,
+        "promo_term_months": 24,
+        "require_autopay": True,
+        "require_mobile_bundle": True,
+    },
+    "03_DESIGN": {
+        "wcag_level": "AA",
+        "csp_enforced": True,
+        "ux_signoff_owner": "SimpleTelecom UX & CRO Lead",
+    },
+    "04_ARCHITECT": {
+        "coding_model": "gemini-4-neon",
+        "model_armor_tier": "STRICT",
+        "avdh_mode": "ARMED",
+        "architecture_notes": "Zero-trust IAM MCP + Model Armor pre-GCS sanitization",
+    },
+    "05_BUILD": {
+        "target_service": "simpletelecom-buyflow",
+        "target_version": "v2",
+        "source_twins_sha256": "",
+        "commit_ref": "HEAD",
+    },
+    "06_VERIFY": {
+        "vdg_golden_cases_passed": "15/15",
+        "goldfish_review_status": "PASSED",
+        "reviewer_session_id": "goldfish-zero-ctx",
+    },
+    "07_RELEASE": {
+        "change_ticket_id": "",
+        "canary_pct": 100,
+        "release_status": "UNRELEASED",
+        "released_by": "",
+        "released_at": "",
+    },
+    "08_COMMERCIALIZE": {
+        "care_faq_enabled": True,
+        "target_attach_rate_pct": 22.0,
+        "launch_channel": "Web + Retail Care",
+    },
+    "09_OPERATE": {
+        "guardrail_drop_threshold_pct": 15.0,
+        "auto_p0_fasttrack": True,
+        "slo_latency_ms": 400,
+    },
+    "10_LEARN": {
+        "eval_target_agent": "Spec Writer",
+        "dora_idea_to_live_minutes": 42.0,
+        "retrospective_notes": "",
+    },
+}
+
+
+def default_stage_config(stage_key: str) -> dict[str, Any]:
+    """Return a fresh copy of default stakeholder configuration for a stage."""
+    return dict(STAGE_CONFIG_DEFAULTS.get(stage_key, {}))
+
+
+def normalize_actor_surface(actor_surface: str) -> str:
+    """Validate and normalize actor_surface."""
+    if not isinstance(actor_surface, str) or not actor_surface.strip():
+        return "CONTROL_TOWER"
+    norm = re.sub(r"[^A-Za-z0-9]+", "_", actor_surface.strip().upper()).strip("_")
+    if norm not in ALLOWED_ACTOR_SURFACES:
+        raise ValueError(
+            f"Invalid actor_surface '{actor_surface}'. Expected one of: "
+            f"{', '.join(sorted(ALLOWED_ACTOR_SURFACES))}"
+        )
+    return norm
+
+
+def validate_and_merge_stage_config(
+    stage_key: str,
+    existing: dict[str, Any] | None,
+    updates: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Validate stakeholder config_updates for stage_key and return merged config."""
+    merged = default_stage_config(stage_key)
+    if isinstance(existing, dict):
+        merged.update(existing)
+    if not updates:
+        return merged
+    if not isinstance(updates, dict):
+        raise ValueError("config_updates must be a JSON object")
+
+    allowed_keys = set(STAGE_CONFIG_DEFAULTS.get(stage_key, {}).keys())
+    unknown = sorted(set(updates.keys()) - allowed_keys)
+    if unknown:
+        raise ValueError(
+            f"Unsupported config keys for {stage_key}: {', '.join(unknown)}. "
+            f"Allowed keys: {', '.join(sorted(allowed_keys))}"
+        )
+
+    for key, val in updates.items():
+        if key == "track":
+            norm_t = str(val or "").strip().upper()
+            if norm_t not in RIGHT_SIZED_TRACKS:
+                raise ValueError("track must be one of FAST, STANDARD, DEEP")
+            merged[key] = norm_t
+        elif key == "promo_discount_usd":
+            fval = float(val)
+            if fval < 0.0 or fval > 100.0:
+                raise ValueError("promo_discount_usd must be between 0.0 and 100.0")
+            merged[key] = round(fval, 2)
+        elif key == "promo_term_months":
+            ival = int(val)
+            if isinstance(val, bool) or ival < 1 or ival > 60:
+                raise ValueError("promo_term_months must be an integer in [1, 60]")
+            merged[key] = ival
+        elif key == "canary_pct":
+            ival = int(val)
+            if isinstance(val, bool) or ival not in {10, 25, 50, 100}:
+                raise ValueError("canary_pct must be one of 10, 25, 50, 100")
+            merged[key] = ival
+        elif key == "coding_model":
+            mval = str(val or "").strip()
+            if mval not in {"gemini-4-neon", "gemini-4-carbon", "claude-sonnet-5-5"}:
+                raise ValueError("coding_model must be a permitted GA/LTS coding model")
+            merged[key] = mval
+        elif key == "model_armor_tier":
+            tval = str(val or "").strip().upper()
+            if tval not in {"STRICT", "STANDARD"}:
+                raise ValueError("model_armor_tier must be STRICT or STANDARD")
+            merged[key] = tval
+        elif key == "avdh_mode":
+            aval = str(val or "").strip().upper()
+            if aval not in {"ARMED", "MANDATORY_GATE"}:
+                raise ValueError("avdh_mode must be ARMED or MANDATORY_GATE")
+            merged[key] = aval
+        elif key == "goldfish_review_status":
+            gval = str(val or "").strip().upper()
+            if gval not in {"PENDING", "PASSED", "CHANGES_REQUESTED"}:
+                raise ValueError(
+                    "goldfish_review_status must be PENDING, PASSED, or CHANGES_REQUESTED"
+                )
+            merged[key] = gval
+        elif key == "wcag_level":
+            wval = str(val or "").strip().upper()
+            if wval not in {"A", "AA", "AAA"}:
+                raise ValueError("wcag_level must be A, AA, or AAA")
+            merged[key] = wval
+        elif key == "release_status":
+            rval = str(val or "").strip().upper()
+            if rval not in {"UNRELEASED", "CANARY", "LIVE", "ROLLED_BACK"}:
+                raise ValueError(
+                    "release_status must be UNRELEASED, CANARY, LIVE, or ROLLED_BACK"
+                )
+            merged[key] = rval
+        elif key in {
+            "require_autopay",
+            "require_mobile_bundle",
+            "csp_enforced",
+            "care_faq_enabled",
+            "auto_p0_fasttrack",
+        }:
+            if isinstance(val, str):
+                merged[key] = val.strip().lower() in {"1", "true", "yes", "on"}
+            else:
+                merged[key] = bool(val)
+        elif key in {
+            "target_dropoff_reduction_pct",
+            "target_attach_rate_pct",
+            "guardrail_drop_threshold_pct",
+            "dora_idea_to_live_minutes",
+        }:
+            fval = float(val)
+            if fval < 0.0 or fval > 10000.0:
+                raise ValueError(f"{key} out of valid range")
+            merged[key] = round(fval, 2)
+        elif key == "slo_latency_ms":
+            ival = int(val)
+            if isinstance(val, bool) or ival < 10 or ival > 30000:
+                raise ValueError("slo_latency_ms must be in [10, 30000]")
+            merged[key] = ival
+        else:
+            sval = str(val if val is not None else "").strip()
+            if len(sval) > 500:
+                raise ValueError(f"{key} exceeds 500 characters")
+            merged[key] = sval
+    return merged
+
 # Exact Eval Sentinel promotion thresholds
 SHADOW_TO_ASSIST_MIN_RUNS = 20
 SHADOW_TO_ASSIST_MIN_AGREEMENT = 85.0

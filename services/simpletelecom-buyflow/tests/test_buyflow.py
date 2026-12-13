@@ -603,3 +603,62 @@ def test_static_security_and_compliance_controls() -> None:
     content = agent_file.read_text(encoding="utf-8")
     for token in banned_tokens:
       assert token not in content, f"Banned token {token} found in {agent_file}"
+
+
+def test_release_context_canary_and_governed_promo_checkout(
+    client: TestClient,
+) -> None:
+  """Verify /api/release-context, ?play_id= canary routing, and dynamic promo quote/checkout."""
+  r_default = client.get("/api/release-context")
+  assert r_default.status_code == 200
+  ctx = r_default.json()
+  assert ctx["play_id"] == "P1-BUYFLOW-001"
+  assert ctx["promo_discount_usd"] == 25.0
+  assert ctx["promo_term_months"] == 24
+  assert ctx["canary_preview"] is False
+
+  r_canary = client.get("/api/release-context?play_id=WF-20261213-007")
+  assert r_canary.status_code == 200
+  c_ctx = r_canary.json()
+  assert c_ctx["play_id"] == "WF-20261213-007"
+  assert c_ctx["canary_preview"] is True
+
+  # Path traversal rejected with HTTP 400
+  assert client.get("/api/release-context?play_id=../bad").status_code == 400
+
+  # Custom governed promo ($30/mo for 18 months -> $10 Auto-Pay + $20 Bundle bonus)
+  r_quote = client.post(
+      "/api/quote",
+      json={
+          "plan_id": "fiber-500",
+          "bundle_mobile": True,
+          "autopay_enabled": True,
+          "promo_discount_usd": 30.0,
+          "promo_term_months": 18,
+      },
+  )
+  assert r_quote.status_code == 200
+  q = r_quote.json()
+  assert q["total_discount"] == 30.0
+  assert q["bundle_promo_discount"] == 20.0
+  assert q["monthly_total"] == pytest.approx(74.99)
+  assert q["promo_code"] == "AUTOPAY_BUNDLE_30"
+  assert "18 months" in q["eligibility_copy"]
+
+  r_chk = client.post(
+      "/api/checkout",
+      json={
+          "customer_name": "Taylor Jordan",
+          "customer_email": "taylor.jordan@simpletelecom.com",
+          "plan_id": "fiber-500",
+          "bundle_mobile": True,
+          "autopay_enabled": True,
+          "play_id": "WF-20261213-007",
+          "promo_discount_usd": 30.0,
+          "promo_term_months": 18,
+      },
+  )
+  assert r_chk.status_code == 200
+  chk = r_chk.json()
+  assert chk["play_id"] == "WF-20261213-007"
+  assert chk["quote"]["total_discount"] == 30.0

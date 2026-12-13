@@ -29,7 +29,7 @@ PROJECT_NUMBER = os.getenv("PROJECT_NUMBER", "1076501109559")
 EXPECTED_ENGINE = "global-gemini-enterprise"
 EXPECTED_KNOWLEDGE_DS = "simpletelecom-play1-knowledge"
 EXPECTED_MCP_DS = "aidlc-mcp-server-collection_mcp_data"
-EXPECTED_TOOLS = {
+EXPECTED_CONNECTOR_BASE_TOOLS = {
     "publish_artifact",
     "get_latest_artifact",
     "request_gate_approval",
@@ -37,6 +37,15 @@ EXPECTED_TOOLS = {
     "evaluate_and_promote_agent",
     "trigger_backloop_or_p0",
 }
+EXPECTED_TOOLS = EXPECTED_CONNECTOR_BASE_TOOLS | {
+    "create_workflow_instance",
+    "list_workflow_instances",
+    "update_stage_config",
+}
+SOBI_MCP_URL = os.getenv(
+    "SOBI_MCP_URL",
+    "https://aidlc-mcp-sobi-1076501109559.us-central1.run.app/mcp",
+)
 
 
 def _gcloud_access_token() -> str:
@@ -142,7 +151,7 @@ def test_sobi_extension_bindings_and_drs_restored() -> None:
 
 
 def test_mcp_connector_and_agent_registry_tools_active() -> None:
-    """Verify custom_mcp DataConnector is ACTIVE with all 6 actions and Agent Registry is populated."""
+    """Verify custom_mcp DataConnector is ACTIVE, Agent Registry has all 9 tools, and aidlc-mcp-sobi enforces token auth."""
     with httpx.Client(timeout=30.0) as client:
         conn_resp = client.get(
             f"https://discoveryengine.googleapis.com/v1alpha/projects/{PROJECT_ID}/locations/global/"
@@ -153,15 +162,16 @@ def test_mcp_connector_and_agent_registry_tools_active() -> None:
         conn = conn_resp.json()
         assert conn.get("state") == "ACTIVE"
         enabled = set(conn.get("bapConfig", {}).get("enabledActions", []))
-        assert EXPECTED_TOOLS.issubset(enabled), f"Missing enabled MCP actions: {EXPECTED_TOOLS - enabled}"
+        assert EXPECTED_CONNECTOR_BASE_TOOLS.issubset(enabled), (
+            f"Missing enabled MCP actions: {EXPECTED_CONNECTOR_BASE_TOOLS - enabled}"
+        )
 
     proc = subprocess.run(
         [
             "gcloud",
             "agent-registry",
-            "mcp-servers",
-            "describe",
-            "agentregistry-00000000-0000-0000-ee99-015c6626b9cf",
+            "services",
+            "list",
             f"--project={PROJECT_ID}",
             "--location=global",
             "--format=json",
@@ -170,9 +180,54 @@ def test_mcp_connector_and_agent_registry_tools_active() -> None:
         capture_output=True,
         text=True,
     )
-    mcp_srv = json.loads(proc.stdout)
-    registered_tools = {t["name"] for t in mcp_srv.get("tools", [])}
-    assert EXPECTED_TOOLS == registered_tools
+    services = json.loads(proc.stdout)
+    by_name = {s["name"].split("/")[-1]: s for s in services}
+    for svc_id in ("aidlc-mcp-server", "aidlc-mcp-sobi"):
+        assert svc_id in by_name, f"Missing Agent Registry service {svc_id}"
+        spec_tools = {
+            t["name"]
+            for t in by_name[svc_id]
+            .get("mcpServerSpec", {})
+            .get("content", {})
+            .get("tools", [])
+        }
+        assert EXPECTED_TOOLS == spec_tools, (
+            f"Agent Registry {svc_id} tools mismatch: expected {EXPECTED_TOOLS}, got {spec_tools}"
+        )
+
+    # Verify aidlc-mcp-sobi rejects unauthenticated calls (401) and serves all 9 tools with Secret Manager key
+    sec_proc = subprocess.run(
+        [
+            "gcloud",
+            "secrets",
+            "versions",
+            "access",
+            "latest",
+            "--secret=aidlc-sobi-mcp-token",
+            f"--project={PROJECT_ID}",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    sobi_key = sec_proc.stdout.strip()
+    rpc_body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    with httpx.Client(timeout=30.0) as client:
+        unauth = client.post(SOBI_MCP_URL, json=rpc_body)
+        assert unauth.status_code == 401, f"Expected 401 on unauth sobi MCP, got {unauth.status_code}"
+
+        authed = client.post(
+            SOBI_MCP_URL,
+            headers={
+                "Authorization": f"Bearer {sobi_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
+            json=rpc_body,
+        )
+        assert authed.status_code == 200, authed.text
+        for tool_name in EXPECTED_TOOLS:
+            assert tool_name in authed.text, f"Missing {tool_name} in live aidlc-mcp-sobi tools/list"
 
 
 def test_play1_knowledge_datastore_search_and_live_stream_assist() -> None:

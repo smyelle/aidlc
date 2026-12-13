@@ -22,6 +22,10 @@
     bundleMobile: false,
     autopayEnabled: false,
     version: "v2",
+    playId: "P1-BUYFLOW-001",
+    promoDiscountUsd: null,
+    promoTermMonths: null,
+    changeTicketId: "CHG-2026-4100",
     lastQuote: null,
   };
 
@@ -121,14 +125,21 @@
     quoteAbortController = controller;
 
     try {
+      const quoteBody = {
+        plan_id: state.planId,
+        bundle_mobile: state.bundleMobile,
+        autopay_enabled: state.autopayEnabled,
+      };
+      if (state.promoDiscountUsd !== null) {
+        quoteBody.promo_discount_usd = state.promoDiscountUsd;
+      }
+      if (state.promoTermMonths !== null) {
+        quoteBody.promo_term_months = state.promoTermMonths;
+      }
       const fetchOptions = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan_id: state.planId,
-          bundle_mobile: state.bundleMobile,
-          autopay_enabled: state.autopayEnabled,
-        }),
+        body: JSON.stringify(quoteBody),
       };
       if (controller) {
         fetchOptions.signal = controller.signal;
@@ -295,7 +306,9 @@
 
     const telemetryBadge = getEl("confirmation-telemetry-badge");
     telemetryBadge.textContent =
-      "CONVERSION_TELEMETRY emitted to 09_OPERATE · Event ID: " +
+      "CONVERSION_TELEMETRY emitted to " +
+      (result.play_id || state.playId) +
+      " · 09_OPERATE · Event ID: " +
       (result.telemetry_event_id || "recorded") +
       " (" +
       String(result.telemetry_mode || "live").toUpperCase() +
@@ -401,17 +414,24 @@
     submitBtn.textContent = "Processing Order...";
 
     try {
+      const checkoutBody = {
+        customer_name: nameInput.value.trim(),
+        customer_email: emailInput.value.trim(),
+        plan_id: state.planId,
+        bundle_mobile: state.bundleMobile,
+        autopay_enabled: state.autopayEnabled,
+        play_id: state.playId || "P1-BUYFLOW-001",
+      };
+      if (state.promoDiscountUsd !== null) {
+        checkoutBody.promo_discount_usd = state.promoDiscountUsd;
+      }
+      if (state.promoTermMonths !== null) {
+        checkoutBody.promo_term_months = state.promoTermMonths;
+      }
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_name: nameInput.value.trim(),
-          customer_email: emailInput.value.trim(),
-          plan_id: state.planId,
-          bundle_mobile: state.bundleMobile,
-          autopay_enabled: state.autopayEnabled,
-          play_id: "P1-BUYFLOW-001",
-        }),
+        body: JSON.stringify(checkoutBody),
       });
 
       const payload = await response.json();
@@ -490,10 +510,51 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  async function loadReleaseContext() {
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      const requestedPlay = (params.get("play_id") || "").trim();
+      const url = requestedPlay
+        ? "/api/release-context?play_id=" + encodeURIComponent(requestedPlay)
+        : "/api/release-context";
+      const resp = await fetch(url);
+      if (!resp.ok) return;
+      const ctx = await resp.json();
+      if (ctx.play_id) {
+        state.playId = ctx.play_id;
+      }
+      if (typeof ctx.promo_discount_usd === "number" && ctx.promo_discount_usd !== 25) {
+        state.promoDiscountUsd = ctx.promo_discount_usd;
+      }
+      if (typeof ctx.promo_term_months === "number" && ctx.promo_term_months !== 24) {
+        state.promoTermMonths = ctx.promo_term_months;
+      }
+      state.changeTicketId = ctx.change_ticket_id || "CHG-2026-4100";
+      const relBadge = getEl("governed-release-badge");
+      if (relBadge) {
+        const disc = Number(ctx.promo_discount_usd ?? 25).toFixed(0);
+        const mos = Number(ctx.promo_term_months ?? 24);
+        relBadge.textContent =
+          "Governed Release: " +
+          state.playId +
+          " · " +
+          state.changeTicketId +
+          " · Promo -$" +
+          disc +
+          "/mo (" +
+          mos +
+          "m)";
+      }
+    } catch (_err) {
+      // Non-blocking release context load
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
     initAccessibleValidation();
     bindEvents();
     refreshHealth();
+    await loadReleaseContext();
     refreshQuote();
     refreshTelemetry();
   });
