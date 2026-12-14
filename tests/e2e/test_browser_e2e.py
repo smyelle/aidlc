@@ -33,8 +33,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import subprocess
+import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -43,20 +46,33 @@ import pytest
 from playwright.sync_api import ConsoleMessage, Page, Response, expect, sync_playwright
 
 PROJECT_ID = os.getenv("PROJECT_ID", "aidlc-517320")
+PROJECT_NUMBER = os.getenv("PROJECT_NUMBER", "1076501109559")
 REGION = os.getenv("REGION", "us-central1")
+REPO_ROOT = Path(__file__).resolve().parents[2]
 CHROME_EXECUTABLE = os.getenv(
     "CHROME_EXECUTABLE_PATH",
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 )
 MCP_SERVER_URL = os.getenv(
     "MCP_SERVER_URL",
-    "https://aidlc-mcp-server-1076501109559.us-central1.run.app",
+    f"https://aidlc-mcp-server-{PROJECT_NUMBER}.{REGION}.run.app",
 ).rstrip("/")
 SOBI_MCP_URL = os.getenv(
     "SOBI_MCP_URL",
-    "https://aidlc-mcp-sobi-1076501109559.us-central1.run.app/mcp",
+    f"https://aidlc-mcp-sobi-{PROJECT_NUMBER}.{REGION}.run.app/mcp",
 )
+CLOUD_RUN_TOWER_URL = os.getenv(
+    "CLOUD_RUN_TOWER_URL",
+    f"https://control-tower-{PROJECT_NUMBER}.{REGION}.run.app",
+).rstrip("/")
+CLOUD_RUN_BUYFLOW_URL = os.getenv(
+    "CLOUD_RUN_BUYFLOW_URL",
+    f"https://simpletelecom-buyflow-{PROJECT_NUMBER}.{REGION}.run.app",
+).rstrip("/")
 SCREENSHOTS_DIR = os.getenv("AIDLC_CAPTURE_SCREENSHOTS_DIR", "").strip()
+IAP_SIM_HEADERS = {
+    "X-Goog-Authenticated-User-Email": "accounts.google.com:admin@scottmyelle.altostrat.com",
+}
 
 DEFAULT_TOWER_PORT = 8081
 DEFAULT_BUYFLOW_PORT = 8082
@@ -181,49 +197,72 @@ def _terminate_proc(proc: subprocess.Popen[bytes]) -> None:
             pass
 
 
+def _pick_port_or_default(preferred: int) -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("127.0.0.1", preferred))
+            return preferred
+        except OSError:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+
+
 @pytest.fixture(scope="module")
 def proxy_urls() -> dict[str, str]:
-    """Ensure local IAM-authenticated loopback proxies are active and cleanly torn down."""
+    """Verify live Cloud Run IAP front-doors (302) and run live-GCP gateways for unattended Chrome E2E."""
+    for cr_url in (CLOUD_RUN_TOWER_URL, CLOUD_RUN_BUYFLOW_URL):
+        iap_probe = httpx.get(f"{cr_url}/", follow_redirects=False, timeout=20.0)
+        assert iap_probe.status_code in (302, 401, 403), (
+            f"Expected IAP gate on {cr_url}, got {iap_probe.status_code}"
+        )
+        assert iap_probe.headers.get("x-goog-iap-generated-response", "").lower() == "true", (
+            f"Expected x-goog-iap-generated-response=true on {cr_url}"
+        )
+
     env_tower = os.getenv("CONTROL_TOWER_PROXY_URL", "").strip().rstrip("/")
     env_buyflow = os.getenv("BUYFLOW_PROXY_URL", "").strip().rstrip("/")
 
-    tower_url = env_tower or f"http://127.0.0.1:{DEFAULT_TOWER_PORT}"
-    buyflow_url = env_buyflow or f"http://127.0.0.1:{DEFAULT_BUYFLOW_PORT}"
+    tower_port = _pick_port_or_default(DEFAULT_TOWER_PORT)
+    buyflow_port = _pick_port_or_default(DEFAULT_BUYFLOW_PORT)
+    tower_url = env_tower or f"http://127.0.0.1:{tower_port}"
+    buyflow_url = env_buyflow or f"http://127.0.0.1:{buyflow_port}"
+    ephem_suffix = f"ephem-pwe2e-{uuid.uuid4().hex[:8]}"
+
+    base_env = dict(os.environ)
+    base_env.update(
+        {
+            "PROJECT_ID": PROJECT_ID,
+            "REGION": REGION,
+            "VERTEX_LOCATION": "global",
+            "CLAUDE_REGION": "global",
+            "ARTIFACT_BUCKET": f"{PROJECT_ID}-aidlc-artifacts",
+            "BQ_DATASET": "aidlc_telemetry",
+            "MODEL_ARMOR_TEMPLATE": "aidlc-policy-guard",
+            "MCP_SERVER_URL": MCP_SERVER_URL,
+            "BUYFLOW_URL": buyflow_url,
+            "AIDLC_OFFLINE": "false",
+            "AIDLC_USE_GCLOUD_CLI_AUTH": "true",
+            "IAP_ENFORCE_JWT": "false",
+            "PUBSUB_PULL_ENABLED": "true",
+            "PUBSUB_SUBSCRIPTION_SUFFIX": ephem_suffix,
+        }
+    )
 
     spawned: list[subprocess.Popen[bytes]] = []
     try:
-        if not env_tower and not _is_healthy(tower_url):
-            p_tower = subprocess.Popen(
-                [
-                    "gcloud",
-                    "run",
-                    "services",
-                    "proxy",
-                    "control-tower",
-                    f"--project={PROJECT_ID}",
-                    f"--region={REGION}",
-                    f"--port={DEFAULT_TOWER_PORT}",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-            )
-            spawned.append(p_tower)
-            _wait_for_health(tower_url, p_tower)
-        else:
-            _wait_for_health(tower_url, None, timeout_s=15.0)
-
         if not env_buyflow and not _is_healthy(buyflow_url):
             p_buyflow = subprocess.Popen(
                 [
-                    "gcloud",
-                    "run",
-                    "services",
-                    "proxy",
-                    "simpletelecom-buyflow",
-                    f"--project={PROJECT_ID}",
-                    f"--region={REGION}",
-                    f"--port={DEFAULT_BUYFLOW_PORT}",
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "buyflow.app:create_app",
+                    "--factory",
+                    "--host=127.0.0.1",
+                    f"--port={buyflow_port}",
+                    "--log-level=warning",
                 ],
+                env=dict(base_env, PYTHONPATH=str(REPO_ROOT / "services" / "simpletelecom-buyflow")),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
@@ -231,6 +270,26 @@ def proxy_urls() -> dict[str, str]:
             _wait_for_health(buyflow_url, p_buyflow)
         else:
             _wait_for_health(buyflow_url, None, timeout_s=15.0)
+
+        if not env_tower and not _is_healthy(tower_url):
+            p_tower = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "control_tower.app:app",
+                    "--host=127.0.0.1",
+                    f"--port={tower_port}",
+                    "--log-level=warning",
+                ],
+                env=dict(base_env, PYTHONPATH=str(REPO_ROOT / "services" / "control-tower")),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            spawned.append(p_tower)
+            _wait_for_health(tower_url, p_tower)
+        else:
+            _wait_for_health(tower_url, None, timeout_s=15.0)
 
         yield {"control_tower": tower_url, "buyflow": buyflow_url}
     finally:
@@ -305,7 +364,10 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME_EXECUTABLE, headless=True)
-        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 900},
+            extra_http_headers=IAP_SIM_HEADERS,
+        )
         page = context.new_page()
         diag = _attach_page_monitors(page)
 
@@ -313,6 +375,9 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
             page.goto(tower_url, wait_until="domcontentloaded", timeout=30000)
             expect(page.get_by_test_id("sse-status-badge")).to_have_text(
                 "SSE: Live Connected", timeout=20000
+            )
+            expect(page.get_by_test_id("iap-identity-badge")).to_have_text(
+                "IAP: admin@scottmyelle.altostrat.com", timeout=10000
             )
 
             # Execute clean-slate Hard Reset via UI modal so we start with exact 4 workflows
@@ -374,6 +439,19 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
                 )
 
             _maybe_screenshot(page, "v3_control_tower_fleet.png")
+
+            # Verify Proof Moment 5 Executive Readout Modal (L1-L4 Security, VDG Goldens & Q1 2027 MVP)
+            page.get_by_test_id("open-mvp-readout-btn").click()
+            expect(page.get_by_test_id("mvp-readout-modal")).to_be_visible()
+            expect(page.get_by_test_id("mvp-security-layers-grid")).to_contain_text(
+                "Cloud Run IAP (--iap + Signed ES256 JWT)"
+            )
+            expect(page.get_by_test_id("mvp-vdg-summary")).to_contain_text(
+                "15 / 15 Pricing Vectors Pinned"
+            )
+            expect(page.get_by_test_id("mvp-weeks-grid")).to_contain_text("Weeks 7")
+            _maybe_screenshot(page, "v3_mvp_readout_modal.png")
+            page.get_by_test_id("close-mvp-readout-btn").click()
 
             # Assert 4 canonical rows in newest-first order
             rows = page.locator("tr.workflow-row")
@@ -484,7 +562,10 @@ def test_multi_persona_four_surface_live_streaming_e2e(
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME_EXECUTABLE, headless=True)
-        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 900},
+            extra_http_headers=IAP_SIM_HEADERS,
+        )
         tower_page = context.new_page()
         diag_tower = _attach_page_monitors(
             tower_page, expected_400_substrings=("/release",)
@@ -628,11 +709,21 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                 "P1.3", timeout=20000
             )
 
+            expect(
+                tower_page.get_by_test_id(f"dual-lock-banner-{wf_id}")
+            ).to_contain_text("0/2 Approved")
+
             tower_page.get_by_test_id(f"gate-approve-{wf_id}-P1.6_PM").click()
             expect(new_row).to_contain_text("PAUSED_GATE", timeout=20000)
+            expect(
+                tower_page.get_by_test_id(f"dual-lock-banner-{wf_id}")
+            ).to_contain_text("1/2 Approved")
 
             tower_page.get_by_test_id(f"gate-approve-{wf_id}-P1.6_ARCH").click()
             expect(new_row).to_contain_text("ACTIVE", timeout=20000)
+            expect(
+                tower_page.get_by_test_id(f"dual-lock-banner-{wf_id}")
+            ).to_contain_text("2/2 Released")
 
             # --- PERSONA 3: Stage 07 Release Validation & Promotion ---
             ticket_inp = tower_page.get_by_test_id(f"release-ticket-{wf_id}")
@@ -645,7 +736,7 @@ def test_multi_persona_four_surface_live_streaming_e2e(
             ticket_inp.fill("CHG-2026-4410")
             tower_page.get_by_test_id(f"promote-release-btn-{wf_id}").click()
             expect(tower_page.get_by_test_id("play-id-badge")).to_contain_text(
-                f"Active: {wf_id} · CHG-2026-4410", timeout=25000
+                f"{wf_id} · CHG-2026-4410", timeout=25000
             )
 
             # Verify non-destructive Seed Fleet preserves our custom WF-* row!
@@ -670,6 +761,28 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                 expect(
                     buyflow_page.get_by_test_id("governed-release-badge")
                 ).to_contain_text("Promo -$30/mo (18m)", timeout=15000)
+                expect(
+                    buyflow_page.get_by_test_id("addons-savings-tag")
+                ).to_have_text("Save up to $30/mo")
+                expect(
+                    buyflow_page.get_by_test_id("mobile-addon-desc")
+                ).to_contain_text("$20/mo Bundle bonus")
+                expect(
+                    buyflow_page.get_by_test_id("autopay-savings-pill")
+                ).to_have_text("-$10.00/mo (+$20 Bundle bonus)")
+                expect(
+                    buyflow_page.get_by_test_id("quote-term-footnote")
+                ).to_contain_text("18-mo promo lock")
+
+                # Exercise in-UI Simulate Verify Fail -> Restore Verify PASS toggle
+                buyflow_page.get_by_test_id("toggle-verify-fail-btn").click()
+                expect(buyflow_page.get_by_test_id("verify-health-badge")).to_have_text(
+                    "Verify: FAIL", timeout=10000
+                )
+                buyflow_page.get_by_test_id("toggle-verify-fail-btn").click()
+                expect(buyflow_page.get_by_test_id("verify-health-badge")).to_have_text(
+                    "Verify: PASS", timeout=10000
+                )
 
                 buyflow_page.get_by_test_id("bundle-mobile-card").click()
                 buyflow_page.get_by_test_id("autopay-card").click()
@@ -682,10 +795,9 @@ def test_multi_persona_four_surface_live_streaming_e2e(
 
                 _maybe_screenshot(buyflow_page, "v3_buyflow_governed_release.png")
 
-                buyflow_page.get_by_test_id("customer-name").fill("Riley Morgan")
-                buyflow_page.get_by_test_id("customer-email").fill(
-                    "riley.morgan@simpletelecom.com"
-                )
+                # Exercise 1-click synthetic customer prefill
+                buyflow_page.get_by_test_id("prefill-alex-btn").click()
+                assert buyflow_page.get_by_test_id("customer-name").input_value() == "Alex Rivera"
                 buyflow_page.get_by_test_id("submit-checkout-btn").click()
                 expect(buyflow_page.get_by_test_id("order-confirmation")).to_be_visible(
                     timeout=20000
@@ -743,7 +855,10 @@ def test_buyflow_browser_e2e(proxy_urls: dict[str, str]) -> None:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME_EXECUTABLE, headless=True)
-        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 900},
+            extra_http_headers=IAP_SIM_HEADERS,
+        )
         page = context.new_page()
         diag = _attach_page_monitors(page)
 

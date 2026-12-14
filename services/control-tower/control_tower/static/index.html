@@ -22,6 +22,7 @@
       <span class="pill pill-active" id="play-status-badge" data-testid="play-status-badge">LIVE</span>
       <span class="pill pill-info" id="play-track-badge" data-testid="play-track-badge">Track: STANDARD</span>
       <span class="pill pill-model" id="active-model-badge" data-testid="active-model-badge">gemini-4-neon</span>
+      <span class="pill pill-completed" id="iap-identity-badge" data-testid="iap-identity-badge" title="Cloud Run Identity-Aware Proxy Status">IAP: Local</span>
       <span class="pill pill-sse-connecting" id="sse-status-badge" data-testid="sse-status-badge">SSE: Connecting</span>
     </div>
 
@@ -84,9 +85,9 @@
     </article>
 
     <!-- SVG Card 4: 4-Layer Security, Model Armor & Buyflow Conversions -->
-    <article class="mini-card" id="svg-card-security" data-testid="svg-card-security">
+    <article class="mini-card mini-card-interactive" id="svg-card-security" data-testid="svg-card-security" title="Click to open L1-L4 Security, VDG Goldens & Q1 2027 MVP Executive Readout">
       <div class="mini-card-head">
-        <span class="mini-card-title">4-Layer Security &amp; Buyflow</span>
+        <span class="mini-card-title">L1&ndash;L4 Security &amp; Orders</span>
         <span class="pill pill-completed pill-xs" id="security-posture-summary" data-testid="security-posture-summary">4/4 Layers</span>
       </div>
       <div class="mini-card-viz-col">
@@ -99,9 +100,14 @@
   <!-- Dismissible Action & Live Telemetry Notification Banner -->
   <div class="action-banner hidden" id="action-banner" data-testid="action-banner" role="status" aria-live="polite">
     <span class="action-banner-text" id="action-banner-text"></span>
-    <button type="button" class="banner-dismiss-btn" id="action-banner-dismiss" data-testid="action-banner-dismiss" aria-label="Dismiss notification">
-      &times; Dismiss
-    </button>
+    <div class="banner-actions">
+      <button type="button" class="banner-jump-btn hidden" id="action-banner-jump" data-testid="action-banner-jump">
+        Jump to Stage &searr;
+      </button>
+      <button type="button" class="banner-dismiss-btn" id="action-banner-dismiss" data-testid="action-banner-dismiss" aria-label="Dismiss notification">
+        &times; Dismiss
+      </button>
+    </div>
   </div>
 
   <!-- Primary Full-Width Streaming Workflow Instances Workspace (>= 67vh) -->
@@ -113,6 +119,9 @@
       </div>
 
       <div class="table-toolbar-right">
+        <button type="button" class="btn btn-secondary btn-sm" id="open-mvp-readout-btn" data-testid="open-mvp-readout-btn" title="Open 4-Layer Security Posture, VDG 5-Artifact Provenance & Q1 2027 MVP Roadmap">
+          L1&ndash;L4, VDG &amp; Q1 MVP
+        </button>
         <a class="btn btn-secondary btn-sm" id="open-active-buyflow-link" data-testid="open-active-buyflow-link" href="http://127.0.0.1:8082" target="_blank" rel="noopener noreferrer">
           Open Active Buyflow &nearr;
         </a>
@@ -234,6 +243,12 @@
       </div>
       <p class="modal-desc">Mints a unique <code>WF-YYYYMMDD-NNN</code> governance instance, seeds Stage 01 Discover telemetry docs, and streams live into the table.</p>
 
+      <div class="preset-strip" role="group" aria-label="Quick Demo Scenario Presets">
+        <button type="button" class="btn btn-secondary btn-xs" id="preset-wf-standard" data-testid="preset-wf-standard">Preset: Q1 $30 Loyalty (STANDARD)</button>
+        <button type="button" class="btn btn-secondary btn-xs" id="preset-wf-fast" data-testid="preset-wf-fast">Preset: Checkout Copy Fix (FAST)</button>
+        <button type="button" class="btn btn-secondary btn-xs" id="preset-wf-deep" data-testid="preset-wf-deep">Preset: $40 Uncapped Offer (DEEP)</button>
+      </div>
+
       <div class="form-grid-2">
         <div class="field field-span-2">
           <label for="new-wf-title">Initiative Title</label>
@@ -298,6 +313,69 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="cancel-hard-reset-btn" data-testid="cancel-hard-reset-btn">Cancel</button>
         <button type="button" class="btn btn-danger" id="confirm-hard-reset-btn" data-testid="confirm-hard-reset-btn">Execute Hard Reset</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal 3: 4-Layer Security Posture, VDG 5-Artifact Provenance & Q1 2027 MVP Readout (Proof Moment 5) -->
+  <dialog class="modal-dialog modal-wide" id="mvp-readout-modal" data-testid="mvp-readout-modal" aria-labelledby="mvp-readout-heading">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 id="mvp-readout-heading">4-Layer Secured Agentic SDLC, VDG Goldens &amp; Q1 2027 MVP Readout</h3>
+          <p class="modal-desc">Defense-in-depth runtime posture, cryptographic Verification-Driven Generation (VDG) provenance, and 6&ndash;8 week enterprise rollout plan.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-xs" id="close-mvp-readout-btn" data-testid="close-mvp-readout-btn">&times; Close</button>
+      </div>
+
+      <section class="readout-section">
+        <h4 class="sub-heading">1. Live 4-Layer Secured Agentic SDLC Posture (L1 &ndash; L4)</h4>
+        <div class="posture-cards-grid" id="mvp-security-layers-grid" data-testid="mvp-security-layers-grid"></div>
+      </section>
+
+      <section class="readout-section">
+        <h4 class="sub-heading">2. VDG 5-Artifact Grounding &amp; Golden Provenance Rule</h4>
+        <div class="vdg-summary-card" id="mvp-vdg-summary" data-testid="mvp-vdg-summary">
+          <div class="vdg-badges-row">
+            <span class="pill pill-completed">15 / 15 Pricing Vectors Pinned</span>
+            <span class="pill pill-info">.sdd/source_twins/intent.md (SHA-256 Verified)</span>
+            <span class="pill pill-info">.sdd/source_twins/pricing_contract.md (SHA-256 Verified)</span>
+            <span class="pill pill-model">testdata/input_golden.json + output_golden.json</span>
+          </div>
+          <p class="muted-meta">
+            <strong>Golden Provenance Rule:</strong> Elephant-Goldfish zero-context PR review and <code>test_vdg_golden.py</code> fail closed if runtime Buyflow quotes drift from human-approved committed goldens.
+          </p>
+        </div>
+      </section>
+
+      <section class="readout-section">
+        <h4 class="sub-heading">3. 6-to-8 Week Q1 2027 Enterprise MVP Path (Buyflow Step 3 Anchor)</h4>
+        <div class="mvp-weeks-grid" data-testid="mvp-weeks-grid">
+          <div class="mvp-week-card">
+            <span class="pill pill-info pill-xs">Weeks 1&ndash;2</span>
+            <strong>Foundation &amp; InfoSec Sign-Off</strong>
+            <p class="muted-meta">Enable L1 Step 0 harness, Direct Cloud Run IAP (<code>--iap</code> + ES256 JWT), IAM MCP / Agent Registry, Model Armor <code>aidlc-policy-guard</code>, and BigQuery <code>SHADOW</code> telemetry.</p>
+          </div>
+          <div class="mvp-week-card">
+            <span class="pill pill-info pill-xs">Weeks 3&ndash;4</span>
+            <strong>2-Loop SDD + VDG Pilot</strong>
+            <p class="muted-meta">Pin <code>.sdd/source_twins/</code> + VDG goldens, enforce Elephant-Goldfish zero-context PR review, and graduate Spec Writer <code>SHADOW &rarr; ASSIST</code> (&ge;20 runs, &ge;85% match, 0 blocks).</p>
+          </div>
+          <div class="mvp-week-card">
+            <span class="pill pill-info pill-xs">Weeks 5&ndash;6</span>
+            <strong>Right-Sized Tracks &amp; L3/L4 Defense</strong>
+            <p class="muted-meta">Activate <code>FAST</code> / <code>STANDARD</code> / <code>DEEP</code> gate density (replacing 41 legacy sync gates), wire CodeMender + AVDH red-teaming, and validate Stage 09 P0 Fast-Track.</p>
+          </div>
+          <div class="mvp-week-card">
+            <span class="pill pill-completed pill-xs">Weeks 7&ndash;8</span>
+            <strong>Executive Readout &amp; ACT Graduation</strong>
+            <p class="muted-meta">Present BigQuery-verified idea-to-live-test cycle time reduction, DORA MTTR (<code>12.5m</code>), VDG regression catch rate, and formal InfoSec L1&ndash;L4 sign-off for <code>ACT</code> autonomy.</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" id="done-mvp-readout-btn">Close Readout</button>
       </div>
     </div>
   </dialog>

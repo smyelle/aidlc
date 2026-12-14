@@ -28,6 +28,7 @@ VALID_CHANNELS = ("live", "offline")
 HEARTBEAT_INTERVAL_SECONDS = 15.0
 MAX_QUEUE_SIZE = 200
 MAX_HISTORY_SIZE = 200
+MAX_SEEN_EVENT_IDS = 500
 
 
 class SSEBroadcaster:
@@ -45,6 +46,10 @@ class SSEBroadcaster:
         self._history: dict[str, deque[tuple[int, dict[str, Any]]]] = {
             "live": deque(maxlen=MAX_HISTORY_SIZE),
             "offline": deque(maxlen=MAX_HISTORY_SIZE),
+        }
+        self._seen_event_ids: dict[str, deque[str]] = {
+            "live": deque(maxlen=MAX_SEEN_EVENT_IDS),
+            "offline": deque(maxlen=MAX_SEEN_EVENT_IDS),
         }
         self._heartbeat_seconds = heartbeat_seconds
 
@@ -77,8 +82,14 @@ class SSEBroadcaster:
         return len(self._channels[ch])
 
     async def broadcast(self, channel: str, payload: dict[str, Any]) -> int:
-        """Broadcast an event strictly to subscribers on the requested channel."""
+        """Broadcast an event strictly to subscribers on the requested channel (deduped by event_id)."""
         ch = self._validate_channel(channel)
+        ev_id = str(payload.get("event_id") or "").strip()
+        if ev_id:
+            if ev_id in self._seen_event_ids[ch]:
+                return 0
+            self._seen_event_ids[ch].append(ev_id)
+
         seq = self._seq[ch] + 1
         self._seq[ch] = seq
 

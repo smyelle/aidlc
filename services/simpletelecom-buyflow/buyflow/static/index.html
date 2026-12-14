@@ -20,6 +20,7 @@
       <div class="topbar-badges">
         <span id="buyflow-version-badge" data-testid="buyflow-version-badge" class="badge badge-version">Buyflow v2</span>
         <span id="verify-health-badge" data-testid="verify-health-badge" class="badge badge-pass">Verify: PASS</span>
+        <button type="button" id="toggle-verify-fail-btn" data-testid="toggle-verify-fail-btn" class="badge badge-toggle-btn" title="Proof Moment 4.1: Toggle simulated Verify -> Build regression probe">Simulate Verify Fail</button>
         <span id="governed-release-badge" data-testid="governed-release-badge" class="badge badge-play">Governed Release: P1-BUYFLOW-001 &middot; CHG-2026-4100</span>
       </div>
     </div>
@@ -80,7 +81,7 @@
       <section class="card" aria-labelledby="addons-heading">
         <div class="card-header">
           <h2 id="addons-heading">2. Bundle Mobile &amp; Enroll in Auto-Pay</h2>
-          <span class="step-tag step-tag-savings">Save up to $25/mo</span>
+          <span id="addons-savings-tag" data-testid="addons-savings-tag" class="step-tag step-tag-savings">Save up to $25/mo</span>
         </div>
 
         <div class="toggle-stack">
@@ -90,7 +91,7 @@
                 <span class="toggle-title">Add Unlimited 5G Mobile Line</span>
                 <span class="addon-price">+$35.00/mo</span>
               </div>
-              <p class="toggle-desc">
+              <p id="mobile-addon-desc" data-testid="mobile-addon-desc" class="toggle-desc">
                 Unlimited 5G talk, text, and nationwide data on SimpleTelecom Mobile. Pair with Auto-Pay to unlock the $15/mo Bundle bonus.
               </p>
             </div>
@@ -104,9 +105,9 @@
             <div class="toggle-info">
               <div class="toggle-title-row">
                 <span class="toggle-title">Enroll in Paperless Auto-Pay</span>
-                <span class="savings-pill">-$10.00/mo (+$15 Bundle bonus)</span>
+                <span id="autopay-savings-pill" data-testid="autopay-savings-pill" class="savings-pill">-$10.00/mo (+$15 Bundle bonus)</span>
               </div>
-              <p class="toggle-desc">
+              <p id="autopay-addon-desc" data-testid="autopay-addon-desc" class="toggle-desc">
                 Automatic monthly payment saves $10.00/mo on broadband and unlocks an extra $15.00/mo when bundled with Unlimited 5G Mobile.
               </p>
             </div>
@@ -128,7 +129,10 @@
       <section class="card" aria-labelledby="customer-heading">
         <div class="card-header">
           <h2 id="customer-heading">3. Customer Details &amp; Confirmation</h2>
-          <span class="step-tag">Synthetic Demo</span>
+          <div class="prefill-group">
+            <button type="button" id="prefill-alex-btn" data-testid="prefill-alex-btn" class="prefill-chip">Prefill: Alex Rivera</button>
+            <button type="button" id="prefill-priya-btn" data-testid="prefill-priya-btn" class="prefill-chip">Prefill: Priya Nair</button>
+          </div>
         </div>
 
         <form id="checkout-form" data-testid="checkout-form" novalidate>
@@ -260,7 +264,7 @@
         <div class="total-bar">
           <div>
             <p class="total-label">Estimated Monthly Total</p>
-            <p class="total-sub">Taxes &amp; regulatory fees excluded &middot; 24-mo promo lock</p>
+            <p id="quote-term-footnote" data-testid="quote-term-footnote" class="total-sub">Taxes &amp; regulatory fees excluded &middot; 24-mo promo lock</p>
           </div>
           <p id="quote-monthly-total" data-testid="quote-monthly-total" class="total-amount">$69.99</p>
         </div>

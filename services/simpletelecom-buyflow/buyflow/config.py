@@ -68,6 +68,44 @@ def validate_gcp_identifier(value: str, field_name: str) -> str:
   return cleaned
 
 
+def resolve_gcp_credentials(project_id: str = "aidlc-517320"):
+  """Return active gcloud CLI credentials on split-ADC dev hosts when requested."""
+  if os.getenv("K_SERVICE", "").strip():
+    return None
+  if not _parse_bool(os.getenv("AIDLC_USE_GCLOUD_CLI_AUTH"), False):
+    return None
+
+  import datetime  # pylint: disable=import-outside-toplevel
+  import subprocess  # pylint: disable=import-outside-toplevel
+  import google.auth.credentials  # pylint: disable=import-outside-toplevel
+
+  class _GcloudCLICredentials(google.auth.credentials.Credentials):
+
+    def __init__(self) -> None:
+      super().__init__()
+      self._quota_project_id = project_id
+
+    @property
+    def quota_project_id(self) -> str:
+      return self._quota_project_id
+
+    def refresh(self, request) -> None:
+      del request
+      tok = subprocess.check_output(
+          ["gcloud", "auth", "print-access-token", "--quiet"],
+          text=True,
+          timeout=15,
+      ).strip()
+      self.token = tok
+      self.expiry = datetime.datetime.now(datetime.timezone.utc).replace(
+          tzinfo=None
+      ) + datetime.timedelta(minutes=30)
+
+  creds = _GcloudCLICredentials()
+  creds.refresh(None)
+  return creds
+
+
 @dataclass(frozen=True)
 class Settings:
   """Immutable runtime settings loaded from environment variables."""

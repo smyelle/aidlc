@@ -461,6 +461,12 @@ def build_security_posture(
         )
     )
 
+    iap_label = (
+        "Cloud Run IAP (Offline Sim)"
+        if offline
+        else "Cloud Run IAP (--iap + Signed ES256 JWT)"
+    )
+
     return [
         {
             "layer": "L1",
@@ -494,12 +500,13 @@ def build_security_posture(
             "tone": "warning" if block_count > 0 else "success",
             "detail": (
                 f"CodeMender auto-remediation + Model Armor (aidlc-policy-guard: {block_count} blocks) + "
-                f"{iam_mcp_label}."
+                f"{iam_mcp_label} + {iap_label}."
             ),
             "badges": [
                 {"id": "l3-codemender-badge", "label": "CodeMender: READY"},
                 {"id": "l3-model-armor-count", "label": f"Model Armor Blocks: {block_count}"},
                 {"id": "l3-iam-mcp-badge", "label": iam_mcp_label},
+                {"id": "l3-iap-badge", "label": iap_label},
             ],
         },
         {

@@ -25,7 +25,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from buyflow.config import Settings, get_offline_dir, validate_gcp_identifier
+from buyflow.config import (
+    Settings,
+    get_offline_dir,
+    resolve_gcp_credentials,
+    validate_gcp_identifier,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -180,14 +185,19 @@ class TelemetryStore:
     if self._bq_client is None:
       from google.cloud import bigquery  # pylint: disable=import-outside-toplevel
 
-      self._bq_client = bigquery.Client(project=project_id)
+      self._bq_client = bigquery.Client(
+          project=project_id,
+          credentials=resolve_gcp_credentials(project_id),
+      )
     return self._bq_client
 
   def _get_pubsub_publisher(self) -> Any:
     if self._pubsub_publisher is None:
       from google.cloud import pubsub_v1  # pylint: disable=import-outside-toplevel
 
-      self._pubsub_publisher = pubsub_v1.PublisherClient()
+      self._pubsub_publisher = pubsub_v1.PublisherClient(
+          credentials=resolve_gcp_credentials()
+      )
     return self._pubsub_publisher
 
   def _offline_file_path(self) -> Path:

@@ -44,8 +44,8 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
      - Broadband tiers: `fiber-300` (`$49.99/mo`), `fiber-500` (`$69.99/mo`), `fiber-1000` (`$89.99/mo`)
      - Mobile add-on: `Unlimited 5G Mobile Line` (`$35.00/mo`)
      - Auto-Pay discount: `-$10.00/mo`
-     - Internet + Mobile Bundle Auto-Pay Promo (`v2`): additional `-$15.00/mo` (`$25.00/mo` total savings, `promo_code="AUTOPAY_BUNDLE_25"`)
-     - Verbatim eligibility copy: *"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: Save $25.00/mo ($10 Auto-Pay + $15 Bundle bonus) for 24 months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."*
+     - Internet + Mobile Bundle Auto-Pay Promo (`v2` baseline `P1-BUYFLOW-001`): additional `-$15.00/mo` (`$25.00/mo` total savings for `24` months, `promo_code="AUTOPAY_BUNDLE_25"`); custom promoted `WF-*` workflows dynamically override `promo_discount_usd` and `promo_term_months` via `GET /api/release-context` without mutating VDG baseline goldens.
+     - Verbatim baseline eligibility copy: *"Eligible for SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo: Save $25.00/mo ($10 Auto-Pay + $15 Bundle bonus) for 24 months with active broadband + Unlimited 5G Mobile line enrolled in Auto-Pay."*
      - Telemetry target: `CONVERSION_TELEMETRY` to BigQuery `aidlc_telemetry.stage_events` (`stage="09_OPERATE"`) and Pub/Sub `aidlc-stage-events`.
 
 4. **Publish Stage Alignment & VDG Hand-Off (Live Control Tower v3 Stream)**

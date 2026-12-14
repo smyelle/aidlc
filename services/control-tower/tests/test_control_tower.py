@@ -1371,5 +1371,128 @@ def test_v3_sse_ring_buffer_cursor_replay() -> None:
     asyncio.run(_run())
 
 
+def test_sse_event_id_deduplication_and_pubsub_pull_decoder() -> None:
+    from control_tower.pubsub_pull import decode_pubsub_message_bytes
+
+    async def _run() -> None:
+        b = SSEBroadcaster(heartbeat_seconds=0.05)
+        s0 = b.current_seq("live")
+        await b.broadcast("live", {"event_id": "dup-evt-100", "event_type": "ARTIFACT_PUBLISHED"})
+        s1 = b.current_seq("live")
+        assert s1 == s0 + 1
+
+        # Second broadcast with same event_id MUST be ignored
+        delivered = await b.broadcast(
+            "live", {"event_id": "dup-evt-100", "event_type": "ARTIFACT_PUBLISHED"}
+        )
+        assert delivered == 0
+        assert b.current_seq("live") == s1
+
+    asyncio.run(_run())
+
+    decoded = decode_pubsub_message_bytes(
+        json.dumps({"event_type": "CONVERSION_TELEMETRY", "play_id": "P1-BUYFLOW-001"}).encode(
+            "utf-8"
+        ),
+        topic_name="aidlc-stage-events",
+        message_id="msg-999",
+        publish_time_iso="2026-12-13T18:00:00Z",
+    )
+    assert decoded is not None
+    assert decoded["event_id"] == "msg-999"
+    assert decoded["source"] == "pubsub_pull"
+    assert decoded["topic"] == "aidlc-stage-events"
+
+    assert decode_pubsub_message_bytes(b"not-json", topic_name="aidlc-stage-events") is None
+
+
+def test_control_tower_iap_es256_jwt_verification_and_fail_closed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from google.auth import jwt as google_jwt
+    from google.auth.crypt import es256
+    from google.oauth2 import id_token
+    import control_tower.iap_auth as iap_auth_mod
+
+    expected_aud = "/projects/1076501109559/locations/us-central1/services/control-tower"
+    priv = ec.generate_private_key(ec.SECP256R1())
+    pub_pem = priv.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("utf-8")
+    priv_pem = priv.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    signer = es256.ES256Signer.from_string(priv_pem, key_id="iap-k1")
+    certs_bytes = json.dumps({"iap-k1": pub_pem}).encode("utf-8")
+
+    class _FakeCertsResp:
+        status = 200
+        data = certs_bytes
+        headers = {"cache-control": "max-age=3600"}
+
+    def _patched_verify(tok: str, aud: str, **_kw: Any) -> dict[str, Any]:
+        claims = id_token.verify_token(
+            tok,
+            lambda url, method="GET", **kw: _FakeCertsResp(),
+            audience=aud,
+            certs_url="https://www.gstatic.com/iap/verify/public_key",
+        )
+        if claims.get("iss") != "https://cloud.google.com/iap":
+            raise ValueError("Invalid issuer")
+        return dict(claims)
+
+    monkeypatch.setattr(iap_auth_mod, "verify_iap_jwt", _patched_verify)
+    monkeypatch.setenv("IAP_ENFORCE_JWT", "true")
+    monkeypatch.setenv("IAP_EXPECTED_AUDIENCE", expected_aud)
+
+    # 1. Missing X-Goog-IAP-JWT-Assertion -> 401 with strict CSP preserved
+    r_missing = client.get("/api/fleet", headers={"X-Forwarded-For": "198.51.100.5"})
+    assert r_missing.status_code == 401
+    assert r_missing.json()["iap_required"] is True
+    assert "default-src 'self'" in r_missing.headers["content-security-policy"]
+
+    now = int(time.time())
+    bad_aud_tok = google_jwt.encode(
+        signer,
+        {
+            "iss": "https://cloud.google.com/iap",
+            "aud": "/projects/999/locations/us-central1/services/wrong",
+            "email": "admin@scottmyelle.altostrat.com",
+            "sub": "accounts.google.com:123",
+            "iat": now - 5,
+            "exp": now + 300,
+        },
+    ).decode("utf-8")
+    assert (
+        client.get("/api/fleet", headers={"X-Goog-IAP-JWT-Assertion": bad_aud_tok}).status_code
+        == 401
+    )
+
+    valid_tok = google_jwt.encode(
+        signer,
+        {
+            "iss": "https://cloud.google.com/iap",
+            "aud": expected_aud,
+            "email": "admin@scottmyelle.altostrat.com",
+            "sub": "accounts.google.com:123",
+            "iat": now - 5,
+            "exp": now + 300,
+        },
+    ).decode("utf-8")
+    r_ok = client.get("/api/auth/me", headers={"X-Goog-IAP-JWT-Assertion": valid_tok})
+    assert r_ok.status_code == 200
+    me = r_ok.json()
+    assert me["iap_verified"] is True
+    assert me["email"] == "admin@scottmyelle.altostrat.com"
+    assert me["auth_mode"] == "iap_jwt"
+
+
+
 
 

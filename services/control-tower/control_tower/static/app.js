@@ -187,20 +187,58 @@
     return "pill pill-muted";
   }
 
-  function showBanner(message, tone = "success") {
+  let bannerJumpTarget = null;
+
+  function showBanner(message, tone = "success", jumpTarget = null) {
     const banner = document.getElementById("action-banner");
     const textEl = document.getElementById("action-banner-text");
+    const jumpBtn = document.getElementById("action-banner-jump");
     if (!banner || !textEl) {
       return;
     }
     textEl.textContent = message;
     banner.className = `action-banner banner-${tone}`;
+    bannerJumpTarget = jumpTarget;
+    if (jumpBtn) {
+      if (jumpTarget && jumpTarget.playId && jumpTarget.stageKey) {
+        jumpBtn.textContent = jumpTarget.label || `Jump to ${jumpTarget.stageKey} ↘`;
+        jumpBtn.classList.remove("hidden");
+      } else {
+        jumpBtn.classList.add("hidden");
+      }
+    }
   }
 
   function hideBanner() {
     const banner = document.getElementById("action-banner");
     if (banner) {
       banner.classList.add("hidden");
+    }
+    bannerJumpTarget = null;
+  }
+
+  async function jumpToWorkflowStage(playId, stageKey) {
+    if (!playId) {
+      return;
+    }
+    state.expandedWorkflowIds.add(playId);
+    if (!state.detailsByPlayId.has(playId)) {
+      try {
+        const detail = await apiGet(`/api/workflows/${encodeURIComponent(playId)}`);
+        state.detailsByPlayId.set(playId, detail);
+      } catch (_err) {
+        // ignore fetch error
+      }
+    }
+    if (stageKey) {
+      ensureExpandedStageSet(playId).add(stageKey);
+    }
+    reconcileWorkflowsTable();
+    const acc = document.querySelector(`[data-testid="stage-accordion-${playId}-${stageKey}"]`);
+    const row = document.querySelector(`tr.workflow-row[data-play-id="${playId}"]`);
+    const targetNode = acc || row;
+    if (targetNode) {
+      targetNode.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
 
@@ -273,8 +311,10 @@
   }
 
   function resolveBuyflowHref(rawBuyflowUrl, playId) {
-    let base = rawBuyflowUrl || "http://127.0.0.1:8082";
-    if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+    const params = new URLSearchParams(window.location.search);
+    const overrideOrigin = (params.get("buyflow_origin") || "").trim();
+    let base = overrideOrigin || rawBuyflowUrl || "http://127.0.0.1:8082";
+    if (!overrideOrigin && (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")) {
       base = `${window.location.protocol}//${window.location.hostname}:8082`;
     }
     return playId ? `${base.replace(/\/$/, "")}/?play_id=${encodeURIComponent(playId)}` : base;
@@ -523,6 +563,30 @@
       return chip;
     });
     strip.replaceChildren(...chips);
+
+    const mvpGrid = document.getElementById("mvp-security-layers-grid");
+    if (mvpGrid) {
+      const layerCards = layers.map((layer) => {
+        const card = el("div", "posture-layer-card");
+        const head = el("div", "gate-item-head");
+        head.append(
+          el("strong", "", layer.title || layer.layer),
+          el("span", statusPillClass(layer.status === "HARDENED" || layer.status === "ENFORCED" || layer.status === "ARMED" ? "COMPLETED" : "PAUSED_GATE"), layer.status)
+        );
+        const desc = el("p", "muted-meta", layer.detail || "");
+        const badgeRow = el("div", "layer-badges-row");
+        for (const b of layer.badges || []) {
+          const bp = el("span", "pill pill-muted pill-xs", b.label);
+          if (b.id) {
+            bp.id = `modal-${b.id}`;
+          }
+          badgeRow.appendChild(bp);
+        }
+        card.append(head, desc, badgeRow);
+        return card;
+      });
+      mvpGrid.replaceChildren(...layerCards);
+    }
   }
 
   // --- Topbar & Drawer Fleet Controls Rendering ---
@@ -534,7 +598,8 @@
 
     const playIdBadge = document.getElementById("play-id-badge");
     if (playIdBadge) {
-      playIdBadge.textContent = `Active: ${activePlayId}${ticket}`;
+      playIdBadge.textContent = `${activePlayId}${ticket}`;
+      playIdBadge.title = `Currently Governed Active Buyflow Release: ${activePlayId}${ticket}`;
     }
     const statusBadge = document.getElementById("play-status-badge");
     if (statusBadge) {
@@ -557,6 +622,25 @@
     const modelBadge = document.getElementById("active-model-badge");
     if (modelBadge) {
       modelBadge.textContent = mcfg.effective_coding_model || "gemini-4-neon";
+    }
+
+    const iapBadge = document.getElementById("iap-identity-badge");
+    if (iapBadge) {
+      const iap = fleet.iap_auth || {};
+      if (iap.iap_verified) {
+        const who = iap.email || "Verified";
+        iapBadge.textContent = `IAP: ${who}`;
+        iapBadge.className = "pill pill-completed";
+        iapBadge.title = `Verified ES256 X-Goog-IAP-JWT-Assertion (${who})`;
+      } else if (iap.email) {
+        iapBadge.textContent = `IAP: ${iap.email}`;
+        iapBadge.className = "pill pill-info";
+        iapBadge.title = `Authenticated Identity (${iap.email})`;
+      } else {
+        iapBadge.textContent = "IAP: Local Dev";
+        iapBadge.className = "pill pill-muted";
+        iapBadge.title = "Local Dev Mode (Cloud Run enforces --iap + Signed ES256 JWT)";
+      }
     }
 
     // Drawer Track Buttons
@@ -1053,7 +1137,19 @@
     const actorInp = el("input", "");
     actorInp.type = "text";
     actorInp.id = actorId;
-    actorInp.value = stageObj.updated_by || "Governance Steward";
+    const stageRolePresets = {
+      "01_DISCOVER": "Maya Chen (Product Manager)",
+      "02_DEFINE": "Maya Chen (Product Lead)",
+      "03_DESIGN": "Sora Takahashi (UX & CRO Lead)",
+      "04_ARCHITECT": "Devon Patel (Staff Architect)",
+      "05_BUILD": "Alex Kim (Staff SWE)",
+      "06_VERIFY": "Priya Raman (VDG Lead)",
+      "07_RELEASE": "Samir Vance (Release Lead)",
+      "08_COMMERCIALIZE": "Claire Bennett (GTM Lead)",
+      "09_OPERATE": "Jordan Lee (SRE Guardrail Watch)",
+      "10_LEARN": "Dr. Aris Thorne (Eval Lead)",
+    };
+    actorInp.value = stageObj.updated_by || stageRolePresets[stageObj.key] || "Governance Steward";
 
     const stWrap = el("div", "field");
     const stId = `cfg-status-${playId}-${stageObj.key}`;
@@ -1138,14 +1234,90 @@
       }
     });
 
+    const statusSel = controlsCol.querySelector('[data-stage-status-select="true"]');
+    if (statusSel && statusSel.options && statusSel.options.length > 0 && statusSel !== document.activeElement) {
+      statusSel.options[0].textContent = `Keep (${stageObj.status})`;
+    }
+
     const dynSlot = controlsCol.querySelector('[data-role="dynamic-actions"]');
     if (dynSlot && !dynSlot.contains(document.activeElement)) {
       populateDynamicStageActions(dynSlot, playId, stageObj, detail);
     }
   }
 
+  function approverPresetForRole(ownerRole) {
+    const role = String(ownerRole || "").toUpperCase();
+    if (role.includes("ARCH")) return "Devon Patel (Staff Architect)";
+    if (role.includes("INFOSEC") || role.includes("AVDH") || role.includes("SEC")) return "Elena Vance (InfoSec Lead)";
+    if (role.includes("ENG_LEAD") || role.includes("VP")) return "Jordan Rivera (VP Eng)";
+    if (role.includes("DESIGN") || role.includes("UX")) return "Sora Takahashi (UX Lead)";
+    if (role.includes("RELEASE")) return "Samir Vance (Release Lead)";
+    return "Maya Chen (Product Lead)";
+  }
+
   function populateDynamicStageActions(container, playId, stageObj, detail) {
     const nodes = [];
+
+    // Stage 02 Define: 1-Click Grounded PRD Synthesizer & P1.3 Gate Opener
+    if (stageObj.key === "02_DEFINE") {
+      const stageArts = stageObj.stage_artifacts || stageObj.artifacts || [];
+      const hasPrd = stageArts.some((a) => a.artifact_type === "prd");
+      const hasP13 = (detail.gates || []).some((g) => g.gate_code === "P1.3");
+      const defBox = el("div", "action-box");
+      defBox.appendChild(el("strong", "", "Business PM Quick Actions (Context Steward)"));
+      const discUsd = Number(detail.play.promo_discount_usd ?? 25);
+      const termMos = Number(detail.play.promo_term_months ?? 24);
+      const bonusUsd = Math.max(0, discUsd - Math.min(10, discUsd));
+      const synthBtn = el(
+        "button",
+        "btn btn-primary btn-sm",
+        hasPrd ? "Publish Next PRD Revision + Ensure P1.3" : "Synthesize & Publish Stage 02 PRD (+ Open P1.3)"
+      );
+      synthBtn.type = "button";
+      synthBtn.dataset.testid = `synthesize-prd-btn-${playId}`;
+      synthBtn.addEventListener("click", () =>
+        runWithButtonTimer(synthBtn, "Synthesizing", async (elapsed) => {
+          try {
+            const md = [
+              `# PRD: ${detail.play.title}`,
+              "",
+              `- **Workflow ID:** \`${playId}\` · **Track:** \`${detail.play.track}\``,
+              `- **Promo Structure:** Save **-$${discUsd.toFixed(2)}/mo** (-$10.00 Auto-Pay + -$${bonusUsd.toFixed(2)} Bundle bonus) for **${termMos} months**`,
+              "- **Target Step:** SimpleTelecom Buyflow Step 3 (`simpletelecom-buyflow` v2)",
+              "- **Acceptance Criteria:** Dynamic `/api/release-context` governance badge, WCAG 2.1 AA form validation, strict CSP `default-src 'self'`, and Stage 09 `CONVERSION_TELEMETRY`.",
+            ].join("\n");
+            const pubRes = await apiPost("/api/model-armor/test", {
+              play_id: playId,
+              stage: "02_DEFINE",
+              artifact_type: "prd",
+              content: md,
+              author_role: "Product Manager",
+              actor_surface: "GEMINI_ENTERPRISE",
+              agent_name: "Spec Writer",
+            });
+            if (!hasP13) {
+              await apiPost("/api/gates/request", {
+                play_id: playId,
+                gate_code: "P1.3",
+                blast_radius: "MEDIUM",
+                owner_role: "PRODUCT_LEAD",
+                summary: `Approve ${detail.play.title} (-$${discUsd.toFixed(0)}/mo for ${termMos}m) for Architecture & Build`,
+              });
+            }
+            await refreshFleetAndDetail(playId);
+            showBanner(
+              `Published grounded PRD (sha256:${String(pubRes.sha256 || "").slice(0, 10)}) on ${playId} (${elapsed()}s).`,
+              "success",
+              { playId, stageKey: "02_DEFINE", label: "View 02 Define ↘" }
+            );
+          } catch (err) {
+            showBanner(err.message, "danger");
+          }
+        })
+      );
+      defBox.appendChild(synthBtn);
+      nodes.push(defBox);
+    }
 
     // Gate Sign-Off Controls for Stages 02, 04, 06
     const gateCodes = STAGE_GATES_MAP[stageObj.key] || [];
@@ -1153,6 +1325,30 @@
     if (pendingOrAllGates.length > 0) {
       const gateBox = el("div", "action-box");
       gateBox.appendChild(el("strong", "", "Gate Sign-Off Controls"));
+
+      if (stageObj.key === "04_ARCHITECT") {
+        const p16Gates = pendingOrAllGates.filter((g) => g.gate_code === "P1.6_PM" || g.gate_code === "P1.6_ARCH");
+        if (p16Gates.length === 2) {
+          const approvedCnt = p16Gates.filter((g) => g.decision === "APPROVED").length;
+          const anyRejected = p16Gates.some((g) => g.decision === "REJECTED");
+          const lockBar = el("div", "dual-lock-bar");
+          lockBar.dataset.testid = `dual-lock-banner-${playId}`;
+          const lockLabel = anyRejected
+            ? "P1.6 Dual Lock: HALTED (Rejected)"
+            : approvedCnt === 2
+              ? "P1.6 Dual Lock: 2/2 Released"
+              : approvedCnt === 1
+                ? "P1.6 Dual Lock: 1/2 Approved — Still Paused"
+                : "P1.6 Dual Lock: 0/2 Approved";
+          const lockTone = anyRejected ? "REJECTED" : approvedCnt === 2 ? "APPROVED" : "PAUSED_GATE";
+          lockBar.append(
+            el("span", statusPillClass(lockTone), lockLabel),
+            el("span", "muted-meta", "Tier 3 Split Sign-Off (PM Lead + Staff Architect)")
+          );
+          gateBox.appendChild(lockBar);
+        }
+      }
+
       for (const gate of pendingOrAllGates) {
         const gCard = el("div", "gate-item-card");
         const gHead = el("div", "gate-item-head");
@@ -1167,7 +1363,7 @@
           const whoInp = el("input", "");
           whoInp.type = "text";
           whoInp.placeholder = "Approver name";
-          whoInp.value = gate.owner_role === "STAFF_ARCHITECT" ? "Devon Patel (Staff Architect)" : "Maya Chen (Product Lead)";
+          whoInp.value = approverPresetForRole(gate.owner_role);
           whoInp.dataset.testid = `gate-who-${playId}-${gate.gate_code}`;
 
           const noteInp = el("input", "");
@@ -1233,16 +1429,69 @@
     // Stage 07 Release Promotion & Canary Deep-Link
     if (stageObj.key === "07_RELEASE") {
       const relBox = el("div", "action-box");
-      relBox.appendChild(el("strong", "", "Promote Governed Release to SimpleTelecom Buyflow"));
+      const relHead = el("div", "gate-item-head");
+      relHead.appendChild(el("strong", "", "Promote Governed Release to SimpleTelecom Buyflow"));
+      const autoChgBtn = el("button", "btn btn-secondary btn-xs", "Auto-Fill CHG");
+      autoChgBtn.type = "button";
+      autoChgBtn.dataset.testid = `autofill-chg-btn-${playId}`;
+      relHead.appendChild(autoChgBtn);
+      relBox.appendChild(relHead);
+
+      // Gate Readiness Checklist
+      const blockingGates = (detail.gates || []).filter(
+        (g) => (g.gate_tier === 3 || g.gate_code.startsWith("P1.6") || g.gate_code === "P1.CB") && g.decision !== "APPROVED" && g.decision !== "AUTO_PASSED"
+      );
+      const readyRow = el("div", "readiness-row");
+      if (blockingGates.length === 0) {
+        readyRow.appendChild(el("span", "pill pill-completed pill-xs", "Release Pre-Flight: All Tier 3 Gates Cleared"));
+      } else {
+        readyRow.appendChild(
+          el(
+            "span",
+            "pill pill-warning pill-xs",
+            `Awaiting Tier 3 Sign-Off: ${blockingGates.map((g) => g.gate_code).join(", ")}`
+          )
+        );
+      }
+      relBox.appendChild(readyRow);
+
       const rGrid = el("div", "form-grid-2");
 
       const tField = el("div", "field");
-      const tLbl = el("label", "", "Change Ticket (Required)");
+      const tLbl = el("label", "", "Change Ticket (CHG-YYYY-NNNN)");
       const tInp = el("input", "");
       tInp.type = "text";
       tInp.placeholder = "CHG-2026-4410";
-      tInp.value = (stageObj.config && stageObj.config.change_ticket_id) || "CHG-2026-4410";
+      const upperCfgInput = container.parentElement?.querySelector('[data-config-field="change_ticket_id"]');
+      const initialTicket =
+        (upperCfgInput && upperCfgInput.value) ||
+        (stageObj.config && stageObj.config.change_ticket_id) ||
+        "CHG-2026-4410";
+      tInp.value = initialTicket;
       tInp.dataset.testid = `release-ticket-${playId}`;
+      tInp.addEventListener("input", () => {
+        const up = container.parentElement?.querySelector('[data-config-field="change_ticket_id"]');
+        if (up && up.value !== tInp.value) {
+          up.value = tInp.value;
+        }
+      });
+      if (upperCfgInput && !upperCfgInput.dataset.releaseSyncBound) {
+        upperCfgInput.dataset.releaseSyncBound = "true";
+        upperCfgInput.addEventListener("input", () => {
+          const low = container.querySelector(`[data-testid="release-ticket-${playId}"]`);
+          if (low && low !== document.activeElement) {
+            low.value = upperCfgInput.value;
+          }
+        });
+      }
+      autoChgBtn.addEventListener("click", () => {
+        const generated = `CHG-2026-${String(4100 + Math.floor(Math.random() * 899)).padStart(4, "0")}`;
+        tInp.value = generated;
+        const up = container.parentElement?.querySelector('[data-config-field="change_ticket_id"]');
+        if (up) {
+          up.value = generated;
+        }
+      });
       tField.append(tLbl, tInp);
 
       const cField = el("div", "field");
@@ -1905,11 +2154,23 @@
         const et = payload.event_type || "";
         const det = payload.details || {};
         if (et === "WORKFLOW_CREATED") {
-          showBanner(`Live workflow originated: ${pid} (${det.title || ""}) via ${payload.actor_surface || "MCP"}.`, "success");
+          showBanner(
+            `Live workflow originated: ${pid} (${det.title || ""}) via ${payload.actor_surface || "MCP"}.`,
+            "success",
+            pid ? { playId: pid, stageKey: "02_DEFINE", label: `Open ${pid} ↘` } : null
+          );
         } else if (et === "ARTIFACT_PUBLISHED") {
-          showBanner(`Live artifact published on ${pid} (${payload.stage}): ${payload.artifact_type || "spec"} verified.`, "success");
+          showBanner(
+            `Live artifact published on ${pid} (${payload.stage}): ${payload.artifact_type || "spec"} verified.`,
+            "success",
+            pid && payload.stage ? { playId: pid, stageKey: payload.stage, label: `Jump to ${payload.stage} ↘` } : null
+          );
         } else if (et === "CONVERSION_TELEMETRY" || det.event_type === "CONVERSION_TELEMETRY") {
-          showBanner(`Live Buyflow order ${det.order_id || ""} recorded on ${pid} Stage 09 Operate ($${det.monthly_total || ""}/mo).`, "success");
+          showBanner(
+            `Live Buyflow order ${det.order_id || ""} recorded on ${pid} Stage 09 Operate ($${det.monthly_total || ""}/mo).`,
+            "success",
+            pid ? { playId: pid, stageKey: "09_OPERATE", label: "Jump to 09 Operate ↘" } : null
+          );
         } else if (et === "MODEL_ARMOR_BLOCKED") {
           showBanner(`Model Armor blocked payload on ${pid}: ${(payload.matched_filters || []).join(", ")}.`, "danger");
         }
@@ -1937,6 +2198,19 @@
 
   function bindGlobalListeners() {
     document.getElementById("action-banner-dismiss")?.addEventListener("click", hideBanner);
+    document.getElementById("action-banner-jump")?.addEventListener("click", () => {
+      if (bannerJumpTarget && bannerJumpTarget.playId) {
+        jumpToWorkflowStage(bannerJumpTarget.playId, bannerJumpTarget.stageKey);
+      }
+    });
+
+    // Proof Moment 5 Executive Readout Modal (L1-L4 Security, VDG Goldens & Q1 2027 MVP)
+    const mvpModal = document.getElementById("mvp-readout-modal");
+    const openMvp = () => mvpModal?.showModal();
+    document.getElementById("open-mvp-readout-btn")?.addEventListener("click", openMvp);
+    document.getElementById("svg-card-security")?.addEventListener("click", openMvp);
+    document.getElementById("close-mvp-readout-btn")?.addEventListener("click", () => mvpModal?.close());
+    document.getElementById("done-mvp-readout-btn")?.addEventListener("click", () => mvpModal?.close());
 
     // Offline Fallback Toggle
     const offlineToggle = document.getElementById("offline-toggle");
@@ -1971,8 +2245,29 @@
       })
     );
 
-    // New Workflow Modal
+    // New Workflow Modal + 1-Click Scenario Presets
     const newModal = document.getElementById("new-workflow-modal");
+    const applyNewWfPreset = (title, originator, role, track, discount, term) => {
+      const setVal = (id, v) => {
+        const n = document.getElementById(id);
+        if (n) n.value = String(v);
+      };
+      setVal("new-wf-title", title);
+      setVal("new-wf-originator", originator);
+      setVal("new-wf-role", role);
+      setVal("new-wf-track", track);
+      setVal("new-wf-discount", discount);
+      setVal("new-wf-term", term);
+    };
+    document.getElementById("preset-wf-standard")?.addEventListener("click", () =>
+      applyNewWfPreset("SimpleTelecom Q1 Loyalty $30 Fiber + 5G Bundle Promo", "Maya Chen", "Product Manager", "STANDARD", 30, 18)
+    );
+    document.getElementById("preset-wf-fast")?.addEventListener("click", () =>
+      applyNewWfPreset("Step 3 Auto-Pay Disclosure Accessibility Clarification", "Sora Takahashi", "UX & CRO Lead", "FAST", 25, 24)
+    );
+    document.getElementById("preset-wf-deep")?.addEventListener("click", () =>
+      applyNewWfPreset("SimpleTelecom Holiday $40 Uncapped Multi-Line Offer", "Marcus Thorne", "VP Commercial", "DEEP", 40, 36)
+    );
     document.getElementById("open-new-workflow-btn")?.addEventListener("click", () => newModal?.showModal());
     document.getElementById("close-new-workflow-btn")?.addEventListener("click", () => newModal?.close());
     document.getElementById("cancel-new-workflow-btn")?.addEventListener("click", () => newModal?.close());
@@ -2053,17 +2348,21 @@
     document.getElementById("toggle-gemini-btn")?.addEventListener("click", () => handleModelGardenToggle("gemini"));
     document.getElementById("toggle-claude-btn")?.addEventListener("click", () => handleModelGardenToggle("claude"));
 
+    const activePlayForDrawer = () =>
+      (state.fleet && state.fleet.active_release && state.fleet.active_release.active_play_id) || "P1-BUYFLOW-001";
+
     const armorBlockBtn = document.getElementById("test-model-armor-block-btn");
     armorBlockBtn?.addEventListener("click", () =>
       runWithButtonTimer(armorBlockBtn, "Scanning", async (elapsed) => {
+        const targetPlay = activePlayForDrawer();
         const content = document.getElementById("model-armor-input")?.value || "";
         const res = await apiPost("/api/model-armor/test", {
-          play_id: "P1-BUYFLOW-001",
+          play_id: targetPlay,
           stage: "02_DEFINE",
           artifact_type: "adversarial_probe",
           content,
         });
-        await refreshFleetAndDetail("P1-BUYFLOW-001");
+        await refreshFleetAndDetail(targetPlay);
         showBanner(
           res.blocked
             ? `Model Armor BLOCKED payload (${(res.matched_filters || []).join(", ")}, ${elapsed()}s) — GCS write refused.`
@@ -2076,18 +2375,19 @@
     const armorCleanBtn = document.getElementById("test-model-armor-clean-btn");
     armorCleanBtn?.addEventListener("click", () =>
       runWithButtonTimer(armorCleanBtn, "Publishing", async (elapsed) => {
+        const targetPlay = activePlayForDrawer();
         const res = await apiPost("/api/model-armor/test", {
-          play_id: "P1-BUYFLOW-001",
+          play_id: targetPlay,
           stage: "02_DEFINE",
           artifact_type: "clean_probe",
-          content: "# SimpleTelecom Bundle Auto-Pay Note\n\nVerified -$25/mo 24-month bundle discount copy.",
+          content: "# SimpleTelecom Bundle Auto-Pay Note\n\nVerified governed bundle discount copy.",
         });
-        await refreshFleetAndDetail("P1-BUYFLOW-001");
+        await refreshFleetAndDetail(targetPlay);
         showBanner(`Clean artifact passed Model Armor -> sha256:${String(res.sha256 || "").slice(0, 10)} (${elapsed()}s).`, "success");
       })
     );
 
-    document.getElementById("run-eval-batch-btn")?.addEventListener("click", () => handleRunEvalBatch("P1-BUYFLOW-001"));
+    document.getElementById("run-eval-batch-btn")?.addEventListener("click", () => handleRunEvalBatch(activePlayForDrawer()));
     document.getElementById("clear-events-btn")?.addEventListener("click", () => {
       state.clearedEventsBeforeTs = new Date().toISOString();
       renderEventFeed([]);

@@ -30,7 +30,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from buyflow.config import load_settings, validate_safe_identifier
+from buyflow.config import (
+    load_settings,
+    resolve_gcp_credentials,
+    validate_safe_identifier,
+)
+from buyflow.iap_auth import evaluate_request_iap
 from buyflow.pricing import calculate_quote, get_catalog
 from buyflow.telemetry import TelemetryStore, mask_email
 
@@ -169,10 +174,12 @@ def _fetch_firestore_doc_rest(
   import google.auth.transport.requests  # pylint: disable=import-outside-toplevel
   import httpx  # pylint: disable=import-outside-toplevel
 
-  creds, _ = google.auth.default(
-      scopes=["https://www.googleapis.com/auth/cloud-platform"]
-  )
-  creds.refresh(google.auth.transport.requests.Request())
+  creds = resolve_gcp_credentials(project_id)
+  if creds is None:
+    creds, _ = google.auth.default(
+        scopes=["https://www.googleapis.com/auth/cloud-platform"]
+    )
+    creds.refresh(google.auth.transport.requests.Request())
   url = (
       f"https://firestore.googleapis.com/v1/projects/{project_id}/"
       f"databases/(default)/documents/{collection_name}/{doc_id}"
@@ -308,9 +315,8 @@ def _validate_checkout_fields(payload: CheckoutRequest) -> tuple[str, str, str]:
 
 def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
   """Create and configure the SimpleTelecom Buyflow FastAPI application."""
-  # TODO(security): Cloud Run IAM (--no-allow-unauthenticated) enforces
-  # authentication at the ingress boundary; local interactive demos connect via
-  # gcloud run services proxy over 127.0.0.1.
+  # Cloud Run Direct IAP (--iap --no-allow-unauthenticated) + signed ES256
+  # X-Goog-IAP-JWT-Assertion verification enforce defense-in-depth auth.
   app = FastAPI(
       title="SimpleTelecom Buyflow",
       version="2.0.0",
@@ -333,9 +339,7 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
     effective = override if override is not None else settings.force_verify_fail_env
     return effective, settings.force_verify_fail_env, override
 
-  @app.middleware("http")
-  async def add_security_headers(request: Request, call_next: Any) -> Any:
-    response = await call_next(request)
+  def _apply_buyflow_security_headers(response: Any, path: str) -> Any:
     response.headers["Content-Security-Policy"] = STRICT_CSP
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -343,9 +347,24 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
     response.headers["Permissions-Policy"] = (
         "camera=(), microphone=(), geolocation=()"
     )
-    if request.url.path.startswith("/api/"):
+    if path.startswith("/api/"):
       response.headers["Cache-Control"] = "no-store"
     return response
+
+  @app.middleware("http")
+  async def add_security_headers(request: Request, call_next: Any) -> Any:
+    try:
+      iap_ctx = evaluate_request_iap(request)
+      request.state.iap_auth = iap_ctx
+    except PermissionError as exc:
+      denied = JSONResponse(
+          status_code=401,
+          content={"detail": str(exc), "iap_required": True},
+      )
+      return _apply_buyflow_security_headers(denied, request.url.path)
+
+    response = await call_next(request)
+    return _apply_buyflow_security_headers(response, request.url.path)
 
   app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -375,6 +394,13 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
         "verify_fail_mode": verify_fail,
     }
 
+  @app.get("/api/auth/me")
+  async def get_auth_me(request: Request) -> dict[str, Any]:
+    iap_ctx = getattr(request.state, "iap_auth", None)
+    if iap_ctx is not None:
+      return iap_ctx.to_dict()
+    return evaluate_request_iap(request).to_dict()
+
   @app.get("/api/plans")
   async def get_plans() -> dict[str, Any]:
     settings = load_settings()
@@ -386,13 +412,18 @@ def create_app(telemetry_store: TelemetryStore | None = None) -> FastAPI:
   ) -> dict[str, Any]:
     settings = load_settings()
     offline = _is_request_offline(request, settings.offline_default)
+    iap_ctx = getattr(request.state, "iap_auth", None)
     try:
-      return await asyncio.to_thread(
+      ctx = await asyncio.to_thread(
           resolve_release_context,
           project_id=settings.project_id,
           requested_play_id=play_id,
           offline=offline,
       )
+      res = dict(ctx)
+      res["iap_verified"] = bool(iap_ctx and iap_ctx.iap_verified)
+      res["iap_email"] = str(iap_ctx.email if iap_ctx else "")
+      return res
     except ValueError as exc:
       raise HTTPException(status_code=400, detail=str(exc)) from exc
 

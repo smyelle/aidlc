@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from contextlib import asynccontextmanager
 import json
 import logging
 import time
@@ -41,7 +42,9 @@ from control_tower.constants import (
     utc_now_iso,
     validate_identifier,
 )
+from control_tower.iap_auth import evaluate_request_iap
 from control_tower.mcp_client import get_mcp_client
+from control_tower.pubsub_pull import PubSubPullBridge
 from control_tower.seed import seed_demo_state
 from control_tower.sse import SSEBroadcaster
 from control_tower.storage import (
@@ -88,27 +91,53 @@ MAX_PUBSUB_RAW_BODY_BYTES = 256 * 1024
 MAX_PUBSUB_DECODED_BYTES = 128 * 1024
 
 broadcaster = SSEBroadcaster()
+pull_bridge = PubSubPullBridge(broadcaster)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    await pull_bridge.start()
+    try:
+        yield
+    finally:
+        await pull_bridge.stop()
+
+
+def _apply_security_headers(response: Response, path: str) -> Response:
+    response.headers["Content-Security-Policy"] = STRICT_CSP
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if path.startswith("/api/") and path != "/api/events":
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 app = FastAPI(
     title="AI-DLC Stage 00 Control Tower",
     version="1.0.0",
     docs_url=None,
     redoc_url=None,
+    lifespan=_lifespan,
 )
 
 
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next: Any) -> Any:
-    """Apply mandatory strict CSP and security headers on every response."""
+    """Enforce IAP JWT verification (when enabled) and mandatory strict CSP headers."""
+    try:
+        iap_ctx = evaluate_request_iap(request)
+        request.state.iap_auth = iap_ctx
+    except PermissionError as exc:
+        denied = JSONResponse(
+            status_code=401,
+            content={"detail": str(exc), "iap_required": True},
+        )
+        return _apply_security_headers(denied, request.url.path)
+
     response = await call_next(request)
-    response.headers["Content-Security-Policy"] = STRICT_CSP
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    if request.url.path.startswith("/api/") and request.url.path != "/api/events":
-        response.headers.setdefault("Cache-Control", "no-store")
-    return response
+    return _apply_security_headers(response, request.url.path)
 
 
 if STATIC_DIR.exists():
@@ -248,13 +277,25 @@ async def favicon() -> Response:
 
 @app.get("/health")
 @app.get("/healthz")
-async def healthz() -> dict[str, Any]:
+async def healthz(request: Request) -> dict[str, Any]:
     """Liveness and readiness probe (/health for Cloud Run GFE + /healthz alias)."""
+    iap_ctx = getattr(request.state, "iap_auth", None)
     return {
         "status": "ok",
         "service": "control-tower",
         "offline_default": env_offline_default(),
+        "pubsub_pull_active": pull_bridge.is_running,
+        "iap_verified": bool(iap_ctx and iap_ctx.iap_verified),
     }
+
+
+@app.get("/api/auth/me")
+async def api_auth_me(request: Request) -> dict[str, Any]:
+    """Return resolved Cloud Run Identity-Aware Proxy (IAP) identity context."""
+    iap_ctx = getattr(request.state, "iap_auth", None)
+    if iap_ctx is not None:
+        return iap_ctx.to_dict()
+    return evaluate_request_iap(request).to_dict()
 
 
 @app.get("/api/state")
@@ -302,6 +343,11 @@ async def api_fleet(request: Request) -> dict[str, Any]:
     channel = _channel_for(is_offline)
     snapshot = await asyncio.to_thread(get_fleet_snapshot, offline=is_offline)
     snapshot["sse_seq"] = broadcaster.current_seq(channel)
+    iap_ctx = getattr(request.state, "iap_auth", None)
+    snapshot["iap_auth"] = (
+        iap_ctx.to_dict() if iap_ctx is not None else evaluate_request_iap(request).to_dict()
+    )
+    snapshot["pubsub_pull_active"] = pull_bridge.is_running
     return snapshot
 
 

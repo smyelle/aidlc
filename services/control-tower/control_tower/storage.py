@@ -197,16 +197,62 @@ def scan_model_armor_offline(text: str) -> dict[str, Any]:
     }
 
 
+def resolve_gcp_credentials(project_id: str | None = None) -> Any | None:
+    """Return active gcloud CLI credentials when AIDLC_USE_GCLOUD_CLI_AUTH=true on split-ADC dev hosts."""
+    if os.getenv("K_SERVICE", "").strip():
+        return None
+    if os.getenv("AIDLC_USE_GCLOUD_CLI_AUTH", "").strip().lower() not in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    ):
+        return None
+
+    import datetime
+    import subprocess
+    import google.auth.credentials
+
+    quota_proj = project_id or os.getenv("PROJECT_ID", "aidlc-517320").strip() or "aidlc-517320"
+
+    class _GcloudCLICredentials(google.auth.credentials.Credentials):
+        def __init__(self) -> None:
+            super().__init__()
+            self._quota_project_id = quota_proj
+
+        @property
+        def quota_project_id(self) -> str:
+            return self._quota_project_id
+
+        def refresh(self, request: Any) -> None:
+            del request
+            tok = subprocess.check_output(
+                ["gcloud", "auth", "print-access-token", "--quiet"],
+                text=True,
+                timeout=15,
+            ).strip()
+            self.token = tok
+            self.expiry = datetime.datetime.now(datetime.timezone.utc).replace(
+                tzinfo=None
+            ) + datetime.timedelta(minutes=30)
+
+    creds = _GcloudCLICredentials()
+    creds.refresh(None)
+    return creds
+
+
 def scan_model_armor_live(text: str) -> dict[str, Any]:
     """Call live GCP Model Armor REST API (:sanitizeUserPrompt) via ADC."""
     import google.auth
     import google.auth.transport.requests
 
     env = get_runtime_env()
-    credentials, _ = google.auth.default(
-        scopes=["https://www.googleapis.com/auth/cloud-platform"]
-    )
-    credentials.refresh(google.auth.transport.requests.Request())
+    credentials = resolve_gcp_credentials(env["project_id"])
+    if credentials is None:
+        credentials, _ = google.auth.default(
+            scopes=["https://www.googleapis.com/auth/cloud-platform"]
+        )
+        credentials.refresh(google.auth.transport.requests.Request())
 
     region = env["region"]
     url = (
@@ -284,6 +330,7 @@ def score_eval_rubric_live(
             vertexai=True,
             project=env["project_id"],
             location=env["vertex_location"],
+            credentials=resolve_gcp_credentials(env["project_id"]),
             http_options=types.HttpOptions(timeout=15000),
         )
         prompt = (
@@ -628,7 +675,10 @@ class LiveGCPBackend:
         if self._firestore is None:
             from google.cloud import firestore
 
-            self._firestore = firestore.Client(project=self.env["project_id"])
+            self._firestore = firestore.Client(
+                project=self.env["project_id"],
+                credentials=resolve_gcp_credentials(self.env["project_id"]),
+            )
         return self._firestore
 
     @property
@@ -636,7 +686,10 @@ class LiveGCPBackend:
         if self._storage is None:
             from google.cloud import storage
 
-            self._storage = storage.Client(project=self.env["project_id"])
+            self._storage = storage.Client(
+                project=self.env["project_id"],
+                credentials=resolve_gcp_credentials(self.env["project_id"]),
+            )
         return self._storage
 
     @property
@@ -644,7 +697,10 @@ class LiveGCPBackend:
         if self._bigquery is None:
             from google.cloud import bigquery
 
-            self._bigquery = bigquery.Client(project=self.env["project_id"])
+            self._bigquery = bigquery.Client(
+                project=self.env["project_id"],
+                credentials=resolve_gcp_credentials(self.env["project_id"]),
+            )
         return self._bigquery
 
     @property
@@ -652,7 +708,9 @@ class LiveGCPBackend:
         if self._publisher is None:
             from google.cloud import pubsub_v1
 
-            self._publisher = pubsub_v1.PublisherClient()
+            self._publisher = pubsub_v1.PublisherClient(
+                credentials=resolve_gcp_credentials(self.env["project_id"])
+            )
         return self._publisher
 
     def _validated_bq_table(self, table_name: str) -> str:
@@ -3798,6 +3856,15 @@ def create_workflow_local(
             cfg = default_stage_config(s_key)
             if s_key == "01_DISCOVER":
                 cfg["intake_id"] = resolved_intake
+                disc_lbl = (
+                    f"{int(discount_val)}"
+                    if float(discount_val).is_integer()
+                    else f"{discount_val:.2f}"
+                )
+                cfg["discovery_hypothesis"] = (
+                    f"Surface ${disc_lbl}/mo ({term_val}-mo) Bundle Auto-Pay savings "
+                    f"upfront to cut Step 3 drop-off"
+                )
             elif s_key == "02_DEFINE":
                 cfg["track"] = norm_track
                 cfg["promo_discount_usd"] = discount_val

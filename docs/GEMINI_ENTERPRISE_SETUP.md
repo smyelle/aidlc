@@ -20,10 +20,10 @@ All endpoints and identities below are live and verified in Argolis project `aid
 | **Health Check URL (IAM-Authenticated)** | `https://aidlc-mcp-server-1076501109559.us-central1.run.app/health` |
 | **Gemini Enterprise / Discovery Engine Service Agent** | `service-1076501109559@gcp-sa-discoveryengine.iam.gserviceaccount.com` |
 | **Gemini Enterprise App ID (`global`, Sobi)** | `global-gemini-enterprise` (`sobi: ON`, `skills: ON`, `canvas: ON`) |
-| **Gemini Enterprise Web App URL** | `https://business.gemini.google/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9` *(alternate: `https://vertexaisearch.cloud.google.com/home/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9`)* |
+| **Gemini Enterprise Web App URL** | `https://enterprise.gemini.google.com/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9/?hl=en_US` |
 | **Play 1 Knowledge Data Store (`3/3` docs)** | `simpletelecom-play1-knowledge` (`gs://aidlc-517320-aidlc-artifacts/knowledge/play1/`) |
 | **Agent Registry MCP Server (`global` & `us-central1`)** | `projects/aidlc-517320/locations/global/mcpServers/agentregistry-00000000-0000-0000-ee99-015c6626b9cf` *(native Cloud Run `--functional-type=mcp-server` projection in `us-central1`)* |
-| **Custom MCP Data Connector (`ACTIVE`, 6/6 actions enabled)** | `aidlc-mcp-server-collection` (`aidlc-mcp-server-collection_mcp_data`) |
+| **Custom MCP Data Connector (`ACTIVE`, 9/9 actions enabled)** | `aidlc-mcp-server-collection` (`aidlc-mcp-server-collection_mcp_data` / `aidlc-mcp-sobi`) |
 | **Sobi Universal Gemini Agent** | `projects/1076501109559/locations/global/agents/agent-15484952299080755365` (SPIFFE Identity + `agent-egress-policy` + 6 active Service Extension bindings) |
 | **Versioned Artifact Bucket (`Context Steward`)** | `gs://aidlc-517320-aidlc-artifacts` |
 | **BigQuery Telemetry Dataset** | `aidlc-517320:aidlc_telemetry` (`stage_events`, `gate_decisions`, `eval_scores`, `dora_metrics`) |
@@ -84,7 +84,7 @@ curl -s -o /dev/null -w "Unauthenticated HTTP status: %{http_code}\n" "${MCP_URL
 ID_TOKEN="$(gcloud auth print-identity-token --audiences="${MCP_URL}")"
 curl -sf -H "Authorization: Bearer ${ID_TOKEN}" "${MCP_URL}/health" | python3 -m json.tool
 
-# Confirm Streamable HTTP MCP JSON-RPC tools/list discovers all 6 tools
+# Confirm Streamable HTTP MCP JSON-RPC tools/list discovers all 9 tools
 curl -sf -X POST "${MCP_URL}/mcp" \
   -H "Authorization: Bearer ${ID_TOKEN}" \
   -H "Content-Type: application/json" \
@@ -167,7 +167,7 @@ Connect **Gemini Enterprise** directly to your live IAM-authenticated Cloud Run 
 
 ---
 
-## 5. Step 4 — Exact JSON Schemas for All 6 MCP Tools
+## 5. Step 4 — Exact JSON Schemas for All 9 MCP Tools
 
 These schemas match the deployed FastMCP definitions in `services/aidlc-mcp-server/aidlc_mcp/app.py` and `tools.py` verbatim. (If your console environment asks for manual tool schema registration or Workflow Builder action bindings, use the exact JSON definitions below.)
 
@@ -472,7 +472,7 @@ Mandatory Rules:
 
 ### 6.2 Live Demo Prompt 1 — Product Manager Originates a New `WF-*` Instance & Publishes PRD (`UJ-1` & `UJ-2`)
 
-Paste this prompt into **Gemini Enterprise** while keeping **Stage 00 Control Tower v3** open side-by-side (`http://127.0.0.1:8081` via `gcloud run services proxy`):
+Paste this prompt into **Gemini Enterprise** (`https://enterprise.gemini.google.com/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9/?hl=en_US`) while keeping **Stage 00 Control Tower v3** open side-by-side (`https://control-tower-1076501109559.us-central1.run.app` via Direct Cloud Run IAP SSO):
 
 ```text
 Act as Maya Chen, SimpleTelecom Product Manager.
@@ -509,7 +509,7 @@ Act as Maya Chen, SimpleTelecom Product Manager.
 ---
 
 ### 6.5 Executive Closeout Beat — 4-Layer Security, VDG Goldens & Q1 2027 MVP Path
-After running Prompts 1–3 above, connect Demo 2 directly back to Stage 00 Control Tower (`http://127.0.0.1:8081`) and `docs/DEMO_RUNBOOK.md` §6B:
+After running Prompts 1–3 above, connect Demo 2 directly back to Stage 00 Control Tower (`https://control-tower-1076501109559.us-central1.run.app`) -> click **`L1–L4, VDG & Q1 MVP`** and `docs/DEMO_RUNBOOK.md` §7:
 1. Show how **Demo 2 (Gemini Enterprise)** feeds **L3 Runtime Defense** (**Model Armor** + IAM-authenticated **Agent Registry MCP**), while **Demo 3 (Google Antigravity)** enforces **L1 Local Harness**, **L2 Elephant-Goldfish PR Review + VDG Goldens**, and **L4 AVDH Pre-Prod Red Teaming**.
 2. Highlight the **6-to-8 week Q1 2027 MVP path**: start with 1 scoped journey (`STANDARD` track, `SHADOW -> ASSIST` graduation), measure idea-to-live-test cycle time and VDG golden pass rates in BigQuery `aidlc_telemetry`, and clear formal L1–L4 InfoSec sign-off before scaling.
 

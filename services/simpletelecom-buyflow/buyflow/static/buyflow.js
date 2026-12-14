@@ -25,6 +25,9 @@
     playId: "P1-BUYFLOW-001",
     promoDiscountUsd: null,
     promoTermMonths: null,
+    effectivePromoDiscountUsd: 25,
+    effectivePromoTermMonths: 24,
+    verifyFailMode: false,
     changeTicketId: "CHG-2026-4100",
     lastQuote: null,
   };
@@ -62,6 +65,71 @@
     const autopayCard = document.querySelector("[data-testid='autopay-card']");
     if (autopayCard) {
       autopayCard.classList.toggle("is-active", state.autopayEnabled);
+    }
+  }
+
+  function applyDynamicPromoCopy() {
+    const total = Number(state.effectivePromoDiscountUsd ?? 25);
+    const term = Number(state.effectivePromoTermMonths ?? 24);
+    const autopay = Math.min(10, total);
+    const bonus = Math.max(0, total - autopay);
+    const totalFmt = Number.isInteger(total) ? String(total) : total.toFixed(2);
+    const autopayFmt = autopay.toFixed(2);
+    const bonusShort = Number.isInteger(bonus) ? String(bonus) : bonus.toFixed(2);
+    const bonusFmt = bonus.toFixed(2);
+
+    const savingsTag = getEl("addons-savings-tag");
+    if (savingsTag) {
+      savingsTag.textContent = "Save up to $" + totalFmt + "/mo";
+    }
+    const mobileDesc = getEl("mobile-addon-desc");
+    if (mobileDesc) {
+      mobileDesc.textContent =
+        bonus > 0
+          ? "Unlimited 5G talk, text, and nationwide data on SimpleTelecom Mobile. Pair with Auto-Pay to unlock the $" +
+            bonusShort +
+            "/mo Bundle bonus."
+          : "Unlimited 5G talk, text, and nationwide data on SimpleTelecom Mobile. Pair with Paperless Auto-Pay for monthly broadband savings.";
+    }
+    const autopayPill = getEl("autopay-savings-pill");
+    if (autopayPill) {
+      autopayPill.textContent =
+        bonus > 0
+          ? "-$" + autopayFmt + "/mo (+$" + bonusShort + " Bundle bonus)"
+          : "-$" + autopayFmt + "/mo Auto-Pay";
+    }
+    const autopayDesc = getEl("autopay-addon-desc");
+    if (autopayDesc) {
+      autopayDesc.textContent =
+        bonus > 0
+          ? "Automatic monthly payment saves $" +
+            autopayFmt +
+            "/mo on broadband and unlocks an extra $" +
+            bonusFmt +
+            "/mo when bundled with Unlimited 5G Mobile."
+          : "Automatic monthly payment saves $" + autopayFmt + "/mo on your monthly broadband plan.";
+    }
+    const termFootnote = getEl("quote-term-footnote");
+    if (termFootnote) {
+      termFootnote.textContent =
+        "Taxes & regulatory fees excluded · " + term + "-mo promo lock";
+    }
+  }
+
+  function renderVerifyHealthUi(failed) {
+    state.verifyFailMode = Boolean(failed);
+    const verifyBadge = getEl("verify-health-badge");
+    if (verifyBadge) {
+      verifyBadge.classList.toggle("badge-pass", !state.verifyFailMode);
+      verifyBadge.classList.toggle("badge-fail", state.verifyFailMode);
+      verifyBadge.textContent = state.verifyFailMode ? "Verify: FAIL" : "Verify: PASS";
+    }
+    const toggleBtn = getEl("toggle-verify-fail-btn");
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("is-fail-active", state.verifyFailMode);
+      toggleBtn.textContent = state.verifyFailMode
+        ? "Restore Verify PASS"
+        : "Simulate Verify Fail";
     }
   }
 
@@ -206,7 +274,11 @@
 
       const orderSpan = document.createElement("span");
       orderSpan.className = "mono-val";
-      orderSpan.textContent = (evt.order_id || "ORDER") + " · " + (evt.plan_id || "");
+      orderSpan.textContent =
+        (evt.order_id || "ORDER") +
+        " · " +
+        (evt.plan_id || "") +
+        (evt.play_id ? " · " + evt.play_id : "");
 
       const totalSpan = document.createElement("span");
       totalSpan.textContent = formatMoney(evt.monthly_total) + "/mo";
@@ -259,13 +331,7 @@
         versionBadge.textContent = "Buyflow " + health.version;
       }
 
-      const verifyBadge = getEl("verify-health-badge");
-      if (verifyBadge) {
-        const failed = Boolean(health.verify_fail_mode);
-        verifyBadge.classList.toggle("badge-pass", !failed);
-        verifyBadge.classList.toggle("badge-fail", failed);
-        verifyBadge.textContent = failed ? "Verify: FAIL" : "Verify: PASS";
-      }
+      renderVerifyHealthUi(Boolean(health.verify_fail_mode));
     } catch (_err) {
       // Non-blocking health badge refresh
     }
@@ -486,6 +552,57 @@
       checkoutForm.addEventListener("submit", handleCheckoutSubmit);
     }
 
+    const prefillCustomer = (fullName, emailAddr) => {
+      const nameInput = getEl("customer-name");
+      const emailInput = getEl("customer-email");
+      if (nameInput) {
+        nameInput.value = fullName;
+        nameInput.removeAttribute("aria-invalid");
+        nameInput.classList.remove("user-invalid-fallback");
+      }
+      if (emailInput) {
+        emailInput.value = emailAddr;
+        emailInput.removeAttribute("aria-invalid");
+        emailInput.classList.remove("user-invalid-fallback");
+      }
+      showFormError("");
+    };
+
+    const prefillAlex = getEl("prefill-alex-btn");
+    if (prefillAlex) {
+      prefillAlex.addEventListener("click", () => {
+        prefillCustomer("Alex Rivera", "alex.rivera@simpletelecom.com");
+      });
+    }
+    const prefillPriya = getEl("prefill-priya-btn");
+    if (prefillPriya) {
+      prefillPriya.addEventListener("click", () => {
+        prefillCustomer("Priya Nair", "priya.nair@simpletelecom.com");
+      });
+    }
+
+    const toggleVerifyBtn = getEl("toggle-verify-fail-btn");
+    if (toggleVerifyBtn) {
+      toggleVerifyBtn.addEventListener("click", async () => {
+        toggleVerifyBtn.disabled = true;
+        try {
+          const resp = await fetch("/api/verify/toggle-failure", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: !state.verifyFailMode }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            renderVerifyHealthUi(Boolean(data.verify_fail_mode));
+          }
+        } catch (_err) {
+          // Non-blocking toggle error
+        } finally {
+          toggleVerifyBtn.disabled = false;
+        }
+      });
+    }
+
     const newOrderBtn = getEl("new-order-btn");
     if (newOrderBtn) {
       newOrderBtn.addEventListener("click", () => {
@@ -523,13 +640,18 @@
       if (ctx.play_id) {
         state.playId = ctx.play_id;
       }
-      if (typeof ctx.promo_discount_usd === "number" && ctx.promo_discount_usd !== 25) {
-        state.promoDiscountUsd = ctx.promo_discount_usd;
+      if (typeof ctx.promo_discount_usd === "number") {
+        state.effectivePromoDiscountUsd = ctx.promo_discount_usd;
+        state.promoDiscountUsd =
+          ctx.promo_discount_usd !== 25 ? ctx.promo_discount_usd : null;
       }
-      if (typeof ctx.promo_term_months === "number" && ctx.promo_term_months !== 24) {
-        state.promoTermMonths = ctx.promo_term_months;
+      if (typeof ctx.promo_term_months === "number") {
+        state.effectivePromoTermMonths = ctx.promo_term_months;
+        state.promoTermMonths =
+          ctx.promo_term_months !== 24 ? ctx.promo_term_months : null;
       }
       state.changeTicketId = ctx.change_ticket_id || "CHG-2026-4100";
+      applyDynamicPromoCopy();
       const relBadge = getEl("governed-release-badge");
       if (relBadge) {
         const disc = Number(ctx.promo_discount_usd ?? 25).toFixed(0);

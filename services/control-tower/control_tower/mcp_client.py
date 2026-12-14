@@ -28,10 +28,24 @@ logger = logging.getLogger(__name__)
 
 def fetch_oidc_id_token(audience: str) -> str:
     """Mint a Google OIDC ID token (NOT an OAuth access token) for Cloud Run IAM."""
+    import os
+    import subprocess
     from google.auth.transport.requests import Request
     from google.oauth2 import id_token
 
-    return str(id_token.fetch_id_token(Request(), audience=audience))
+    try:
+        return str(id_token.fetch_id_token(Request(), audience=audience))
+    except Exception:
+        if os.getenv("K_SERVICE", "").strip():
+            raise
+        tok = subprocess.check_output(
+            ["gcloud", "auth", "print-identity-token", "--quiet"],
+            text=True,
+            timeout=15,
+        ).strip()
+        if not tok:
+            raise
+        return tok
 
 
 class MCPServerClient:

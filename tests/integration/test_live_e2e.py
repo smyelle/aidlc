@@ -30,7 +30,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from pathlib import Path
+import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -41,23 +44,28 @@ import httpx
 import pytest
 
 PROJECT_ID = os.getenv("PROJECT_ID", "aidlc-517320")
+PROJECT_NUMBER = os.getenv("PROJECT_NUMBER", "1076501109559")
 REGION = os.getenv("REGION", "us-central1")
 ARTIFACT_BUCKET = os.getenv("ARTIFACT_BUCKET", f"{PROJECT_ID}-aidlc-artifacts")
 BQ_DATASET = os.getenv("BQ_DATASET", "aidlc_telemetry")
 PLAY_ID = "P1-BUYFLOW-001"
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 MCP_SERVER_URL = os.getenv(
     "MCP_SERVER_URL",
-    "https://aidlc-mcp-server-1076501109559.us-central1.run.app",
+    f"https://aidlc-mcp-server-{PROJECT_NUMBER}.{REGION}.run.app",
 ).rstrip("/")
-TOWER_URL = os.getenv(
+CLOUD_RUN_TOWER_URL = os.getenv(
     "TOWER_URL",
-    "https://control-tower-66ssbqkdfq-uc.a.run.app",
+    f"https://control-tower-{PROJECT_NUMBER}.{REGION}.run.app",
 ).rstrip("/")
-BUYFLOW_URL = os.getenv(
+CLOUD_RUN_BUYFLOW_URL = os.getenv(
     "BUYFLOW_URL",
-    "https://simpletelecom-buyflow-1076501109559.us-central1.run.app",
+    f"https://simpletelecom-buyflow-{PROJECT_NUMBER}.{REGION}.run.app",
 ).rstrip("/")
+
+TOWER_URL = CLOUD_RUN_TOWER_URL
+BUYFLOW_URL = CLOUD_RUN_BUYFLOW_URL
 
 HTTP_TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 
@@ -252,18 +260,123 @@ def access_token() -> str:
     return _gcloud_token("access")
 
 
+def _pick_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _wait_local_health(base_url: str, proc: subprocess.Popen[bytes], timeout_s: float = 35.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            err = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            raise RuntimeError(f"Local live-GCP gateway exited early (rc={proc.returncode}): {err}")
+        try:
+            r = httpx.get(f"{base_url}/health", timeout=2.0)
+            if r.status_code == 200:
+                return
+        except Exception:
+            pass
+        time.sleep(0.3)
+    raise TimeoutError(f"Local live-GCP gateway {base_url} did not become healthy in {timeout_s}s")
+
+
 @pytest.fixture(scope="module")
 def authed_headers(id_token: str) -> dict[str, str]:
-    """Authorization headers for IAM-authenticated Cloud Run calls."""
+    """Authorization headers for IAM-authenticated MCP and IAP-simulated local gateways."""
     return {
         "Authorization": f"Bearer {id_token}",
         "Content-Type": "application/json",
+        "X-Goog-Authenticated-User-Email": "accounts.google.com:admin@scottmyelle.altostrat.com",
     }
 
 
 @pytest.fixture(scope="module", autouse=True)
-def reset_live_state_after_suite(authed_headers: dict[str, str]):
-    """Ensure clean Play 1 demo baseline and healthy Buyflow after live E2E runs."""
+def live_iap_gateways():
+    """When Cloud Run services enforce Direct IAP (--iap), run live-GCP gateways for API/SSE E2E."""
+    global TOWER_URL, BUYFLOW_URL
+    probe = httpx.get(f"{CLOUD_RUN_TOWER_URL}/", follow_redirects=False, timeout=15.0)
+    iap_active = probe.headers.get("x-goog-iap-generated-response", "").lower() == "true"
+    if not iap_active:
+        yield
+        return
+
+    tower_port = _pick_free_port()
+    buyflow_port = _pick_free_port()
+    ephem_suffix = f"ephem-livee2e-{uuid.uuid4().hex[:8]}"
+    base_env = dict(os.environ)
+    base_env.update(
+        {
+            "PROJECT_ID": PROJECT_ID,
+            "REGION": REGION,
+            "VERTEX_LOCATION": "global",
+            "CLAUDE_REGION": "global",
+            "ARTIFACT_BUCKET": ARTIFACT_BUCKET,
+            "BQ_DATASET": BQ_DATASET,
+            "MODEL_ARMOR_TEMPLATE": "aidlc-policy-guard",
+            "MCP_SERVER_URL": MCP_SERVER_URL,
+            "BUYFLOW_URL": f"http://127.0.0.1:{buyflow_port}",
+            "AIDLC_OFFLINE": "false",
+            "AIDLC_USE_GCLOUD_CLI_AUTH": "true",
+            "IAP_ENFORCE_JWT": "false",
+            "PUBSUB_PULL_ENABLED": "true",
+            "PUBSUB_SUBSCRIPTION_SUFFIX": ephem_suffix,
+        }
+    )
+
+    tower_env = dict(base_env, PYTHONPATH=str(REPO_ROOT / "services" / "control-tower"))
+    buyflow_env = dict(base_env, PYTHONPATH=str(REPO_ROOT / "services" / "simpletelecom-buyflow"))
+
+    p_buyflow = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "buyflow.app:create_app",
+            "--factory",
+            "--host=127.0.0.1",
+            f"--port={buyflow_port}",
+            "--log-level=warning",
+        ],
+        env=buyflow_env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    p_tower = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "control_tower.app:app",
+            "--host=127.0.0.1",
+            f"--port={tower_port}",
+            "--log-level=warning",
+        ],
+        env=tower_env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        _wait_local_health(f"http://127.0.0.1:{buyflow_port}", p_buyflow)
+        _wait_local_health(f"http://127.0.0.1:{tower_port}", p_tower)
+        TOWER_URL = f"http://127.0.0.1:{tower_port}"
+        BUYFLOW_URL = f"http://127.0.0.1:{buyflow_port}"
+        yield
+    finally:
+        for proc in (p_tower, p_buyflow):
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except Exception:
+                    proc.kill()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def reset_live_state_after_suite(live_iap_gateways: Any, authed_headers: dict[str, str]):
+    """Ensure clean 4-instance SimpleTelecom baseline and healthy Buyflow after live E2E runs."""
+    del live_iap_gateways
     yield
     try:
         httpx.post(
@@ -276,8 +389,9 @@ def reset_live_state_after_suite(authed_headers: dict[str, str]):
         pass
     try:
         httpx.post(
-            f"{TOWER_URL}/api/demo/reset",
+            f"{TOWER_URL}/api/demo/hard-reset",
             headers=authed_headers,
+            json={"confirm": "HARD_RESET"},
             timeout=HTTP_TIMEOUT,
         )
     except Exception:
@@ -286,40 +400,119 @@ def reset_live_state_after_suite(authed_headers: dict[str, str]):
 
 def _reset_demo_state(authed_headers: dict[str, str]) -> dict[str, Any]:
     resp = httpx.post(
-        f"{TOWER_URL}/api/demo/reset",
+        f"{TOWER_URL}/api/demo/hard-reset",
         headers=authed_headers,
+        json={"confirm": "HARD_RESET"},
         timeout=HTTP_TIMEOUT,
     )
-    assert resp.status_code == 200, f"Demo reset failed: {resp.status_code} {resp.text}"
+    assert resp.status_code == 200, f"Demo hard-reset failed: {resp.status_code} {resp.text}"
     body = resp.json()
-    assert body["status"] == "RESET"
+    assert body["status"] == "HARD_RESET"
     return body
 
 
 # ---------------------------------------------------------------------------
-# Security Gate: Unauthenticated Requests Blocked on All 3 Cloud Run Services
+# Security Gate: Unauthenticated & Raw-Token Requests Blocked by IAM / Cloud Run IAP
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "service_name,base_url",
+    "service_name,base_url,expect_iap",
     [
-        ("aidlc-mcp-server", MCP_SERVER_URL),
-        ("control-tower", TOWER_URL),
-        ("simpletelecom-buyflow", BUYFLOW_URL),
+        ("aidlc-mcp-server", MCP_SERVER_URL, False),
+        ("control-tower", CLOUD_RUN_TOWER_URL, True),
+        ("simpletelecom-buyflow", CLOUD_RUN_BUYFLOW_URL, True),
     ],
 )
-def test_unauthenticated_access_blocked(service_name: str, base_url: str) -> None:
-    """All 3 Cloud Run services MUST reject unauthenticated HTTP requests (401/403)."""
-    resp = httpx.get(f"{base_url}/health", timeout=HTTP_TIMEOUT)
-    assert resp.status_code in (401, 403), (
-        f"{service_name} allowed unauthenticated GET /health: "
-        f"status={resp.status_code}, body={resp.text[:200]}"
-    )
+def test_unauthenticated_access_blocked(
+    service_name: str, base_url: str, expect_iap: bool
+) -> None:
+    """All 3 Cloud Run services MUST block unauthenticated external HTTP requests."""
+    resp = httpx.get(f"{base_url}/", follow_redirects=False, timeout=HTTP_TIMEOUT)
+    if expect_iap:
+        assert resp.status_code in (302, 401, 403), (
+            f"{service_name} allowed unauthenticated GET /: status={resp.status_code}"
+        )
+        assert resp.headers.get("x-goog-iap-generated-response", "").lower() == "true", (
+            f"Expected IAP front-door header on {service_name}, got headers={dict(resp.headers)}"
+        )
+        if resp.status_code == 302:
+            assert "accounts.google.com/o/oauth2" in resp.headers.get("location", "")
+    else:
+        resp_health = httpx.get(f"{base_url}/health", follow_redirects=False, timeout=HTTP_TIMEOUT)
+        assert resp_health.status_code in (401, 403), (
+            f"{service_name} allowed unauthenticated GET /health: status={resp_health.status_code}"
+        )
+
+
+def test_cloud_run_iap_policy_and_cli_token_non_bypass(id_token: str) -> None:
+    """Verify Direct Cloud Run IAP (--iap) IAM policies and confirm raw CLI OIDC tokens cannot bypass IAP."""
+    for svc_name, cr_url in (
+        ("control-tower", CLOUD_RUN_TOWER_URL),
+        ("simpletelecom-buyflow", CLOUD_RUN_BUYFLOW_URL),
+    ):
+        # Raw Cloud Run CLI OIDC token MUST still be intercepted by IAP (302/401)
+        bypass_attempt = httpx.get(
+            f"{cr_url}/api/auth/me",
+            headers={"Authorization": f"Bearer {id_token}"},
+            follow_redirects=False,
+            timeout=HTTP_TIMEOUT,
+        )
+        assert bypass_attempt.status_code in (302, 401, 403)
+        assert bypass_attempt.headers.get("x-goog-iap-generated-response", "").lower() == "true"
+
+        desc = subprocess.run(
+            [
+                "gcloud",
+                "run",
+                "services",
+                "describe",
+                svc_name,
+                f"--project={PROJECT_ID}",
+                f"--region={REGION}",
+                "--format=json",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        svc_meta = json.loads(desc.stdout).get("metadata", {}).get("annotations", {})
+        assert svc_meta.get("run.googleapis.com/iap-enabled") == "true", (
+            f"Expected run.googleapis.com/iap-enabled=true on {svc_name}, got {svc_meta}"
+        )
+
+        iap_pol_proc = subprocess.run(
+            [
+                "gcloud",
+                "iap",
+                "web",
+                "get-iam-policy",
+                f"--project={PROJECT_ID}",
+                "--resource-type=cloud-run",
+                f"--service={svc_name}",
+                f"--region={REGION}",
+                "--format=json",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        bindings = json.loads(iap_pol_proc.stdout).get("bindings", [])
+        accessor_members = {
+            m
+            for b in bindings
+            if b.get("role") == "roles/iap.httpsResourceAccessor"
+            for m in b.get("members", [])
+        }
+        assert "user:admin@scottmyelle.altostrat.com" in accessor_members
+        assert "allUsers" not in accessor_members
+        assert "allAuthenticatedUsers" not in accessor_members
 
 
 def test_authenticated_health_checks(authed_headers: dict[str, str]) -> None:
-    """All 3 Cloud Run services respond 200 OK to IAM-authenticated /health."""
+    """MCP server and live-GCP IAP gateways respond 200 OK on /health."""
     for expected_service, base_url in (
         ("aidlc-mcp-server", MCP_SERVER_URL),
         ("control-tower", TOWER_URL),
@@ -801,7 +994,7 @@ def test_uj4_verify_circuit_breaker_p0_hotfix_and_pubsub_push(
                         elif event_name == "aidlc_event":
                             try:
                                 parsed = json.loads(raw_data)
-                                if parsed.get("source") == "pubsub_push":
+                                if parsed.get("source") in ("pubsub_push", "pubsub_pull"):
                                     received_pubsub_events.append(parsed)
                             except json.JSONDecodeError:
                                 pass
@@ -908,10 +1101,10 @@ def test_uj4_verify_circuit_breaker_p0_hotfix_and_pubsub_push(
 
         assert any(
             ev.get("event_type") in ("VERIFY_RETRY", "CIRCUIT_BREAKER_OPEN", "P0_HOTFIX_TRIGGERED")
-            and ev.get("source") == "pubsub_push"
+            and ev.get("source") in ("pubsub_push", "pubsub_pull")
             for ev in received_pubsub_events
         ), (
-            "Expected live Pub/Sub OIDC push delivery to Control Tower SSE stream "
+            "Expected live Pub/Sub delivery to Control Tower SSE stream "
             f"(received={received_pubsub_events})"
         )
     finally:

@@ -662,3 +662,73 @@ def test_release_context_canary_and_governed_promo_checkout(
   chk = r_chk.json()
   assert chk["play_id"] == "WF-20261213-007"
   assert chk["quote"]["total_discount"] == 30.0
+
+
+def test_buyflow_iap_es256_jwt_verification_and_fail_closed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  import time
+  from cryptography.hazmat.primitives import serialization
+  from cryptography.hazmat.primitives.asymmetric import ec
+  from google.auth import jwt as google_jwt
+  from google.auth.crypt import es256
+  from google.oauth2 import id_token
+  import buyflow.iap_auth as buyflow_iap_mod
+
+  expected_aud = (
+      "/projects/1076501109559/locations/us-central1/services/simpletelecom-buyflow"
+  )
+  priv = ec.generate_private_key(ec.SECP256R1())
+  pub_pem = priv.public_key().public_bytes(
+      serialization.Encoding.PEM,
+      serialization.PublicFormat.SubjectPublicKeyInfo,
+  ).decode("utf-8")
+  priv_pem = priv.private_bytes(
+      serialization.Encoding.PEM,
+      serialization.PrivateFormat.PKCS8,
+      serialization.NoEncryption(),
+  )
+  signer = es256.ES256Signer.from_string(priv_pem, key_id="bf-iap-k1")
+  certs_bytes = json.dumps({"bf-iap-k1": pub_pem}).encode("utf-8")
+
+  class _FakeCertsResp:
+    status = 200
+    data = certs_bytes
+    headers = {"cache-control": "max-age=3600"}
+
+  def _patched_verify(tok: str, aud: str, **_kw: Any) -> dict[str, Any]:
+    claims = id_token.verify_token(
+        tok,
+        lambda url, method="GET", **kw: _FakeCertsResp(),
+        audience=aud,
+        certs_url="https://www.gstatic.com/iap/verify/public_key",
+    )
+    if claims.get("iss") != "https://cloud.google.com/iap":
+      raise ValueError("Invalid issuer")
+    return dict(claims)
+
+  monkeypatch.setattr(buyflow_iap_mod, "verify_iap_jwt", _patched_verify)
+  monkeypatch.setenv("IAP_ENFORCE_JWT", "true")
+  monkeypatch.setenv("IAP_EXPECTED_AUDIENCE", expected_aud)
+
+  r_unauth = client.get("/api/plans", headers={"X-Forwarded-For": "198.51.100.9"})
+  assert r_unauth.status_code == 401
+  assert r_unauth.json()["iap_required"] is True
+
+  now = int(time.time())
+  valid_tok = google_jwt.encode(
+      signer,
+      {
+          "iss": "https://cloud.google.com/iap",
+          "aud": expected_aud,
+          "email": "admin@scottmyelle.altostrat.com",
+          "sub": "accounts.google.com:123",
+          "iat": now - 5,
+          "exp": now + 300,
+      },
+  ).decode("utf-8")
+  r_me = client.get("/api/auth/me", headers={"X-Goog-IAP-JWT-Assertion": valid_tok})
+  assert r_me.status_code == 200
+  assert r_me.json()["iap_verified"] is True
+  assert r_me.json()["email"] == "admin@scottmyelle.altostrat.com"
+

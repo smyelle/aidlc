@@ -2148,6 +2148,15 @@ def create_workflow_instance(
             cfg = default_stage_config(stage_key)
             if stage_key == "01_DISCOVER":
                 cfg["intake_id"] = resolved_intake
+                disc_lbl = (
+                    f"{int(discount_val)}"
+                    if float(discount_val).is_integer()
+                    else f"{discount_val:.2f}"
+                )
+                cfg["discovery_hypothesis"] = (
+                    f"Surface ${disc_lbl}/mo ({term_val}-mo) Bundle Auto-Pay savings "
+                    f"upfront to cut Step 3 drop-off"
+                )
             elif stage_key == "02_DEFINE":
                 cfg["track"] = norm_track
                 cfg["promo_discount_usd"] = discount_val
