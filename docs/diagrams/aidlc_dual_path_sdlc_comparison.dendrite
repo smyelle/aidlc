@@ -48,7 +48,7 @@ Style @HeroCard {
 Zone @DualPathRoot {
   style: @RootFrame
   title: "Google Cloud"
-  subtitle: "Stitched 3rd-Party Silos vs. Unified Gemini Platform AI-DLC"
+  subtitle: "Stitched 3rd-Party Silos vs. Unified Gemini platform AI-DLC"
   icon: "GoogleCloud"
   layout: matrix
   cols: 2
@@ -75,7 +75,7 @@ Zone @DualPathRoot {
     subtitle: "Zero-Retype & Smart Tracks"
     layout: column
     gap: 36
-    [ge_steward: "Gemini Enterprise" | "SHA-256 Contracts"] { style: @HeroCard, icon: "Gemini" }
+    [ge_steward: "Gemini for business" | "SHA-256 Contracts"] { style: @HeroCard, icon: "Gemini" }
     [agy_sdd: "Google Antigravity" | "Goldfish & 15 VDG"] { style: @HeroCard, icon: "CloudRun" }
     [tower_gates: "Right-Sized Gates" | "1, 4, or 7 Gates"] { style: @HeroCard, icon: "IdentityAwareProxy" }
   }

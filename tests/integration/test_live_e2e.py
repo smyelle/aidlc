@@ -20,7 +20,7 @@ on project `aidlc-517320` (`us-central1`):
   - control-tower
   - simpletelecom-buyflow
 
-Asserts real GCP persistence across versioned GCS, Firestore Native, BigQuery
+Asserts real Google Cloud persistence across versioned GCS, Firestore Native, BigQuery
 (`aidlc_telemetry.{stage_events,gate_decisions,eval_scores,dora_metrics}`),
 Pub/Sub OIDC push delivery to Control Tower SSE, and real Model Armor blocking.
 """
@@ -77,7 +77,7 @@ EXPECTED_ELIGIBILITY_COPY = (
 
 
 def _gcloud_token(token_type: str) -> str:
-    """Fetch an Argolis identity or access token via active gcloud CLI auth."""
+    """Fetch a Google Cloud sandbox identity or access token via active gcloud CLI auth."""
     cmd = ["gcloud", "auth", f"print-{token_type}-token"]
     proc = subprocess.run(
         cmd,
@@ -271,7 +271,7 @@ def _wait_local_health(base_url: str, proc: subprocess.Popen[bytes], timeout_s: 
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             err = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-            raise RuntimeError(f"Local live-GCP gateway exited early (rc={proc.returncode}): {err}")
+            raise RuntimeError(f"Local live Google Cloud gateway exited early (rc={proc.returncode}): {err}")
         try:
             r = httpx.get(f"{base_url}/health", timeout=2.0)
             if r.status_code == 200:
@@ -279,7 +279,7 @@ def _wait_local_health(base_url: str, proc: subprocess.Popen[bytes], timeout_s: 
         except Exception:
             pass
         time.sleep(0.3)
-    raise TimeoutError(f"Local live-GCP gateway {base_url} did not become healthy in {timeout_s}s")
+    raise TimeoutError(f"Local live Google Cloud gateway {base_url} did not become healthy in {timeout_s}s")
 
 
 @pytest.fixture(scope="module")
@@ -294,7 +294,7 @@ def authed_headers(id_token: str) -> dict[str, str]:
 
 @pytest.fixture(scope="module", autouse=True)
 def live_iap_gateways():
-    """When Cloud Run services enforce Direct IAP (--iap), run live-GCP gateways for API/SSE E2E."""
+    """When Cloud Run services enforce Direct IAP (--iap), run live Google Cloud gateways for API/SSE E2E."""
     global TOWER_URL, BUYFLOW_URL
     probe = httpx.get(f"{CLOUD_RUN_TOWER_URL}/", follow_redirects=False, timeout=15.0)
     iap_active = probe.headers.get("x-goog-iap-generated-response", "").lower() == "true"
@@ -512,7 +512,7 @@ def test_cloud_run_iap_policy_and_cli_token_non_bypass(id_token: str) -> None:
 
 
 def test_authenticated_health_checks(authed_headers: dict[str, str]) -> None:
-    """MCP server and live-GCP IAP gateways respond 200 OK on /health."""
+    """MCP server and live Google Cloud IAP gateways respond 200 OK on /health."""
     for expected_service, base_url in (
         ("aidlc-mcp-server", MCP_SERVER_URL),
         ("control-tower", TOWER_URL),

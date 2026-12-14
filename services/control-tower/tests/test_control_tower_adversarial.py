@@ -215,11 +215,11 @@ def test_ct_offline_model_armor_blocks_evasion_vectors(
 def test_offline_header_never_leaks_to_live_backend_or_live_sse(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """With AIDLC_OFFLINE=false, X-Aidlc-Offline: true must never hit live GCP/MCP or live SSE."""
+    """With AIDLC_OFFLINE=false, X-Aidlc-Offline: true must never hit live Google Cloud/MCP or live SSE."""
 
     class _ExplodingBackend:
         def __getattr__(self, name: str) -> Any:
-            raise AssertionError(f"Offline request leaked to live GCP backend: .{name}")
+            raise AssertionError(f"Offline request leaked to live Google Cloud backend: .{name}")
 
     class _ExplodingMCPClient:
         is_configured = True

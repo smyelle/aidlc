@@ -20,7 +20,7 @@ Style @IapZone {
   fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
   fontColor: "#174ea6", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
 }
-Style @SobiZone {
+Style @AgentEgressZone {
   fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
   fontColor: "#6b21a8", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
 }
@@ -48,11 +48,11 @@ Style @HeroCard {
 Zone @GoogleCloudZeroTrust {
   style: @RootFrame
   title: "Google Cloud"
-  subtitle: "Zero-Trust Cloud Run IAP, IAM OIDC & Agent Egress Security"
+  subtitle: "Zero-Trust Cloud Run IAP, IAM OIDC & Gemini agent Egress Security"
   icon: "GoogleCloud"
   layout: matrix
   cols: 2
-  areas: ["iap_edge iap_edge", "sobi_egress mcp_tier", "audit_data audit_data"]
+  areas: ["iap_edge iap_edge", "agent_egress mcp_tier", "audit_data audit_data"]
   columnGap: 28
   rowGap: 24
 
@@ -69,10 +69,10 @@ Zone @GoogleCloudZeroTrust {
     [ui_pair: "Tower & Buyflow" | "Strict Self CSP"] { style: @ProductCard, icon: "CloudRun" }
   }
 
-  Zone @SobiEgressTier {
-    style: @SobiZone
-    area: "sobi_egress"
-    title: "2. Sobi Agent Egress"
+  Zone @AgentEgressTier {
+    style: @AgentEgressZone
+    area: "agent_egress"
+    title: "2. Gemini agent Egress"
     subtitle: "Allowlisted Outbound Calls"
     layout: column
     gap: 36
@@ -84,10 +84,10 @@ Zone @GoogleCloudZeroTrust {
     style: @McpZone
     area: "mcp_tier"
     title: "3. Dual MCP Isolation"
-    subtitle: "Bearer Sobi + IAM Core MCP"
+    subtitle: "Agent Connector + IAM Core MCP"
     layout: column
     gap: 36
-    [mcp_sobi: "Sobi MCP" | "HMAC + Registry"] { style: @ProductCard, icon: "AgentRegistry" }
+    [mcp_agent: "Agent MCP" | "HMAC + Registry"] { style: @ProductCard, icon: "AgentRegistry" }
     [mcp_iam: "Core IAM MCP" | "roles/run.invoker"] { style: @HeroCard, icon: "CloudRun" }
   }
 
@@ -109,12 +109,12 @@ Zone @GoogleCloudZeroTrust {
 [es256_mw] --> [ui_pair] { sourceAnchor: "right", targetAnchor: "left", color: $GcpBlue, label: "Verified ID" }
 
 [iap_proxy] --> [egress_pol] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "Agent IAM" }
-[ui_pair] --> [mcp_sobi] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "Tower SA" }
+[ui_pair] --> [mcp_agent] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "Tower SA" }
 
 [egress_pol] --> [secret_tok] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "Read Key" }
-[egress_pol] --> [mcp_sobi] { sourceAnchor: "right", targetAnchor: "left", color: $GcpPurple, label: "Allow Host" }
+[egress_pol] --> [mcp_agent] { sourceAnchor: "right", targetAnchor: "left", color: $GcpPurple, label: "Allow Host" }
 [secret_tok] --> [mcp_iam] { sourceAnchor: "right", targetAnchor: "left", color: $GcpAmber, dashed: true, label: "Shared Core" }
-[mcp_sobi] --> [mcp_iam] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "9 Tools" }
+[mcp_agent] --> [mcp_iam] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "9 Tools" }
 
 [secret_tok] --> [armor_gate] { curve: "step",  sourceAnchor: "left", targetAnchor: "left", color: $GcpCoral, label: "Pre-Write" }
 [mcp_iam] --> [pull_sub] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "Publish" }

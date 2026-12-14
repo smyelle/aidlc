@@ -88,7 +88,7 @@ NARRATION_BEATS: list[NarrationBeat] = [
         scene_index=0,
         chapter_completed_count=0,
         active_chapter_index=-1,
-        persona_label="Executive Overview · Google Cloud Gemini Platform",
+        persona_label="Executive Overview · Google Cloud Gemini platform",
         pill_tag="",
         pill_title="",
         pill_subtitle="",
@@ -114,13 +114,13 @@ NARRATION_BEATS: list[NarrationBeat] = [
         pill_title="",
         pill_subtitle="",
         spoken_text=(
-            "Over the next few minutes, you will see how Google Cloud's Gemini Platform "
-            "connects the entire software lifecycle for SimpleTelecom. Product in Gemini Enterprise, "
+            "Over the next few minutes, you will see how Google Cloud's Gemini platform "
+            "connects the entire software lifecycle for SimpleTelecom. Product in Gemini for business, "
             "leadership in Stage Zero Control Tower, engineering in Google Antigravity, and the "
             "live customer checkout all share one trusted project memory—turning weeks into hours."
         ),
         caption_text=(
-            "Google Cloud's Gemini Platform unites Gemini Enterprise, Stage 00 Control Tower, "
+            "Google Cloud's Gemini platform unites Gemini for business, Stage 00 Control Tower, "
             "Google Antigravity, and SimpleTelecom Buyflow on one trusted project memory."
         ),
         pause_after_sec=1.10,
@@ -180,33 +180,33 @@ NARRATION_BEATS: list[NarrationBeat] = [
         spoken_text=(
             "Every initiative is protected by four independent safety layers: automated secret "
             "and policy checks on the developer's laptop, an independent second-opinion AI code "
-            "review, live Vertex Model Armor screening in the cloud, and automated security "
+            "review, live Model Armor in Gemini platform screening in the cloud, and automated security "
             "stress-testing before any release can reach SimpleTelecom customers."
         ),
         caption_text=(
             "Four independent safety layers protect every release: workspace guardrails, "
-            "clean-slate AI code review, Vertex Model Armor, and pre-release red-teaming."
+            "clean-slate AI code review, Model Armor in Gemini platform, and pre-release red-teaming."
         ),
         pause_after_sec=1.05,
     ),
-    # SCENE 2: 50/50 Split Proof #1 — Gemini Enterprise PM <-> Control Tower (Beats 06-09)
+    # SCENE 2: 50/50 Split Proof #1 — Gemini for business PM <-> Control Tower (Beats 06-09)
     NarrationBeat(
         beat_id="b06_split1_pm_grounding",
         scene_index=2,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 1 · Product Manager (Gemini Enterprise ↔ Control Tower)",
+        persona_label="Persona 1 · Product Manager (Gemini ↔ Control Tower)",
         pill_tag="SIDE-BY-SIDE LIVE PROOF",
         pill_title="Product Insight on Left ↔ Live Governance on Right",
-        pill_subtitle="Gemini Agent Grounded on SimpleTelecom Cloud Storage Briefs",
+        pill_subtitle="Gemini agent Grounded on SimpleTelecom Cloud Storage Briefs",
         spoken_text=(
             "Now watch our first live side-by-side handoff. On the left, Product Manager Maya "
-            "Chen works in Gemini Enterprise, where Gemini Agent analyzes three SimpleTelecom "
+            "Chen works in Gemini, where Gemini agent analyzes three SimpleTelecom "
             "customer reports and spots a thirty-eight percent checkout drop-off and low mobile "
             "attach. On the right, Control Tower is listening in real time."
         ),
         caption_text=(
-            "Live Split-Screen #1: PM Maya Chen in Gemini Enterprise (left) analyzes SimpleTelecom's "
+            "Live Split-Screen #1: PM Maya Chen in Gemini (left) analyzes SimpleTelecom's "
             "38% checkout drop-off while Control Tower listens live (right)."
         ),
         pause_after_sec=0.90,
@@ -219,16 +219,16 @@ NARRATION_BEATS: list[NarrationBeat] = [
         persona_label="Persona 1 · Zero-Retype Plan Origination",
         pill_tag="TAMPER-PROOF PLAN",
         pill_title="Business Brief Sealed With a Digital Fingerprint",
-        pill_subtitle="Screened by Vertex Model Armor · Stored in Cloud Storage",
+        pill_subtitle="Screened by Model Armor · Stored in Cloud Storage",
         spoken_text=(
-            "To win back those customers, Maya asks Gemini Agent to launch a new thirty-dollar "
-            "monthly Fiber and five-G loyalty bundle locked for eighteen months. Gemini Agent "
-            "drafts the complete product plan, screens it for sensitive data through Vertex "
+            "To win back those customers, Maya asks Gemini agent to launch a new thirty-dollar "
+            "monthly Fiber and five-G loyalty bundle locked for eighteen months. Gemini agent "
+            "drafts the complete product plan, screens it for sensitive data through "
             "Model Armor, and saves it to Cloud Storage with a tamper-proof digital fingerprint."
         ),
         caption_text=(
-            "Gemini Agent drafts the -$30/mo 18-month loyalty bundle plan, screens it via "
-            "Vertex Model Armor, and seals it in Cloud Storage with a digital fingerprint."
+            "Gemini agent drafts the -$30/mo 18-month loyalty bundle plan, screens it via "
+            "Model Armor, and seals it in Cloud Storage with a digital fingerprint."
         ),
         pause_after_sec=0.90,
     ),
@@ -242,7 +242,7 @@ NARRATION_BEATS: list[NarrationBeat] = [
         pill_title="New Initiative Appears Live in Under a Second",
         pill_subtitle="Cloud Pub/Sub Event Stream · Commercial Review Queued",
         spoken_text=(
-            "At the exact same moment, Gemini Agent queues the commercial sign-off. Watch the "
+            "At the exact same moment, Gemini agent queues the commercial sign-off. Watch the "
             "right side of your screen: without anyone copying a link, opening a ticket, or "
             "clicking refresh, the new initiative lands at the top of Control Tower and updates "
             "the executive dashboard in under a second."
@@ -261,12 +261,12 @@ NARRATION_BEATS: list[NarrationBeat] = [
         persona_label="Persona 2 · End-to-End Lifecycle & Plan Inspection",
         pill_tag="SINGLE SOURCE OF TRUTH",
         pill_title="All 10 Delivery Stages & Exact Pricing Rules",
-        pill_subtitle="Verified Digital Fingerprint Matches Gemini Enterprise",
+        pill_subtitle="Verified Digital Fingerprint Matches Gemini agent",
         spoken_text=(
             "Opening that new row reveals all ten stages of the delivery lifecycle in one place. "
             "Inside Stage Two Define, business and security reviewers read the exact product "
             "requirements, thirty-dollar discount rules, and matching digital fingerprint that "
-            "Maya just published from Gemini Enterprise—guaranteeing zero translation drift."
+            "Maya just published from Gemini—guaranteeing zero translation drift."
         ),
         caption_text=(
             "Expanding the workflow reveals all 10 delivery stages and the exact -$30/mo "
@@ -325,16 +325,16 @@ NARRATION_BEATS: list[NarrationBeat] = [
         persona_label="Persona 2 · Open Multi-Model Choice (Model Garden)",
         pill_tag="NO VENDOR LOCK-IN",
         pill_title="Right AI Model Per Job · Gemini 4 & Claude 5.5",
-        pill_subtitle="Vertex AI Model Garden With Automatic Zero-Downtime Fallback",
+        pill_subtitle="Model Garden in Gemini platform With Zero-Downtime Fallback",
         spoken_text=(
             "Because Google Cloud is an open platform, you are never locked into a single model. "
-            "Vertex AI Model Garden assigns the best model to each task—Gemini Four Carbon for "
-            "planning, Gemini Four Neon for coding, Gemini Three-Point-Eight Flash for fast "
-            "scoring, plus one-click switching to Claude Sonnet Five-Point-Five with automatic fallback."
+            "Model Garden in Gemini platform assigns the best model to each task—Gemini Four Carbon "
+            "for planning, Gemini Four Neon for coding, Gemini Three-Point-Eight Flash for fast "
+            "scoring, plus one-click switching to Anthropic's Claude Sonnet Five-Point-Five with automatic fallback."
         ),
         caption_text=(
-            "Vertex AI Model Garden pairs Gemini 4 Carbon, Neon, and 3.8 Flash with "
-            "one-click Claude Sonnet 5.5 switching and automatic fallback."
+            "Model Garden in Gemini platform pairs Gemini 4 Carbon, Neon, and 3.8 Flash with "
+            "one-click Anthropic's Claude Sonnet 5.5 switching and automatic fallback."
         ),
         pause_after_sec=0.90,
     ),
@@ -346,15 +346,15 @@ NARRATION_BEATS: list[NarrationBeat] = [
         persona_label="Persona 2 · Inline Sensitive-Data & Prompt Defense",
         pill_tag="INLINE DATA PROTECTION",
         pill_title="Blocks Customer Data Leaks Before Cloud Storage",
-        pill_subtitle="Vertex Model Armor Screens Prompts & Specs in Real Time",
+        pill_subtitle="Model Armor Screens Prompts & Specs in Real Time",
         spoken_text=(
             "Every model choice stays under the exact same security umbrella. Watch what happens "
             "when someone tries to sneak customer Social Security numbers, credit cards, and "
-            "a prompt attack into a specification: Vertex Model Armor blocks it on the spot, "
+            "a prompt attack into a specification: Model Armor blocks it on the spot, "
             "refuses storage, and alerts the security feed immediately."
         ),
         caption_text=(
-            "Vertex Model Armor intercepts customer SSNs, card data, and prompt attacks "
+            "Model Armor intercepts customer SSNs, card data, and prompt attacks "
             "inline—blocking storage and alerting security in real time."
         ),
         pause_after_sec=1.05,
@@ -365,13 +365,13 @@ NARRATION_BEATS: list[NarrationBeat] = [
         scene_index=4,
         chapter_completed_count=2,
         active_chapter_index=2,
-        persona_label="Persona 3 · Engineer (Google Antigravity 2.0 ↔ Control Tower)",
+        persona_label="Persona 3 · Engineer (Google Antigravity ↔ Control Tower)",
         pill_tag="APPROVED PLAN TO CODE",
         pill_title="Developer Pulls Exact Business Rules in 1 Command",
-        pill_subtitle="Google Antigravity 2.0 Verifies the Digital Fingerprint",
+        pill_subtitle="Google Antigravity Verifies the Digital Fingerprint",
         spoken_text=(
             "Now see our second live split-screen as engineering picks up the baton. On the left, "
-            "Staff Engineer Devon Patel works in Google Antigravity Two-Point-Zero while Control "
+            "Staff Engineer Devon Patel works in Google Antigravity while Control "
             "Tower watches on the right. With one command, Devon pulls Maya's exact approved "
             "pricing plan—verified by its digital fingerprint—straight into the coding workspace."
         ),
@@ -629,11 +629,11 @@ NARRATION_BEATS: list[NarrationBeat] = [
             "Zero copy-paste drift from business idea to customer checkout. Forty-one manual "
             "sign-offs collapsed into smart, risk-sized governance. Independent clean-slate AI "
             "reviews, penny-accurate locked pricing checks, and measurable earned autonomy on "
-            "Google Cloud's Gemini Platform. Thank you for watching."
+            "Google Cloud's Gemini platform. Thank you for watching."
         ),
         caption_text=(
             "Zero Copy-Paste Drift · Risk-Sized Governance · Independent AI Audit & Locked "
-            "Pricing · Earned Autonomy on Google Cloud's Gemini Platform."
+            "Pricing · Earned Autonomy on Google Cloud's Gemini platform."
         ),
         pause_after_sec=1.20,
     ),
@@ -650,7 +650,7 @@ TEASER_BEATS: list[NarrationBeat] = [
         scene_index=0,
         chapter_completed_count=0,
         active_chapter_index=-1,
-        persona_label="Executive Preview · Google Cloud Gemini Platform",
+        persona_label="Executive Preview · Google Cloud Gemini platform",
         pill_tag="",
         pill_title="",
         pill_subtitle="",
@@ -690,18 +690,18 @@ TEASER_BEATS: list[NarrationBeat] = [
         scene_index=2,
         chapter_completed_count=1,
         active_chapter_index=1,
-        persona_label="Live Handoff #1 · Gemini Enterprise ↔ Control Tower",
+        persona_label="Live Handoff #1 · Gemini for business ↔ Control Tower",
         pill_tag="ZERO COPY-PASTE",
         pill_title="Product Plan Streams Live to Governance in <1s",
         pill_subtitle="Model Armor Screened · Tamper-Proof Digital Fingerprint",
         spoken_text=(
-            "Watch our first live split-screen: in Gemini Enterprise, a product manager turns "
+            "Watch our first live split-screen: in Gemini for business, a product manager turns "
             "a thirty-eight percent checkout drop-off insight into a thirty-dollar loyalty "
-            "bundle—screened by Vertex Model Armor, sealed with a digital fingerprint, and "
+            "bundle—screened by Model Armor, sealed with a digital fingerprint, and "
             "streamed straight into Control Tower."
         ),
         caption_text=(
-            "In Gemini Enterprise, Product turns a 38% checkout drop-off insight into a "
+            "In Gemini for business, Product turns a 38% checkout drop-off insight into a "
             "screened, fingerprinted -$30/mo plan that streams live into Control Tower."
         ),
         pause_after_sec=0.90,
@@ -717,11 +717,11 @@ TEASER_BEATS: list[NarrationBeat] = [
         pill_subtitle="Gemini 4 & Claude 5.5 Under Unified Model Armor Policy",
         spoken_text=(
             "Instead of forty-one rigid committees, oversight scales with business risk across "
-            "Fast, Standard, and Deep tracks—while Model Garden lets teams pair Gemini Four "
-            "and Claude Sonnet Five-Point-Five, and Model Armor blocks sensitive data leaks on the spot."
+            "Fast, Standard, and Deep tracks—while Model Garden in Gemini platform lets teams pair Gemini Four "
+            "and Anthropic's Claude Sonnet Five-Point-Five, and Model Armor blocks sensitive data leaks on the spot."
         ),
         caption_text=(
-            "Oversight scales by risk across Fast, Standard, and Deep tracks while Vertex "
+            "Oversight scales by risk across Fast, Standard, and Deep tracks while "
             "Model Armor blocks sensitive customer data leaks before storage."
         ),
         pause_after_sec=0.90,
@@ -737,7 +737,7 @@ TEASER_BEATS: list[NarrationBeat] = [
         pill_subtitle="Clean-Slate Gemini 4 Neon Reviewer Audits Every Change",
         spoken_text=(
             "In our second split-screen, engineering pulls that exact fingerprinted plan into "
-            "Google Antigravity Two-Point-Zero. Rather than letting an AI grade its own "
+            "Google Antigravity. Rather than letting an AI grade its own "
             "homework, a separate clean-slate Gemini Four Neon reviewer independently audits "
             "the finished code against the business rules."
         ),

@@ -57,7 +57,7 @@ SECURITY_HEADERS: dict[str, str] = {
 mcp = FastMCP(
     name="aidlc-mcp-server",
     instructions=(
-        "Shared AI-DLC Stage 00 MCP Server connecting Gemini Enterprise, "
+        "Shared AI-DLC Stage 00 MCP Server connecting Gemini for business, "
         "Google Antigravity, and Stage 00 Control Tower over GCS Context Steward, "
         "Firestore, BigQuery telemetry, Pub/Sub, and Model Armor."
     ),
@@ -246,7 +246,7 @@ mcp_app = mcp.http_app(path="/mcp", stateless_http=True, json_response=True)
 
 
 def _prewarm_live_clients() -> None:
-    """Pre-import heavy GCP/AI SDKs during Cloud Run startup CPU boost."""
+    """Pre-import heavy Google Cloud and AI SDKs during Cloud Run startup CPU boost."""
     if get_settings().offline:
         return
     try:
@@ -312,7 +312,7 @@ async def request_context_and_security_headers(
             return response
 
     # Offline floor: X-Aidlc-Offline: true may opt a live process into offline mode,
-    # but a header MUST NEVER force an AIDLC_OFFLINE=true process into live GCP mode.
+    # but a header MUST NEVER force an AIDLC_OFFLINE=true process into live Google Cloud mode.
     offline_hdr = request.headers.get("X-Aidlc-Offline", "").strip().lower()
     token = None
     if offline_hdr in {"1", "true", "yes", "on"}:

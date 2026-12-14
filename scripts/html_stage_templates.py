@@ -18,8 +18,8 @@ Generates self-contained local HTML documents inside an isolated scratch build
 directory so Playwright (`deviceScaleFactor=2` at `1920x1080` -> `3840x2160`)
 renders executive bookend cards (for both the Full Walkthrough and the 2-3 minute
 Pre-Meeting Teaser), the 4-column Google Cloud AI-DLC architecture swimlane,
-synchronized 50/50 split-screen composites, and live-data-grounded Gemini
-Enterprise & Google Antigravity 2.0 surfaces.
+synchronized 50/50 split-screen composites, and live-data-grounded Gemini for
+business & Google Antigravity surfaces.
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ def render_bookend_html(
             "In Our Upcoming Session: Interactive End-to-End Walkthrough &amp; Scoped Pilot on One Customer Journey"
         )
         cap_items = (
-            ("1. Gemini Enterprise &rarr; Control Tower", "#1A73E8"),
+            ("1. Gemini for business &rarr; Control Tower", "#1A73E8"),
             ("2. Google Antigravity Clean-Slate Audit", "#1E8E3E"),
             ("3. Live Storefront &amp; 12.5m Recovery", "#E37400"),
             ("4. Pragmatic 6-to-8 Week Pilot Plan", "#9334E6"),
@@ -109,7 +109,7 @@ def render_bookend_html(
             ("One Trusted Project Memory", "#1A73E8"),
             ("Four-Layer Safety &amp; Model Armor", "#1E8E3E"),
             ("Clean-Slate Review &amp; Locked Pricing", "#E37400"),
-            ("Gemini Enterprise &amp; Antigravity 2.0", "#9334E6"),
+            ("Gemini for business &amp; Antigravity", "#9334E6"),
         )
 
     cap_html_parts: list[str] = []
@@ -245,7 +245,7 @@ def render_gemini_enterprise_html(
     artifact_uri: str,
     sha256_hex: str,
 ) -> Path:
-    """Render Gemini Enterprise Business PM surface (1280x1392 @1.5x -> 1920x2088)."""
+    """Render Gemini for business PM surface (1280x1392 @1.5x -> 1920x2088)."""
     short_sha = sha256_hex[:16] if sha256_hex else "pending..."
 
     trace_html = ""
@@ -273,8 +273,8 @@ def render_gemini_enterprise_html(
         <div class="agent-card" id="ge-mcp-trace">
           <div class="agent-header">
             <span class="sparkle">&#10024;</span>
-            <strong>Gemini Agent &middot; Grounded Business Plan Execution</strong>
-            <span class="pill-green">Vertex Model Armor: PASSED</span>
+            <strong>Gemini agent &middot; Grounded Business Plan Execution</strong>
+            <span class="pill-green">Model Armor: PASSED</span>
           </div>
           <div class="tool-list">
             <div class="tool-step tool-ok">
@@ -319,7 +319,7 @@ def render_gemini_enterprise_html(
         response_html = """
         <div class="staged-notice" id="ge-staged-box">
           <strong>One-Step Handoff From Customer Insight to Governed Plan:</strong>
-          <p>Gemini Agent will analyze the three SimpleTelecom customer research reports, draft the complete <strong>-$30/mo 18-month loyalty bundle</strong> plan, screen it through Vertex Model Armor, seal it in Cloud Storage with a tamper-proof digital fingerprint, and stream it live into Stage 00 Control Tower with zero copy-paste.</p>
+          <p>Gemini agent will analyze the three SimpleTelecom customer research reports, draft the complete <strong>-$30/mo 18-month loyalty bundle</strong> plan, screen it through Model Armor, seal it in Cloud Storage with a tamper-proof digital fingerprint, and stream it live into Stage 00 Control Tower with zero copy-paste.</p>
         </div>"""
 
     doc = f"""<!doctype html>
@@ -429,7 +429,7 @@ def render_gemini_enterprise_html(
   <header class="ge-topbar">
     <div class="ge-brand">
       <div class="ge-diamond">&#10022;</div>
-      <span>Gemini Enterprise</span>
+      <span>Gemini for business</span>
       <span style="color:#64748B;font-weight:500;font-size:15px;">&middot; SimpleTelecom Product Studio</span>
     </div>
     <div class="ge-badges">
@@ -469,7 +469,7 @@ def render_gemini_enterprise_html(
       {trace_html}
       {response_html}
       <div class="composer" id="ge-composer">
-        <span>Ask Gemini Agent to analyze customer data or publish governed plans...</span>
+        <span>Ask Gemini agent to analyze customer data or publish governed plans...</span>
         <span class="send-btn" id="ge-send-btn">Publish Governed Plan &#8599;</span>
       </div>
     </main>
@@ -489,12 +489,12 @@ def render_antigravity_ide_html(
     prd_sha256: str,
     pytest_output: str = "",
 ) -> Path:
-    """Render Google Antigravity 2.0 dark IDE + integrated terminal (1280x1392 @1.5x)."""
+    """Render Google Antigravity dark IDE + integrated terminal (1280x1392 @1.5x)."""
     short_sha = prd_sha256[:20] if prd_sha256 else "verified"
 
     if mode == "pull_spec":
         tab_title = ".sdd/source_twins/pricing_contract.md — Approved Business Rules (Fingerprinted)"
-        editor_body = f"""# Approved Business Plan: {_esc(wf_id)} (Synced From Gemini Enterprise)
+        editor_body = f"""# Approved Business Plan: {_esc(wf_id)} (Synced From Gemini for business)
 # Digital Fingerprint (SHA-256): {_esc(prd_sha256)}
 # Status: TAMPER-PROOF CONTRACT (Verified Against Cloud Storage)
 
@@ -670,7 +670,7 @@ INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
   <header class="ide-topbar">
     <div class="ide-brand">
       <div class="agy-logo">A</div>
-      <span>Google Antigravity 2.0</span>
+      <span>Google Antigravity</span>
       <span style="color:#64748B;font-size:14px;font-weight:500;">&middot; simpletelecom-buyflow</span>
     </div>
     <div class="ide-pills">
@@ -840,7 +840,7 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
 <body>
   <header class="arch-head">
     <div>
-      <h1>Google Cloud Gemini Platform &mdash; Unified Enterprise AI-DLC Architecture</h1>
+      <h1>Google Cloud Gemini platform &mdash; Unified Enterprise AI-DLC Architecture</h1>
       <div class="arch-sub">Four Connected Team Surfaces &middot; One Trusted Project Memory &middot; 6-to-8 Week Production Pilot Path</div>
     </div>
     <div class="arch-pill">100% SERVERLESS CLOUD RUN + BUILT-IN GOOGLE SSO</div>
@@ -852,7 +852,7 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
         <div class="lane-meta">Product &middot; Leadership &middot; Engineering &middot; Customer</div>
       </div>
       <div class="box box-b">
-        <h3>Gemini Enterprise (Product Teams)</h3>
+        <h3>Gemini for business (Product Teams)</h3>
         <ul>
           <li>Turns customer research into approved business plans</li>
           <li>Grounded on Cloud Storage funnel &amp; pricing briefs</li>
@@ -870,7 +870,7 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
         <span class="tag t-b">Real-Time Portfolio Command</span>
       </div>
       <div class="box box-b">
-        <h3>Google Antigravity 2.0 &amp; Storefront</h3>
+        <h3>Google Antigravity &amp; Storefront</h3>
         <ul>
           <li>One-command sync of fingerprinted business plans</li>
           <li>Clean-slate AI code review &amp; locked pricing tests</li>
@@ -888,7 +888,7 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
       <div class="box box-a">
         <h3>Shared Context Steward (Cloud Run)</h3>
         <ul>
-          <li>Connects Gemini Enterprise, Control Tower &amp; IDE</li>
+          <li>Connects Gemini for business, Control Tower &amp; IDE</li>
           <li>IAM-authenticated service-to-service security</li>
           <li>Manages plans, approvals, evaluations &amp; releases</li>
         </ul>
@@ -929,7 +929,7 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
         <span class="tag t-p">Penny-Accurate Confidence</span>
       </div>
       <div class="box box-p">
-        <h3>Vertex Model Armor &amp; Pre-Prod Test</h3>
+        <h3>Model Armor &amp; Pre-Prod Test</h3>
         <ul>
           <li>Blocks SSNs, card numbers &amp; prompt attacks inline</li>
           <li>Automated vulnerability patching (CodeMender)</li>
@@ -954,7 +954,7 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
         <div class="lane-meta">Model Garden &middot; BigQuery &middot; Fast Recovery</div>
       </div>
       <div class="box box-g">
-        <h3>Vertex AI Model Garden (No Lock-In)</h3>
+        <h3>Model Garden in Gemini platform</h3>
         <ul>
           <li>Gemini 4 Carbon (Planning) &amp; Neon (Code/Audit)</li>
           <li>Gemini 4 Hydrogen, 3.8 Flash &amp; 3.5 Flash-Lite</li>

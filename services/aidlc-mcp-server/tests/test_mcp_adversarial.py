@@ -277,7 +277,7 @@ def test_offline_model_armor_blocks_evasion_vectors_without_writing_artifact(
 def test_offline_env_floor_cannot_be_overridden_to_live_by_header(
     isolated_mcp_backend: OfflineBackend,
 ) -> None:
-    """When AIDLC_OFFLINE=true, X-Aidlc-Offline: false MUST NOT force live GCP execution."""
+    """When AIDLC_OFFLINE=true, X-Aidlc-Offline: false MUST NOT force live Google Cloud execution."""
     with TestClient(app) as client:
         resp = client.get("/healthz", headers={"X-Aidlc-Offline": "false"})
     assert resp.status_code == 200

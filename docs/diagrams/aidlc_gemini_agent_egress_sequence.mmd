@@ -1,0 +1,15 @@
+%% Gemini for business & Gemini agent IAP Egress & MCP Auth Sequence
+sequenceDiagram
+    autonumber
+    participant Agent as Gemini agent
+    participant Egress as IAP Egress CEL
+    participant GCS as Cloud Storage
+    participant MCP as Agent MCP Connector
+
+    Agent->>Egress: Read knowledge/play1/*.md (SPIFFE)
+    Egress->>GCS: Rule 3 ALLOW storage API
+    GCS-->>Agent: 3 SimpleTelecom Q4 docs
+    Agent->>Egress: POST /mcp publish_artifact + Key
+    Egress->>MCP: Rule 1 ALLOW registered MCP
+    MCP->>MCP: HMAC check + Model Armor scan
+    MCP-->>Agent: Return gs:// URI, SHA-256 & P1.3

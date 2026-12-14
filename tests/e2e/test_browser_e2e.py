@@ -123,7 +123,7 @@ def _sobi_secret_token() -> str:
 
 
 def _call_sobi_mcp_tool(sobi_key: str, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Call aidlc-mcp-sobi over JSON-RPC Streamable HTTP (exact Sobi path)."""
+    """Call aidlc-mcp-sobi over JSON-RPC Streamable HTTP (Gemini agent MCP connector path)."""
     resp = httpx.post(
         SOBI_MCP_URL,
         headers={
@@ -139,7 +139,7 @@ def _call_sobi_mcp_tool(sobi_key: str, tool_name: str, arguments: dict[str, Any]
         },
         timeout=45.0,
     )
-    assert resp.status_code == 200, f"Sobi MCP {tool_name} failed: {resp.status_code} {resp.text}"
+    assert resp.status_code == 200, f"Gemini agent MCP {tool_name} failed: {resp.status_code} {resp.text}"
     text = resp.text.strip()
     if text.startswith("event:") or "data: " in text:
         data_lines = [
@@ -209,7 +209,7 @@ def _pick_port_or_default(preferred: int) -> int:
 
 @pytest.fixture(scope="module")
 def proxy_urls() -> dict[str, str]:
-    """Verify live Cloud Run IAP front-doors (302) and run live-GCP gateways for unattended Chrome E2E."""
+    """Verify live Cloud Run IAP front-doors (302) and run live Google Cloud gateways for unattended Chrome E2E."""
     for cr_url in (CLOUD_RUN_TOWER_URL, CLOUD_RUN_BUYFLOW_URL):
         iap_probe = httpx.get(f"{cr_url}/", follow_redirects=False, timeout=20.0)
         assert iap_probe.status_code in (302, 401, 403), (
@@ -537,14 +537,14 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
 
 
 # ---------------------------------------------------------------------------
-# 2. 4-Persona Cross-Surface Zero-Reload Streaming E2E (Sobi -> Tower -> Antigravity -> Buyflow)
+# 2. 4-Persona Cross-Surface Zero-Reload Streaming E2E (Gemini agent -> Tower -> Antigravity -> Buyflow)
 # ---------------------------------------------------------------------------
 
 
 def test_multi_persona_four_surface_live_streaming_e2e(
     proxy_urls: dict[str, str],
 ) -> None:
-    """Verify live 4-persona streaming across Sobi MCP, 10 Stage Accordions, Antigravity MCP, and Buyflow."""
+    """Verify live 4-persona streaming across Gemini agent MCP, 10 Stage Accordions, Antigravity MCP, and Buyflow."""
     tower_url = proxy_urls["control_tower"]
     buyflow_url = proxy_urls["buyflow"]
     sobi_key = _sobi_secret_token()

@@ -5,7 +5,7 @@
 **Domain:** `simpletelecom.com` — Consumer Pricing, Packaging & Offer Modeling  
 **Prepared By:** SimpleTelecom Commercial Strategy & Finance (Synthetic Reference Model)  
 **Effective Date:** Q4 2026 / Q1 2027 Rollout  
-**Classification:** 100% Synthetic Reference Data — For AI-DLC Demo & Gemini Enterprise Grounding Only
+**Classification:** 100% Synthetic Reference Data — For AI-DLC Demo & Gemini for business Grounding Only
 
 ---
 

@@ -61,7 +61,7 @@ def validate_safe_identifier(value: str, field_name: str) -> str:
 
 
 def validate_gcp_identifier(value: str, field_name: str) -> str:
-  """Validate GCP project or BigQuery dataset identifiers for safe table refs."""
+  """Validate Google Cloud project or BigQuery dataset identifiers for safe table refs."""
   cleaned = (value or "").strip()
   if not cleaned or not _SAFE_GCP_ID_RE.match(cleaned):
     raise ValueError(f"Invalid {field_name}: must match ^[a-z0-9_-]+$.")

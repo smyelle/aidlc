@@ -17,7 +17,7 @@
 Orchestrates:
   1. Cloud TTS `en-US-Chirp3-HD-Charon` broadcast narration + `.vtt`/`.srt` captions.
   2. Live 4-persona capture at 4K UHD (`3840x2160`) across Stage 00 Control Tower,
-     Gemini Enterprise (`aidlc-mcp-sobi`), Google Antigravity 2.0 (`aidlc-mcp-server`
+     Gemini for business (`Gemini agent`), Google Antigravity (`aidlc-mcp-server`
      + live 15/15 VDG `pytest`), and SimpleTelecom Buyflow v2, including 50/50
      live split-screen proofs, Google bookend cards, and the 4-column architecture.
   3. Native Apple Silicon `AVFoundation` hardware encoding (`video_compositor.swift`)
@@ -577,7 +577,7 @@ def capture_all_scenes_and_build_timeline(
             cursor_pos = mvp_btn_pos
 
             # ==============================================================
-            # SCENE 2: 50/50 Split Proof #1 — Gemini Enterprise <-> Control Tower (b06..b09)
+            # SCENE 2: 50/50 Split Proof #1 — Gemini for business <-> Control Tower (b06..b09)
             # ==============================================================
             tower_pane.goto(tower_url, wait_until="domcontentloaded", timeout=30000)
             expect(tower_pane.get_by_test_id("sse-status-badge")).to_have_text(
@@ -605,7 +605,7 @@ def capture_all_scenes_and_build_timeline(
                 b06_left,
                 b06_right,
                 "b06_split_staged",
-                "PERSONA 1 · GEMINI ENTERPRISE (MAYA CHEN · PRODUCT MANAGER)",
+                "PERSONA 1 · GEMINI FOR BUSINESS (MAYA CHEN · PRODUCT MANAGER)",
                 "PERSONA 2 · STAGE 00 CONTROL TOWER (LISTENING LIVE)",
                 "SHARED PROJECT MEMORY",
             )
@@ -687,7 +687,7 @@ def capture_all_scenes_and_build_timeline(
                 b07_left,
                 b07_right,
                 "b07_split_published",
-                "PERSONA 1 · GEMINI ENTERPRISE (APPROVED PLAN PUBLISHED ✓)",
+                "PERSONA 1 · GEMINI FOR BUSINESS (APPROVED PLAN PUBLISHED ✓)",
                 f"PERSONA 2 · STAGE 00 CONTROL TOWER ({wf_id} STREAMED LIVE)",
                 "SEALED & STREAMED LIVE",
             )
@@ -700,7 +700,7 @@ def capture_all_scenes_and_build_timeline(
                 "pill_pos": "bottom_right",
             }
 
-            # b08: Open Tier 2 Gate P1.3 via live Sobi MCP -> right pane SSE banner + Row #1
+            # b08: Open Tier 2 Gate P1.3 via live Gemini agent MCP -> right pane SSE banner + Row #1
             _call_sobi_mcp(
                 sobi_mcp_url,
                 sobi_key,
@@ -736,7 +736,7 @@ def capture_all_scenes_and_build_timeline(
                 b08_left,
                 b08_right,
                 "b08_split_gate_sse",
-                f"PERSONA 1 · GEMINI ENTERPRISE ({wf_id} · COMMERCIAL SIGN-OFF QUEUED)",
+                f"PERSONA 1 · GEMINI FOR BUSINESS ({wf_id} · COMMERCIAL SIGN-OFF QUEUED)",
                 f"PERSONA 2 · STAGE 00 CONTROL TOWER (ROW #1: {wf_id})",
                 "ZERO COPY-PASTE · <1s SYNC",
             )
@@ -771,7 +771,7 @@ def capture_all_scenes_and_build_timeline(
                 b08_left,
                 b09_right,
                 "b09_split_10_stages",
-                f"PERSONA 1 · GEMINI ENTERPRISE (FINGERPRINT: {prd_sha[:12]}...)",
+                f"PERSONA 1 · GEMINI FOR BUSINESS (FINGERPRINT: {prd_sha[:12]}...)",
                 f"PERSONA 2 · STAGE 02 DEFINE APPROVED PLAN (MATCH: {prd_sha[:12]}...)",
                 "DIGITAL FINGERPRINT VERIFIED",
             )
@@ -873,7 +873,7 @@ def capture_all_scenes_and_build_timeline(
             }
             cursor_pos = claude_pos
 
-            # b13: Live Vertex Model Armor PII/Injection Block
+            # b13: Live Model Armor PII/Injection Block
             b13_before = frames_dir / "b13_armor_before.png"
             tower_full.screenshot(path=str(b13_before))
             armor_btn = tower_full.get_by_test_id("test-model-armor-block-btn")
@@ -931,7 +931,7 @@ def capture_all_scenes_and_build_timeline(
                 b14_left,
                 b14_right,
                 "b14_split_pull_spec",
-                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (APPROVED PLAN PULLED)",
+                "PERSONA 3 · GOOGLE ANTIGRAVITY (APPROVED PLAN PULLED)",
                 f"PERSONA 2 · STAGE 00 CONTROL TOWER ({wf_id} · STAGES 04–06)",
                 "EXACT BUSINESS RULES SYNCED",
             )
@@ -955,7 +955,7 @@ def capture_all_scenes_and_build_timeline(
                 b14_left,
                 b15_right_before,
                 "b15_split_before_sse",
-                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (STAGE 05 BUILD)",
+                "PERSONA 3 · GOOGLE ANTIGRAVITY (STAGE 05 BUILD)",
                 "PERSONA 2 · STAGE 04 ARCHITECT (ACTIVE REVIEWER EDITING)",
                 "CONCURRENT EDITING",
             )
@@ -1007,7 +1007,7 @@ def capture_all_scenes_and_build_timeline(
                 b15_left_after,
                 b15_right_after,
                 "b15_split_after_sse",
-                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (STAGE 05 BUILD COMPLETED)",
+                "PERSONA 3 · GOOGLE ANTIGRAVITY (STAGE 05 BUILD COMPLETED)",
                 "PERSONA 2 · STAGE 05 GREEN + ACTIVE STAGE 04 NOTES INTACT",
                 "LIVE SYNC · EDITS PRESERVED",
             )
@@ -1774,6 +1774,11 @@ def main() -> None:
         action="store_true",
         help="Skip browser capture and re-encode directly from existing visual_timeline*.json.",
     )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Force fresh Cloud TTS synthesis instead of reusing cached beat WAVs.",
+    )
     args = parser.parse_args()
 
     build_dir = args.build_dir.resolve()
@@ -1788,13 +1793,13 @@ def main() -> None:
         build_dir=build_dir,
         project_id=args.project_id,
         voice_name=args.voice_name,
-        use_cache=True,
+        use_cache=not args.no_cache,
     )
     teaser_audio_manifest = synthesize_teaser_narration(
         build_dir=build_dir,
         project_id=args.project_id,
         voice_name=args.voice_name,
-        use_cache=True,
+        use_cache=not args.no_cache,
     )
 
     timeline_path = build_dir / "visual_timeline.json"

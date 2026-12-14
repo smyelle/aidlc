@@ -1,4 +1,4 @@
-# AI-DLC Control Tower, Gemini Enterprise & Buyflow: Web UI & Persona User's Guide
+# AI-DLC Control Tower, Gemini for business & Buyflow: Web UI & Persona User's Guide
 **Subtitle**: Complete Interactive Operator Manual & Button-by-Button Reference Across Governance Stewards, Business Originators, Antigravity Developers, and Customer Checkout
 **Classification**: Proprietary + Confidential
 
@@ -8,12 +8,12 @@
 
 ### 1.1 Accessing Stage 00 Control Tower & SimpleTelecom Buyflow
 
-The Google Cloud Gemini Platform AI-DLC reference suite exposes two interactive browser applications alongside native Gemini Enterprise (`Gemini Agent`) and Google Antigravity 2.0. Both web applications (`control-tower` and `simpletelecom-buyflow`) deploy to Cloud Run with Direct Identity-Aware Proxy (`--iap --no-allow-unauthenticated`) so operators work directly in a corporate Google Chrome profile with zero local proxy tunnels:
+The Google Cloud Gemini platform AI-DLC reference suite exposes two interactive browser applications alongside native Gemini for business (`Gemini agent`) and Google Antigravity. Both web applications (`control-tower` and `simpletelecom-buyflow`) deploy to Cloud Run with Direct Identity-Aware Proxy (`--iap --no-allow-unauthenticated`) so operators work directly in a corporate Google Chrome profile with zero local proxy tunnels:
 
 - **Direct Cloud Run IAP Access (Primary Production & Demo Path)**: Open `https://control-tower-<PROJECT_NUMBER>.<REGION>.run.app` and `https://simpletelecom-buyflow-<PROJECT_NUMBER>.<REGION>.run.app` in a Google Chrome profile signed in as an identity granted `roles/iap.httpsResourceAccessor` and `roles/run.invoker`. Unauthenticated requests redirect (`HTTP 302`, `x-goog-iap-generated-response: true`) to Google OAuth Single Sign-On, after which every request carries a cryptographically signed ES256 `X-Goog-IAP-JWT-Assertion` token verified inside the FastAPI middleware.
 - **Local Developer Workstation Mode**: Engineers running `uvicorn` on `127.0.0.1` (`IAP_ENFORCE_JWT=false` with `AIDLC_USE_GCLOUD_CLI_AUTH=true` or `AIDLC_OFFLINE=true`) access the identical UI locally without mutating shared Application Default Credentials.
 
-![Figure 1: Four-Persona End-to-End Interactive Journey Across Gemini Enterprise, Control Tower, Antigravity & Buyflow](diagrams/aidlc_four_persona_journey.png)
+![Figure 1: Four-Persona End-to-End Interactive Journey Across Gemini for business, Control Tower, Antigravity & Buyflow](diagrams/aidlc_four_persona_journey.png)
 
 ### 1.2 Global Topbar Badges, 4-Card SVG Fleet Mini-Dashboard & Live SSE Stream
 
@@ -52,25 +52,25 @@ Out of the box (`Seed Fleet` or `Hard Reset`), four canonical SimpleTelecom work
 | `WF-20261129-002` | `DEEP` | `04_ARCHITECT` | `HALTED_GATE` | Proposed $40 uncapped holiday promo halted at Tier 3 split gate `P1.6_ARCH` due to ARPU margin floor breach. |
 | `WF-20261118-001` | `FAST` | `10_LEARN` | `RELEASED_SUPERSEDED` | Original Fiber Tier Baseline Checkout v1 (`CHG-2026-3102`) superseded when `P1-BUYFLOW-001` promoted to live. |
 
-## 2. Persona 1 (Business / Product Originator): Gemini Enterprise & Upstream Intake
+## 2. Persona 1 (Business / Product Originator): Gemini for business & Upstream Intake
 
-### 2.1 Grounded PRD Synthesis in Native Gemini Enterprise (Gemini Agent)
+### 2.1 Grounded PRD Synthesis in Native Gemini for business (Gemini agent)
 
-Product Managers and Commercialize leads operate inside the Gemini Enterprise web app (`Gemini Agent`) connected to the Cloud Storage discovery documents (`knowledge/play1/simpletelecom_q4_funnel_dropoff.md`, `simpletelecom_autopay_commercial_brief.md`, and `simpletelecom_buyflow_a11y_ux_audit.md`) and the Agent Registry MCP server (`aidlc-mcp-sobi`).
+Product Managers and Commercialize leads operate inside the Gemini web app (`Gemini agent`) connected to the Cloud Storage discovery documents (`knowledge/play1/simpletelecom_q4_funnel_dropoff.md`, `simpletelecom_autopay_commercial_brief.md`, and `simpletelecom_buyflow_a11y_ux_audit.md`) and the Agent Registry Gemini agent MCP connector (`aidlc-mcp-agent`).
 
-When a Product Manager prompts Gemini Agent to originate a new promotion or synthesize Play 1's PRD:
+When a Product Manager prompts Gemini agent to originate a new promotion or synthesize Play 1's PRD:
 
-1. Gemini Agent retrieves the three Q4 SimpleTelecom source documents over allowlisted IAP egress (`storage.googleapis.com`).
-2. Gemini Agent calls `create_workflow_instance` (or targets `P1-BUYFLOW-001`), invokes `publish_artifact` to scan the synthesized Markdown PRD through **Model Armor** (`aidlc-policy-guard`) and persist a versioned SHA-256-verified contract in Cloud Storage, and calls `request_gate_approval` (`P1.3`, `blast_radius="MEDIUM"`).
+1. Gemini agent retrieves the three Q4 SimpleTelecom source documents over allowlisted IAP egress (`storage.googleapis.com`).
+2. Gemini agent calls `create_workflow_instance` (or targets `P1-BUYFLOW-001`), invokes `publish_artifact` to scan the synthesized Markdown PRD through **Model Armor in Gemini platform** (`aidlc-policy-guard`) and persist a versioned SHA-256-verified contract in Cloud Storage, and calls `request_gate_approval` (`P1.3`, `blast_radius="MEDIUM"`).
 3. Without reloading Stage 00 Control Tower, `PubSubPullBridge` receives the `WORKFLOW_CREATED`, `ARTIFACT_PUBLISHED`, and `GATE_REQUESTED` messages and streams the new `WF-YYYYMMDD-NNN` row directly to the top of the governance table.
 
 ```bash
 # Copyright 2026 Google LLC
 # SPDX-License-Identifier: Apache-2.0
 
-# Verify registered MCP tools available to Gemini Enterprise via Sobi endpoint
-curl -sS -X POST "https://aidlc-mcp-sobi-<PROJECT_NUMBER>.<REGION>.run.app/mcp" \
-  -H "Authorization: Bearer $(gcloud secrets versions access latest --secret=aidlc-sobi-mcp-token)" \
+# Verify registered MCP tools available via the Gemini agent MCP connector
+curl -sS -X POST "https://aidlc-mcp-agent-<PROJECT_NUMBER>.<REGION>.run.app/mcp" \
+  -H "Authorization: Bearer $(gcloud secrets versions access latest --secret=aidlc-agent-mcp-token)" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'

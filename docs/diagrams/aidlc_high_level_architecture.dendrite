@@ -48,7 +48,7 @@ Style @HeroCard {
 Zone @GoogleCloudAidlcRoot {
   style: @RootFrame
   title: "Google Cloud"
-  subtitle: "Gemini Platform 10-Stage AI-DLC Three-Surface Architecture"
+  subtitle: "Gemini platform 10-Stage AI-DLC Three-Surface Architecture"
   icon: "GoogleCloud"
   layout: matrix
   cols: 2
@@ -60,11 +60,11 @@ Zone @GoogleCloudAidlcRoot {
     style: @EdgeZone
     area: "surfaces"
     title: "1. Three Connected Surfaces"
-    subtitle: "Gemini Enterprise, Control Tower IAP & Antigravity"
+    subtitle: "Gemini for business, Control Tower IAP & Antigravity"
     layout: row
     gap: 36
     align: center
-    [biz_user: "Gemini Agent" | "Stages 01-03 & 08"] { style: @HeroCard, icon: "Gemini" }
+    [biz_user: "Gemini agent" | "Stages 01-03 & 08"] { style: @HeroCard, icon: "Gemini" }
     [tower_svc: "Control Tower" | "IAP + 10-Stage UI"] { style: @HeroCard, icon: "CloudRun" }
     [agy_buyflow: "Antigravity IDE" | "SDD + Buyflow v2"] { style: @HeroCard, icon: "Laptop" }
   }
@@ -76,7 +76,7 @@ Zone @GoogleCloudAidlcRoot {
     subtitle: "9-Tool FastMCP & Event Bus"
     layout: column
     gap: 36
-    [mcp_srv: "Context MCP" | "IAM & Sobi Auth"] { style: @HeroCard, icon: "CloudRun" }
+    [mcp_srv: "Context MCP" | "IAM & Agent Auth"] { style: @HeroCard, icon: "CloudRun" }
     [pubsub_bus: "Cloud Pub/Sub" | "4 Event Topics"] { style: @ProductCard, icon: "PubSub" }
   }
 

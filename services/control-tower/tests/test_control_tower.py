@@ -627,7 +627,7 @@ def test_verify_retry_circuit_breaker_and_p0_hotfix(client: TestClient) -> None:
 
 
 def test_pubsub_push_decoding_and_validation(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Ensure Pub/Sub push handler NEVER calls live GCP Pub/Sub publish or BigQuery insert
+    # Ensure Pub/Sub push handler NEVER calls live Google Cloud Pub/Sub publish or BigQuery insert
     from control_tower import storage
 
     def _forbidden(*_args: Any, **_kwargs: Any) -> None:
@@ -701,7 +701,7 @@ def test_sse_framing_and_strict_live_offline_channel_isolation() -> None:
 def test_header_offline_isolation_when_live_default(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """When AIDLC_OFFLINE=false, X-Aidlc-Offline: true must NEVER touch live GCP or MCP."""
+    """When AIDLC_OFFLINE=false, X-Aidlc-Offline: true must NEVER touch live Google Cloud or MCP."""
     monkeypatch.setenv("AIDLC_OFFLINE", "false")
     monkeypatch.setenv("AIDLC_OFFLINE_DIR", str(tmp_path))
     monkeypatch.setenv("MCP_SERVER_URL", "https://mcp.invalid.example")
@@ -709,7 +709,7 @@ def test_header_offline_isolation_when_live_default(
     from control_tower import mcp_client, storage
 
     def _forbid_live(*_args: Any, **_kwargs: Any) -> None:
-        raise AssertionError("Live GCP / MCP must NEVER be called for X-Aidlc-Offline requests")
+        raise AssertionError("Live Google Cloud / MCP must NEVER be called for X-Aidlc-Offline requests")
 
     monkeypatch.setattr(storage._LIVE_BACKEND, "insert_bq_row", _forbid_live)
     monkeypatch.setattr(storage._LIVE_BACKEND, "publish_pubsub", _forbid_live)

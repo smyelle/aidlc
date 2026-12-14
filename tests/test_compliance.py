@@ -134,7 +134,7 @@ def test_apache_2_license_headers() -> None:
 
 
 def test_no_deprecated_models_or_banned_product_terms() -> None:
-    """Enforce Dec 2026 GA/LTS models only and official Gemini Platform product names."""
+    """Enforce post-Oct 2026 Gemini Brand Unification, GA/LTS models, and zero codename leaks."""
     # Construct patterns dynamically so this compliance test file never embeds raw banned literals.
     deprecated_patterns: list[tuple[str, re.Pattern[str]]] = [
         ("deprecated_25_pro", re.compile(r"\bgemini-" + r"2\.5-pro\b", re.IGNORECASE)),
@@ -149,7 +149,62 @@ def test_no_deprecated_models_or_banned_product_terms() -> None:
         ("deprecated_20", re.compile(r"\bgemini-" + r"2\.0(?:\b|-)", re.IGNORECASE)),
         ("banned_legacy_enterprise", re.compile(r"\bAgent" + r"space\b", re.IGNORECASE)),
         ("banned_legacy_ide", re.compile(r"\bGemini Code " + r"Assist\b", re.IGNORECASE)),
+        (
+            "banned_gemini_enterprise_non_sku",
+            re.compile(
+                r"\bGemini\s+" + r"Enterprise(?!\s+(?:Standard|Plus|Business|Frontline)\b)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        ("banned_geap", re.compile(r"\bGE" + r"AP\b")),
+        (
+            "banned_agent_platform",
+            re.compile(
+                r"\bGemini\s+Enterprise\s+Agent\s+" + r"Platform\b|\bAgent\s+" + r"Platform\b",
+                re.IGNORECASE,
+            ),
+        ),
+        ("banned_agent_builder", re.compile(r"\bAgent\s+" + r"Builder\b", re.IGNORECASE)),
+        ("banned_casing_gemini_platform", re.compile(r"\bGemini\s+" + r"Platform\b")),
+        ("banned_casing_gemini_agent", re.compile(r"\bGemini\s+" + r"Agent\b")),
+        (
+            "banned_antigravity_version",
+            re.compile(
+                r"\bAntigravity\s+(?:Version\s+)?(?:2(?:\.0)?|v2(?:\.0)?|Two(?:-Point-(?:Zero|Oh))?)\b",
+                re.IGNORECASE,
+            ),
+        ),
     ]
+
+    customer_facing_patterns: list[tuple[str, re.Pattern[str]]] = [
+        ("banned_vertex_ai", re.compile(r"\bVertex\s+" + r"AI\b", re.IGNORECASE)),
+        (
+            "banned_vertex_model_armor",
+            re.compile(r"\bVertex\s+Model\s+" + r"Armor\b", re.IGNORECASE),
+        ),
+        (
+            "codename_sobi",
+            re.compile(
+                r"\bso" + r"bi\b|PROVISION_INTENT_" + r"SOBI|aidlc-mcp-" + r"sobi|aidlc-" + r"sobi",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "codename_argolis",
+            re.compile(r"\bargo" + r"lis\b|bootstrap_" + r"argolis", re.IGNORECASE),
+        ),
+    ]
+
+    customer_facing_prefixes = (
+        "docs/",
+        "product-documentation/",
+        "scenarios/docs/",
+    )
+    customer_facing_exact = {
+        "README.md",
+        "scripts/narration_script.py",
+        "scripts/html_stage_templates.py",
+    }
 
     violations: list[str] = []
     for path in _iter_repo_files(extensions=TEXT_SCAN_EXTENSIONS):
@@ -158,10 +213,19 @@ def test_no_deprecated_models_or_banned_product_terms() -> None:
             continue
         is_policy_doc = rel in POLICY_EXEMPTION_PATHS
         is_unit_test = "/tests/" in rel and path.suffix == ".py"
+        is_customer_facing = rel in customer_facing_exact or rel.startswith(
+            customer_facing_prefixes
+        )
+
+        active_patterns = (
+            deprecated_patterns + customer_facing_patterns
+            if is_customer_facing
+            else deprecated_patterns
+        )
 
         text = path.read_text(encoding="utf-8", errors="ignore")
         for lineno, line in enumerate(text.splitlines(), start=1):
-            for label, pattern in deprecated_patterns:
+            for label, pattern in active_patterns:
                 if not pattern.search(line):
                     continue
                 if is_policy_doc and POLICY_EXEMPTION_LINE_RE.search(line):
@@ -174,7 +238,7 @@ def test_no_deprecated_models_or_banned_product_terms() -> None:
                 violations.append(f"{rel}:{lineno} [{label}]: {line.strip()[:120]}")
 
     assert not violations, (
-        "Deprecated model IDs or banned product names detected:\n"
+        "Deprecated model IDs, legacy branding, or codename leaks detected:\n"
         + "\n".join(f"  - {v}" for v in violations)
     )
 
@@ -350,7 +414,9 @@ EXPECTED_PRODUCT_PDFS = (
 
 
 def _extract_pdf_text(path: Path) -> str:
-    """Extract searchable text from a PDF using PyMuPDF, pypdf, or stdlib zlib fallback."""
+    """Extract searchable Unicode text from a PDF via PyMuPDF, pypdf, pdftotext, PDFKit, or zlib."""
+    import shutil
+
     raw = path.read_bytes()
     if not raw.startswith(b"%PDF-"):
         raise ValueError(f"{path.name} does not begin with a valid %PDF- header")
@@ -368,6 +434,35 @@ def _extract_pdf_text(path: Path) -> str:
         return "\n".join((page.extract_text() or "") for page in reader.pages)
     except ImportError:
         pass
+
+    pdftotext_bin = shutil.which("pdftotext")
+    if pdftotext_bin:
+        proc = subprocess.run(
+            [pdftotext_bin, str(path), "-"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        if proc.stdout.strip():
+            return proc.stdout
+
+    swift_bin = shutil.which("swift")
+    if swift_bin:
+        proc = subprocess.run(
+            [
+                swift_bin,
+                "-e",
+                "import Foundation; import PDFKit; "
+                "let u = URL(fileURLWithPath: CommandLine.arguments[1]); "
+                "if let d = PDFDocument(url: u), let s = d.string { print(s) }",
+                str(path),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return re.sub(r"-\r?\n(?=[A-Za-z0-9])", "-", proc.stdout)
 
     import zlib
 
@@ -408,7 +503,7 @@ def test_product_documentation_pdfs_and_readme_links() -> None:
     assert pdf_dir.is_dir(), "product-documentation/ directory is missing"
 
     pdf_forbidden_patterns: list[tuple[str, re.Pattern[str]]] = [
-        ("argolis_domain", re.compile(r"altostrat" + r"\.com", re.IGNORECASE)),
+        ("sandbox_altostrat_domain", re.compile(r"altostrat" + r"\.com", re.IGNORECASE)),
         ("google_corp_domain", re.compile(r"corp\.google" + r"\.com", re.IGNORECASE)),
         (
             "google_internal_shortlink",
@@ -431,6 +526,47 @@ def test_product_documentation_pdfs_and_readme_links() -> None:
         ("deprecated_claude_45", re.compile(r"\bclaude-" + r"sonnet-4-5\b", re.IGNORECASE)),
         ("banned_legacy_enterprise", re.compile(r"\bAgent" + r"space\b", re.IGNORECASE)),
         ("banned_legacy_ide", re.compile(r"\bGemini Code " + r"Assist\b", re.IGNORECASE)),
+        ("banned_vertex_ai", re.compile(r"\bVertex\s+" + r"AI\b", re.IGNORECASE)),
+        (
+            "banned_vertex_model_armor",
+            re.compile(r"\bVertex\s+Model\s+" + r"Armor\b", re.IGNORECASE),
+        ),
+        (
+            "banned_gemini_enterprise_non_sku",
+            re.compile(
+                r"\bGemini\s+" + r"Enterprise(?!\s+(?:Standard|Plus|Business|Frontline)\b)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        ("banned_geap", re.compile(r"\bGE" + r"AP\b")),
+        (
+            "banned_agent_platform",
+            re.compile(
+                r"\bGemini\s+Enterprise\s+Agent\s+" + r"Platform\b|\bAgent\s+" + r"Platform\b",
+                re.IGNORECASE,
+            ),
+        ),
+        ("banned_agent_builder", re.compile(r"\bAgent\s+" + r"Builder\b", re.IGNORECASE)),
+        ("banned_casing_gemini_platform", re.compile(r"\bGemini\s+" + r"Platform\b")),
+        ("banned_casing_gemini_agent", re.compile(r"\bGemini\s+" + r"Agent\b")),
+        (
+            "banned_antigravity_version",
+            re.compile(
+                r"\bAntigravity\s+(?:Version\s+)?(?:2(?:\.0)?|v2(?:\.0)?|Two(?:-Point-(?:Zero|Oh))?)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "codename_sobi",
+            re.compile(
+                r"\bso" + r"bi\b|PROVISION_INTENT_" + r"SOBI|aidlc-mcp-" + r"sobi|aidlc-" + r"sobi",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "codename_argolis",
+            re.compile(r"\bargo" + r"lis\b|bootstrap_" + r"argolis", re.IGNORECASE),
+        ),
         ("nda_carrier_1", re.compile(r"\bChar" + r"ter Communications\b", re.IGNORECASE)),
         ("nda_carrier_2", re.compile(r"\bSpec" + r"trum Mobile\b", re.IGNORECASE)),
         ("nda_carrier_3", re.compile(r"\bCom" + r"cast\b", re.IGNORECASE)),
@@ -487,6 +623,7 @@ def test_executive_narration_and_overlay_jargon_guardrails() -> None:
         r"Content Security Policy|P1\.[0-9A-Z]+|P-one-dot|CHG-|C-H-G-|"
         r"create_workflow_instance|publish_artifact|pull-play-spec|<=33vh|"
         r"\bAVDH\b|\bOIDC\b|JSON-RPC|\bFastMCP\b|\bTCO\b|42%|44%|45%|"
+        r"Two-Point-Zero|Two-Point-Oh|"
         r"\$10,300|\$51,500|\$207,000)",
         re.IGNORECASE,
     )

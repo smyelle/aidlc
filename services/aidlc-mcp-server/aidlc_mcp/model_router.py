@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Component-level Dec 2026 GA/LTS Vertex AI & Model Garden router."""
+"""Component-level Dec 2026 GA/LTS Gemini platform & Model Garden router."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from aidlc_mcp.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# Dec 2026 GA/LTS Vertex AI component-level workload routing map
+# Dec 2026 GA/LTS Gemini platform component-level workload routing map
 WORKLOAD_MODELS: dict[str, str] = {
     "orchestrator": "gemini-4-carbon",
     "coding": "gemini-4-neon",
@@ -96,7 +96,7 @@ def _invoke_gemini(
     max_output_tokens: int = 1024,
     offline: bool = False,
 ) -> str:
-    """Invoke a Vertex AI Gemini model on VERTEX_LOCATION (default: global)."""
+    """Invoke a Gemini model in Gemini platform on VERTEX_LOCATION (default: global)."""
     if model_id not in ALLOWED_MODELS or model_id == CLAUDE_MODEL_ID:
         raise ValueError(f"Model '{model_id}' is not an allowed GA/LTS Gemini model")
     effective_max_tokens = max(MIN_OUTPUT_TOKENS, int(max_output_tokens))

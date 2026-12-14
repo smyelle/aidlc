@@ -79,7 +79,7 @@ def main() -> int:
         action="store_true",
         default=os.getenv("AIDLC_OFFLINE", "false").strip().lower()
         in ("1", "true", "yes"),
-        help="Seed into isolated offline JSON store instead of live GCP.",
+        help="Seed into isolated offline JSON store instead of live Google Cloud.",
     )
     parser.add_argument(
         "--offline-dir",

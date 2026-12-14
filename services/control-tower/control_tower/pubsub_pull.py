@@ -18,7 +18,7 @@ When Direct Cloud Run IAP (`--iap`) is enabled on `control-tower`, external inbo
 HTTP push requests to `/pubsub/*` hit Google's browser OAuth redirect (`302`).
 This pure-async HTTPS REST long-polling bridge subscribes directly to all 4
 `aidlc-*-events` topics over `pubsub.googleapis.com` so real-time events from
-Gemini Enterprise (`aidlc-mcp-sobi`), Antigravity (`aidlc-mcp-server`), and
+Gemini for business (Gemini agent MCP connector), Antigravity (`aidlc-mcp-server`), and
 Buyflow (`simpletelecom-buyflow`) stream into Control Tower SSE in sub-second
 latency with zero inbound webhook surface and zero gRPC thread overhead.
 """

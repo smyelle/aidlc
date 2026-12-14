@@ -5,7 +5,7 @@ description: >
   Context Steward via get_latest_artifact, verify SHA-256 integrity, and summarize
   exact pricing, promo copy, and telemetry acceptance criteria for SimpleTelecom
   Buyflow development. Trigger on: starting a Buyflow feature task, running
-  /pull-play-spec, syncing the latest Play 1 PRD from Gemini Enterprise, or
+  /pull-play-spec, syncing the latest Play 1 PRD from Gemini for business, or
   verifying artifact SHA-256 integrity before coding. Do NOT trigger for:
   independent security reviews (use maker-checker-review) or live P0 production
   outages (use p0-hotfix-fasttrack).
@@ -13,7 +13,7 @@ description: >
 
 # Pull Play Spec (`Context Steward` Zero-Retype Handoff)
 
-Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pull the canonical Markdown specification published by **Gemini Enterprise** / **Gemini Agent** without retyping requirements.
+Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pull the canonical Markdown specification published by **Gemini for business** / **Gemini agent** without retyping requirements.
 
 ## Workflow
 
@@ -31,7 +31,7 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
    }
    ```
    - Verify the response returns `"status": "OK"` and `"integrity_verified": true`.
-   - If `"status": "NOT_FOUND"`, stop and instruct the Product persona in **Gemini Enterprise** to publish the Play 1 PRD via `publish_artifact`.
+   - If `"status": "NOT_FOUND"`, stop and instruct the Product persona in **Gemini** to publish the Play 1 PRD via `publish_artifact`.
    - If `"integrity_verified": false`, halt immediately and report a Context Steward SHA-256 mismatch.
 
 3. **Pin SHA-256 Source Twins under `.sdd/source_twins/` & Extract Acceptance Criteria**

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Canonical idempotent multi-instance fleet seeder for live GCP and offline demo state."""
+"""Canonical idempotent multi-instance fleet seeder for live Google Cloud and offline demo state."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ REPO_SCENARIO_DOCS_DIR = (
 )
 
 # Stage 01 Discover source documents seeded into GCS Context Steward so
-# Gemini Enterprise / Sobi can pull them directly via get_latest_artifact.
+# Gemini for business / Gemini agent can pull them directly via get_latest_artifact.
 STAGE01_DISCOVER_SOURCES: tuple[tuple[str, str, str, str], ...] = (
     (
         "q4_funnel_dropoff",

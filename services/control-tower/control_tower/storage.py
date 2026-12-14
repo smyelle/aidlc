@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Live GCP and isolated offline storage, Model Armor, and domain state operations."""
+"""Live Google Cloud and isolated offline storage, Model Armor, and domain state operations."""
 
 from __future__ import annotations
 
@@ -101,7 +101,7 @@ def env_offline_default() -> bool:
 
 
 def get_runtime_env() -> dict[str, str]:
-    """Read validated GCP runtime configuration from environment variables."""
+    """Read validated Google Cloud runtime configuration from environment variables."""
     project_id = os.getenv("PROJECT_ID", "aidlc-517320").strip()
     region = os.getenv("REGION", "us-central1").strip()
     vertex_location = os.getenv("VERTEX_LOCATION", "global").strip()
@@ -242,7 +242,7 @@ def resolve_gcp_credentials(project_id: str | None = None) -> Any | None:
 
 
 def scan_model_armor_live(text: str) -> dict[str, Any]:
-    """Call live GCP Model Armor REST API (:sanitizeUserPrompt) via ADC."""
+    """Call live Google Cloud Model Armor REST API (:sanitizeUserPrompt) via ADC."""
     import google.auth
     import google.auth.transport.requests
 
@@ -658,7 +658,7 @@ class OfflineStateStore:
 
 
 class LiveGCPBackend:
-    """Lazy GCP client wrapper for Firestore, GCS, BigQuery, and Pub/Sub."""
+    """Lazy Google Cloud client wrapper for Firestore, GCS, BigQuery, and Pub/Sub."""
 
     def __init__(self) -> None:
         self._firestore = None
@@ -967,7 +967,7 @@ def get_dashboard_state(
     offline: bool = False,
     offline_dir: str | None = None,
 ) -> dict[str, Any]:
-    """Build the complete Control Tower dashboard snapshot from offline store or live GCP."""
+    """Build the complete Control Tower dashboard snapshot from offline store or live Google Cloud."""
     safe_play = validate_identifier(play_id, "play_id")
     env = get_runtime_env()
 

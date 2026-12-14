@@ -1,10 +1,10 @@
-# Google Cloud Gemini Platform vs. Fragmented 3rd-Party SDLC Toolchains: Architecture, Security & TCO Comparison
+# Google Cloud Gemini platform vs. Fragmented 3rd-Party SDLC Toolchains: Architecture, Security & TCO Comparison
 **Subtitle**: 10-Stage AI-DLC Capability Crosswalk, 41-Gate Collapse Analysis, Four-Layer Security Differentiators, SDD/VDG Quality Economics & Q1 2027 MVP Roadmap
 **Classification**: Proprietary + Confidential
 
 > **Document Governance & Customer Sharing Notice (`Proprietary + Confidential`)**: This document is provided by Google Cloud for informational, architectural planning, and evaluation purposes only on an **"AS IS"** basis without warranty of any kind. Hands-on Proof of Concept (PoC) and sandbox prototyping activities are governed by the **Free Evaluation Services** terms (`https://cloud.google.com/terms/service-terms`) and restricted strictly to **isolated, non-production environments** using non-sensitive/non-PII sample datasets. Customer retains **sole access** to any custom AI/ML models, adapters, or embeddings tuned or adapted on Customer data during the evaluation. References to Pre-GA/Preview capabilities or product roadmaps are non-binding and subject to change. Any sizing, throughput, or cloud cost projections are non-binding engineering estimates. See the **Legal Disclaimers & Engagement Governance** section at the end of this document for full terms.
 
-## 1. Executive Technical Thesis: Unified Gemini Platform AI-DLC vs. Stitched Point-Tool Silos
+## 1. Executive Technical Thesis: Unified Gemini platform AI-DLC vs. Stitched Point-Tool Silos
 
 ### 1.1 Six Failure Modes of Fragmented Ticket, Wiki & Un-Governed Coding Point Tools
 
@@ -19,17 +19,17 @@ Most enterprise engineering organizations begin their generative AI journey by p
 
 ### 1.2 Head-to-Head 10-Stage Capability Crosswalk
 
-Consolidating the 10-Stage AI-DLC onto Google Cloud's **Gemini Platform** (*One universal agent, every surface, open platform*) replaces brittle cross-vendor glue code with native, IAM-governed primitives while preserving open multi-model choice.
+Consolidating the 10-Stage AI-DLC onto Google Cloud's **Gemini platform** (*One universal agent, every surface, open platform*) replaces brittle cross-vendor glue code with native, IAM-governed primitives while preserving open multi-model choice.
 
-![Figure 1: Architectural Comparison - Stitched 3rd-Party Silos vs. Unified Google Cloud Gemini Platform AI-DLC](diagrams/aidlc_dual_path_sdlc_comparison.png)
+![Figure 1: Architectural Comparison - Stitched 3rd-Party Silos vs. Unified Google Cloud Gemini platform AI-DLC](diagrams/aidlc_dual_path_sdlc_comparison.png)
 
-| SDLC Stage(s) | Capability Domain | Stitched 3rd-Party Point-Tool Stack | Google Cloud Gemini Platform AI-DLC | Architectural & Governance Advantage |
+| SDLC Stage(s) | Capability Domain | Stitched 3rd-Party Point-Tool Stack | Google Cloud Gemini platform AI-DLC | Architectural & Governance Advantage |
 | :--- | :--- | :--- | :--- | :--- |
 | `00 Control Tower` | Fleet Orchestration & Access | Custom internal dashboards, static spreadsheets, VPN/proxy tunnels | Cloud Run + Direct IAP (`--iap` + ES256 JWT) + `gemini-4-carbon` | Browser-native zero-trust SSO, live SVG KPIs, and persistent `WF-*` audit history. |
-| `01 Discover` & `02 Define` | Grounded Product Specs | Standalone web chat + manual wiki copy-paste | Native **Gemini Enterprise** (`Gemini Agent`) + `gemini-4-neon` | Synthesizes grounded PRDs directly from Cloud Storage knowledge into SHA-256 contracts. |
+| `01 Discover` & `02 Define` | Grounded Product Specs | Standalone web chat + manual wiki copy-paste | Native **Gemini for business** (`Gemini agent`) + `gemini-4-neon` | Synthesizes grounded PRDs directly from Cloud Storage knowledge into SHA-256 contracts. |
 | `03 Design` & `08 Comm.` | UX, A11y & Offer Modeling | Disconnected design checklists & spreadsheet calculators | `gemini-3.8-flash` & `gemini-4-hydrogen` + Tier 1 auto-gates | Enforces WCAG 2.1 AA, strict CSP, and commercial SKU alignment in one shared contract. |
 | `04 Architect` | Blast-Radius Gate & Safety | Manual ticket queues & un-scanned wiki links | Split Tier 3 (`P1.6_PM` + `P1.6_ARCH`) + **Model Armor** | Dual-role cryptographic sign-off plus pre-storage PI/PII blocking (`aidlc-policy-guard`). |
-| `05 Build` | Spec-Driven Inner Loop | Generic IDE autocomplete without spec provenance | **Google Antigravity 2.0** + `.sdd/source_twins/` + Model Garden | Pulls SHA-256 specs via MCP (`pull-play-spec`); supports both `Gemini 4` and `Claude Sonnet 5.5`. |
+| `05 Build` | Spec-Driven Inner Loop | Generic IDE autocomplete without spec provenance | **Google Antigravity** + `.sdd/source_twins/` + Model Garden | Pulls SHA-256 specs via MCP (`pull-play-spec`); supports both `Gemini 4` and `Claude Sonnet 5.5`. |
 | `06 Verify` | Independent Audit & Goldens | Same-session LLM self-check & ad-hoc unit tests | L2 Elephant-Goldfish PR Review + 15 VDG Goldens + **AVDH** | Zero-context reviewer + human-pinned `output_golden.json` + 2-retry circuit breaker. |
 | `07 Release` & `09 Operate` | Governed Rollout & Watch | Manual config edits & siloed analytics alerts | Firestore `active_release` + Pub/Sub Pull + `P0_HOTFIX` | Atomic `CHG-*` canary promotion, sub-second conversion telemetry, and `12m` P0 fast-track. |
 | `10 Learn` | Quality Flywheel & Autonomy | Manual quarterly developer surveys | **Eval Sentinel** (`SHADOW -> ASSIST -> ACT`) + BigQuery | Objective graduation (`>=85%` match, `>=92%` no-rework) stored in `aidlc_telemetry`. |
@@ -38,8 +38,8 @@ Consolidating the 10-Stage AI-DLC onto Google Cloud's **Gemini Platform** (*One 
 
 Unifying governance on Google Cloud does not restrict engineering teams to a single model family or proprietary transport:
 
-- **Open Model Context Protocol (`FastMCP` Streamable HTTP)**: Context Steward (`aidlc-mcp-server`) exposes standard JSON-RPC 2.0 MCP tools (`/mcp`) consumable by Gemini Enterprise, Google Antigravity, CLI runners, and custom internal tooling alike.
-- **Governed Multi-Model Choice (`Vertex AI Model Garden`)**: Teams route orchestration, coding, fast tool execution, and batch evaluation across `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`, while toggling coding/spec workloads to third-party frontier models such as Anthropic `claude-sonnet-5-5` (`global` endpoint) under the exact same Google Cloud IAM billing, VPC/IAP perimeter, Model Armor guardrails, and BigQuery audit tables.
+- **Open Model Context Protocol (`FastMCP` Streamable HTTP)**: Context Steward (`aidlc-mcp-server`) exposes standard JSON-RPC 2.0 MCP tools (`/mcp`) consumable by Gemini for business, Google Antigravity, CLI runners, and custom internal tooling alike.
+- **Governed Multi-Model Choice (`Model Garden in Gemini platform`)**: Teams route orchestration, coding, fast tool execution, and batch evaluation across `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`, while toggling coding/spec workloads to third-party frontier models such as Anthropic's `claude-sonnet-5-5` (`global` endpoint) under the exact same Google Cloud IAM billing, VPC/IAP perimeter, Model Armor in Gemini platform guardrails, and BigQuery audit tables.
 - **Zero-Footprint Serverless Infrastructure**: Deploying four Cloud Run containers, Firestore Native, Cloud Storage, Pub/Sub, and BigQuery eliminates Kubernetes control-plane maintenance, custom Redis/Postgres clusters, and third-party observability SaaS tax.
 
 ## 2. Governance Velocity, SDD/VDG Quality & Multi-Surface Context Differentiators
@@ -84,30 +84,30 @@ Competitor coding assistants often rely almost exclusively on workspace prompt i
 
 ### 3.2 Direct Cloud Run --iap + ES256 JWT + SPIFFE Agent Identity vs. Static Keys
 
-Across all four deployed Cloud Run services (`control-tower`, `simpletelecom-buyflow`, `aidlc-mcp-server`, and `aidlc-mcp-sobi`), zero static service account JSON keys or public unauthenticated webhook URLs exist. Browser access enforces Google-managed OAuth SSO plus container-level ES256 JWT verification; inter-service calls use short-lived Cloud Run OIDC tokens; Gemini Enterprise (`Sobi`) uses org-scoped SPIFFE workload principals restricted by 7 CEL IAP egress rules; and event delivery uses outbound HTTPS REST Pub/Sub pull rather than exposed push endpoints.
+Across all four deployed Cloud Run services (`control-tower`, `simpletelecom-buyflow`, `aidlc-mcp-server`, and the dedicated Gemini agent MCP connector), zero static service account JSON keys or public unauthenticated webhook URLs exist. Browser access enforces Google-managed OAuth SSO plus container-level ES256 JWT verification; inter-service calls use short-lived Cloud Run OIDC tokens; Gemini agent uses org-scoped SPIFFE workload principals restricted by 7 CEL IAP egress rules; and event delivery uses outbound HTTPS REST Pub/Sub pull rather than exposed push endpoints.
 
 ## 4. GA/LTS Model Transparency Matrix & Illustrative Multi-Squad TCO Analysis
 
 ### 4.1 Verified Component-Level GA/LTS Model & Managed Service Availability Matrix
 
-Every cloud service and foundation model in the core AI-DLC architecture is Generally Available (GA) on Google Cloud (with optional Gemini Enterprise Sobi Agent Registry integration documented transparently):
+Every cloud service and foundation model in the core AI-DLC architecture is Generally Available (GA) on Google Cloud (with optional Gemini agent Registry and egress integration documented transparently):
 
 | Architectural Component | Google Cloud Service / Model | Lifecycle Status | Operational Footprint |
 | :--- | :--- | :---: | :--- |
-| Stage 00 Orchestration & Architecture | Vertex AI `gemini-4-carbon` (`global`) | GA / LTS | Serverless pay-per-token API (`1M` context). |
-| Spec Synthesis, Coding & PR Review | Vertex AI `gemini-4-neon` (`global`) | GA / LTS | Serverless pay-per-token API (`1M` context). |
-| Fast Agentic Tooling & Test Execution | Vertex AI `gemini-4-hydrogen` (`global`) | GA / LTS | High-speed default agentic execution tier. |
-| Batch Eval Sentinel & Multimodal UX | Vertex AI `gemini-3.8-flash` & `gemini-3.5-flash-lite` | GA / LTS | Low-cost high-throughput rubric & routing tiers. |
-| Semantic Indexing & 3P Optionality | `gemini-embedding-001` & `claude-sonnet-5-5` | GA | Managed Vertex AI & Model Garden endpoints. |
+| Stage 00 Orchestration & Architecture | Gemini platform `gemini-4-carbon` (`global`) | GA / LTS | Serverless pay-per-token API (`1M` context). |
+| Spec Synthesis, Coding & PR Review | Gemini platform `gemini-4-neon` (`global`) | GA / LTS | Serverless pay-per-token API (`1M` context). |
+| Fast Agentic Tooling & Test Execution | Gemini platform `gemini-4-hydrogen` (`global`) | GA / LTS | High-speed default agentic execution tier. |
+| Batch Eval Sentinel & Multimodal UX | Gemini platform `gemini-3.8-flash` & `gemini-3.5-flash-lite` | GA / LTS | Low-cost high-throughput rubric & routing tiers. |
+| Semantic Indexing & 3P Optionality | `gemini-embedding-001` & `claude-sonnet-5-5` | GA | Managed Gemini platform & Model Garden endpoints. |
 | Web Consoles, MCP & Edge Auth | Cloud Run + Direct Cloud Run IAP (`--iap`) | GA | Scales cleanly with zero VM/cluster management. |
 | Safety Guardrails & Data Plane | Model Armor, GCS, Firestore Native, Pub/Sub, BigQuery | GA | Fully managed regional serverless primitives. |
-| Business Agent Surface (`Sobi`) | Gemini Enterprise + Agent Registry + IAP Egress CEL | Preview / Beta CLI | Managed Google-hosted agent workspace. |
+| Business Agent Surface | Gemini for business + Agent Registry + IAP Egress CEL | Preview / Beta CLI | Managed Google-hosted agent workspace. |
 
 ### 4.2 DORA Velocity & Illustrative Multi-Squad TCO Comparison
 
-Consolidating onto the serverless Gemini Platform AI-DLC reduces both direct SaaS/infrastructure spend (eliminating separate observability, vector DB, gateway proxy, and multi-vendor seat overhead) and engineering wait-time cost. The table below presents illustrative, non-binding monthly budgetary estimates across 10, 50, and 200 engineering squads (assuming 8 engineers + 2 product/design stakeholders per squad, ~40 workflow plays per squad per month, and right-sized `gemini-3.5-flash-lite` / `gemini-3.8-flash` / `gemini-4-neon` routing):
+Consolidating onto the serverless Gemini platform AI-DLC reduces both direct SaaS/infrastructure spend (eliminating separate observability, vector DB, gateway proxy, and multi-vendor seat overhead) and engineering wait-time cost. The table below presents illustrative, non-binding monthly budgetary estimates across 10, 50, and 200 engineering squads (assuming 8 engineers + 2 product/design stakeholders per squad, ~40 workflow plays per squad per month, and right-sized `gemini-3.5-flash-lite` / `gemini-3.8-flash` / `gemini-4-neon` routing):
 
-| Fleet Scale | Stitched 3rd-Party Stack (Seats + Custom Infra + Ops Glue) | Google Cloud Gemini Platform AI-DLC (Bundled Seats + Serverless Usage) | Illustrative Monthly Direct Savings | Mean Idea-to-Live Lead Time (`STANDARD` Play) |
+| Fleet Scale | Stitched 3rd-Party Stack (Seats + Custom Infra + Ops Glue) | Google Cloud Gemini platform AI-DLC (Bundled Seats + Serverless Usage) | Illustrative Monthly Direct Savings | Mean Idea-to-Live Lead Time (`STANDARD` Play) |
 | :--- | :---: | :---: | :---: | :--- |
 | `10 Squads` (100 users) | ~$24,500 / mo | ~$14,200 / mo | ~42% (~$10,300 / mo) | 10-14 business days compressed to `< 1` day (`~42 min` active demo cycle). |
 | `50 Squads` (500 users) | ~$118,000 / mo | ~$66,500 / mo | ~44% (~$51,500 / mo) | Eliminates ~1,800 manual synchronous gate handoffs per month. |
@@ -122,7 +122,7 @@ Rather than attempting a boil-the-ocean process rewrite across every business un
 ![Figure 3: 6-to-8 Week Q1 2027 Enterprise MVP & 90-Day Autonomy Graduation Roadmap](diagrams/aidlc_mvp_90day_roadmap.png)
 
 - **Weeks 1-2 (Foundation & InfoSec Sign-Off)**: Provision the serverless backbone (`infra/00..04`), enable Direct Cloud Run IAP (`--iap` + ES256 JWT), deploy `aidlc-mcp-server` with Model Armor `aidlc-policy-guard`, enforce the L1 Step 0 compliance harness (`tests/test_compliance.py`), and begin collecting baseline `SHADOW` telemetry in BigQuery `aidlc_telemetry`.
-- **Weeks 3-4 (Two-Loop SDD + VDG Pilot)**: Connect upstream Product Managers in Gemini Enterprise (`aidlc-mcp-sobi`) to developers in Google Antigravity (`pull-play-spec`), pin `.sdd/source_twins/` and 15+ human-approved `testdata/output_golden.json` vectors, enforce L2 Elephant-Goldfish zero-context PR reviews, and graduate `Spec Writer` from `SHADOW` to `ASSIST` (`>= 20` runs, `>= 85%` match, `0` policy blocks).
+- **Weeks 3-4 (Two-Loop SDD + VDG Pilot)**: Connect upstream Product Managers in Gemini for business (via the Gemini agent MCP connector) to developers in Google Antigravity (`pull-play-spec`), pin `.sdd/source_twins/` and 15+ human-approved `testdata/output_golden.json` vectors, enforce L2 Elephant-Goldfish zero-context PR reviews, and graduate `Spec Writer` from `SHADOW` to `ASSIST` (`>= 20` runs, `>= 85%` match, `0` policy blocks).
 - **Weeks 5-6 (Right-Sized Tracks & L3/L4 Defense)**: Replace legacy sequential sign-off queues on pilot squads with `FAST`, `STANDARD`, and `DEEP` blast-radius tracks, enable **CodeMender** auto-remediation and **AVDH** pre-production exploit simulation, and rehearse Stage 09 `P0_HOTFIX` fast-track recovery.
 - **Weeks 7-8 (Executive MVP Readout & Days 61-90 Fleet Expansion)**: Present BigQuery-verified DORA lead-time compression, `12.5m` P0 MTTR, VDG regression catch rate, and L1-L4 InfoSec audit evidence to engineering leadership, unlocking formal `ASSIST` to `ACT` graduation (`>= 50` runs, `>= 92%` zero-rework + named Exec/Eng Lead sign-off) and onboarding adjacent product squads via reusable `.agents/skills/` templates.
 

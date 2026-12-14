@@ -1,5 +1,5 @@
-# Google Cloud Gemini Platform AI-DLC: Deployment, IAP & Operations Runbook
-**Subtitle**: End-to-End Serverless Provisioning, Direct Cloud Run IAP, Gemini Enterprise Sobi Agent Registry, Antigravity Skills & Day-2 Operations
+# Google Cloud Gemini platform AI-DLC: Deployment, IAP & Operations Runbook
+**Subtitle**: End-to-End Serverless Provisioning, Direct Cloud Run IAP, Gemini for business & Agent Registry, Antigravity Skills & Day-2 Operations
 **Classification**: Proprietary + Confidential
 
 > **Document Governance & Customer Sharing Notice (`Proprietary + Confidential`)**: This document is provided by Google Cloud for informational, architectural planning, and evaluation purposes only on an **"AS IS"** basis without warranty of any kind. Hands-on Proof of Concept (PoC) and sandbox prototyping activities are governed by the **Free Evaluation Services** terms (`https://cloud.google.com/terms/service-terms`) and restricted strictly to **isolated, non-production environments** using non-sensitive/non-PII sample datasets. Customer retains **sole access** to any custom AI/ML models, adapters, or embeddings tuned or adapted on Customer data during the evaluation. Accompanying reference code samples are licensed under the **Apache License 2.0** for non-production demonstration purposes. References to Pre-GA/Preview capabilities or product roadmaps are non-binding and subject to change. See the **Legal Disclaimers & Engagement Governance** section at the end of this document for full terms.
@@ -15,12 +15,12 @@ The AI-DLC reference architecture deploys entirely on managed serverless Google 
 | Resource Category | Provisioned Resource Name(s) | Region / Scope | Security & Configuration Posture |
 | :--- | :--- | :--- | :--- |
 | Cloud Run Web UIs | `control-tower`, `simpletelecom-buyflow` | `us-central1` | Direct Cloud Run IAP (`--iap --no-allow-unauthenticated`), `IAP_ENFORCE_JWT=true` (ES256), `min-instances=1`. |
-| Cloud Run MCP Tier | `aidlc-mcp-server`, `aidlc-mcp-sobi` | `us-central1` | Core MCP uses Cloud Run IAM OIDC; Sobi MCP enforces Secret Manager Bearer key + Agent Registry registration. |
+| Cloud Run MCP Tier | `aidlc-mcp-server`, `aidlc-mcp-agent` | `us-central1` | Core MCP uses Cloud Run IAM OIDC; Gemini agent MCP connector enforces Secret Manager Bearer key + Agent Registry registration. |
 | Cloud Run Verifier Job | `aidlc-iap-live-verifier` | `us-central1` | Shares deployed `control-tower` image & `aidlc-tower-sa` to run 5 cryptographic IAP + live backbone checks in-cloud. |
-| Runtime Service Accounts | `aidlc-mcp-sa`, `aidlc-tower-sa`, `aidlc-buyflow-sa` | Global IAM | Least-privilege per-service roles across Cloud Storage, Firestore, Pub/Sub, BigQuery, Vertex AI, and Model Armor. |
+| Runtime Service Accounts | `aidlc-mcp-sa`, `aidlc-tower-sa`, `aidlc-buyflow-sa` | Global IAM | Least-privilege per-service roles across Cloud Storage, Firestore, Pub/Sub, BigQuery, Gemini platform, and Model Armor. |
 | State & Artifact Stores | `gs://<PROJECT_ID>-aidlc-artifacts`, Firestore `(default)` | `us-central1` | UBLA + object versioning enabled on Cloud Storage; Firestore Native mode storing `plays`, `gates`, `eval_agents`. |
 | Event Bus & Analytics | 4 `aidlc-*-events` topics + `*-tower-pull` subs; `aidlc_telemetry` | `us-central1` | Outbound async HTTPS REST long-polling (`30s` ack deadline); 4 append-only BigQuery tables. |
-| AI Safety & Model Tier | Model Armor `aidlc-policy-guard`, Vertex AI Model Garden | `us-central1` & `global` | Prompt-injection & jailbreak filtering (`MEDIUM_AND_ABOVE`); `global` endpoints for Gemini 4 and Claude Sonnet 5.5. |
+| AI Safety & Model Tier | Model Armor `aidlc-policy-guard`, Model Garden in Gemini platform | `us-central1` & `global` | Prompt-injection & jailbreak filtering (`MEDIUM_AND_ABOVE`); `global` endpoints for Gemini 4 and Claude Sonnet 5.5. |
 
 ### 1.2 Workstation Setup, Split-Identity Auth & .env Configuration Reference
 
@@ -57,7 +57,7 @@ python3 -m venv .venv
 
 ## 2. Core Platform & Service Deployment (infra/00..03)
 
-### 2.1 Step 0 (infra/00_iam_setup.sh), Step 1 (infra/01_bootstrap_argolis.sh) & Step 2 (infra/02_bq_schema.sql)
+### 2.1 Step 0 (infra/00_iam_setup.sh), Step 1 (infra/01_bootstrap_sandbox.sh) & Step 2 (infra/02_bq_schema.sql)
 
 Execute the foundational IAM and serverless data-plane bootstrap scripts sequentially from the repository root. Every script is idempotent and safe to re-run without destroying existing state.
 
@@ -71,12 +71,12 @@ export PROJECT_ID="<PROJECT_ID>"
 export REGION="us-central1"
 
 # 1. Provision least-privilege service accounts (aidlc-mcp-sa, aidlc-tower-sa, aidlc-buyflow-sa)
-chmod +x infra/00_iam_setup.sh infra/01_bootstrap_argolis.sh infra/04_enable_cloud_run_iap.sh
+chmod +x infra/00_iam_setup.sh infra/01_bootstrap_sandbox.sh infra/04_enable_cloud_run_iap.sh
 ./infra/00_iam_setup.sh
 
 # 2. Enable APIs, create versioned GCS bucket, Firestore Native DB, 4 Pub/Sub topics,
 #    BigQuery dataset + 4 tables (infra/02_bq_schema.sql), and Model Armor template
-./infra/01_bootstrap_argolis.sh
+./infra/01_bootstrap_sandbox.sh
 ```
 
 ### 2.2 Deploying aidlc-mcp-server, control-tower & simpletelecom-buyflow
@@ -168,24 +168,24 @@ def verify_iap_jwt(token: str, expected_audience: str) -> dict[str, object]:
 
 Whenever `control-tower` is redeployed, operators can re-certify all five cryptographic and live-backbone invariants inside Google Cloud in under 60 seconds via `gcloud run jobs execute aidlc-iap-live-verifier --region=us-central1 --wait`.
 
-## 4. Native Gemini Enterprise (PROVISION_INTENT_SOBI), IAP Egress Policy & Antigravity Setup
+## 4. Native Gemini for business, Gemini agent Egress Policy & Antigravity Setup
 
-### 4.1 Provisioning Gemini Agent (PROVISION_INTENT_SOBI), agent-egress-policy & Agent Registry MCP
+### 4.1 Provisioning Gemini agent, agent-egress-policy & Agent Registry MCP
 
-For Demo 2, managed Gemini Enterprise (`Gemini Agent`) executes inside Google-managed Vertex AI containers governed by an organization-scoped SPIFFE workload identity pool and outbound IAP Egress Access Policy (`agent-egress-policy`).
+For Demo 2, managed Gemini for business (`Gemini agent`) executes inside Google-managed containers in Gemini platform governed by an organization-scoped SPIFFE workload identity pool and outbound IAP Egress Access Policy (`agent-egress-policy`).
 
-![Figure 3: Gemini Enterprise (PROVISION_INTENT_SOBI) IAP Egress CEL & Secret-Authenticated MCP Sequence](diagrams/aidlc_sobi_egress_sequence.png)
+![Figure 3: Gemini for business & Gemini agent IAP Egress CEL & Secret-Authenticated MCP Sequence](diagrams/aidlc_gemini_agent_egress_sequence.png)
 
-Follow this provisioning sequence (detailed step-by-step in `docs/GEMINI_ENTERPRISE_SETUP.md`):
+Follow this provisioning sequence (detailed step-by-step in `docs/GEMINI_FOR_BUSINESS_SETUP.md`):
 
-1. **Enable Agent Platform & Discovery Engine APIs**: Enable `agentregistry.googleapis.com`, `agentidentity.googleapis.com`, `serviceextensions.googleapis.com`, `iap.googleapis.com`, and `discoveryengine.googleapis.com`.
-2. **Create Capability Config & 7-Rule IAP Egress Policy (`agent-egress-policy`)**: Bind CEL egress rules permitting Gemini Agent SPIFFE principals (`principalSet://agents.global.org-<ORG_ID>.system.id.goog/attribute.platformContainer/aiplatform/projects/<PROJECT_NUMBER>`) to reach registered Agent Registry MCP endpoints (`destination.is_registered == true`), `storage.googleapis.com` (for reading `knowledge/play1/*.md`), and Vertex AI project endpoints.
-3. **Provision Sobi (`PROVISION_INTENT_SOBI`)**: Invoke `POST https://discoveryengine.googleapis.com/v1alpha/projects/<PROJECT_NUMBER>:provision` with `{"acceptDataUseTerms": true, "dataUseTermsVersion": "2022-11-23", "provisionIntent": "PROVISION_INTENT_SOBI"}` and confirm `gcloud beta service-extensions extension-bindings list --location=global` lists the active Sobi bindings.
-4. **Deploy `aidlc-mcp-sobi` & Register in Agent Registry**: Store a random 256-bit token in Secret Manager (`aidlc-sobi-mcp-token`), deploy `aidlc-mcp-sobi` from `services/aidlc-mcp-server` with `--set-secrets=SOBI_MCP_API_KEY=aidlc-sobi-mcp-token:latest`, and attach the MCP server (`https://aidlc-mcp-sobi-<PROJECT_NUMBER>.<REGION>.run.app/mcp`) in the Gemini Enterprise Admin Console.
+1. **Enable Gemini platform & Discovery Engine APIs**: Enable `agentregistry.googleapis.com`, `agentidentity.googleapis.com`, `serviceextensions.googleapis.com`, `iap.googleapis.com`, and `discoveryengine.googleapis.com`.
+2. **Create Capability Config & 7-Rule IAP Egress Policy (`agent-egress-policy`)**: Bind CEL egress rules permitting Gemini agent SPIFFE principals (`principalSet://agents.global.org-<ORG_ID>.system.id.goog/attribute.platformContainer/aiplatform/projects/<PROJECT_NUMBER>`) to reach registered Agent Registry MCP endpoints (`destination.is_registered == true`), `storage.googleapis.com` (for reading `knowledge/play1/*.md`), and Gemini platform project endpoints.
+3. **Provision Managed Gemini agent Runtime**: Invoke Discovery Engine project provisioning (`POST https://discoveryengine.googleapis.com/v1alpha/projects/<PROJECT_NUMBER>:provision`) to activate managed Gemini agent bindings and confirm `gcloud beta service-extensions extension-bindings list --location=global` lists the active service extension bindings.
+4. **Deploy Gemini agent MCP Connector & Register in Agent Registry**: Store a random 256-bit token in Secret Manager (`aidlc-agent-mcp-token`), deploy `aidlc-mcp-agent` from `services/aidlc-mcp-server` with `--set-secrets=AGENT_MCP_API_KEY=aidlc-agent-mcp-token:latest`, and attach the MCP connector (`https://aidlc-mcp-agent-<PROJECT_NUMBER>.<REGION>.run.app/mcp`) in Agent Studio in Gemini platform.
 
 ### 4.2 Configuring Google Antigravity Workspace Rules & Skills
 
-When a developer opens the repository in Google Antigravity 2.0, workspace customizations load automatically without manual plugin installation:
+When a developer opens the repository in Google Antigravity, workspace customizations load automatically without manual plugin installation:
 
 - **`AGENTS.md` & `.agents/rules/buyflow_rules.md`**: Enforce Dec 2026 GA/LTS model IDs, Apache-2.0 file headers, strict CSP / zero-`innerHTML` frontend coding, synthetic `SimpleTelecom` data hygiene, and Golden Provenance rules.
 - **`.agents/skills/pull-play-spec/SKILL.md`**: Instructs Antigravity to call `get_latest_artifact` via OIDC (`gcloud auth print-identity-token`), verify the returned SHA-256 digest, and update `.sdd/source_twins/manifest.json`.
@@ -210,12 +210,12 @@ export REGION="us-central1"
 AIDLC_USE_GCLOUD_CLI_AUTH=true PYTHONPATH=services/control-tower .venv/bin/python -c \
   "from control_tower.seed import seed_demo_state; print(seed_demo_state(offline=False, preserve_custom=False)['status'])"
 
-# 2. Confirm expected zero-trust HTTP status codes (302 IAP on UIs, 403 IAM on MCP, 401 Bearer on Sobi)
+# 2. Confirm expected zero-trust HTTP status codes (302 IAP on UIs, 403 IAM on MCP, 401 Bearer on Agent MCP)
 for URL in \
   "https://control-tower-${PROJECT_NUMBER}.${REGION}.run.app/" \
   "https://simpletelecom-buyflow-${PROJECT_NUMBER}.${REGION}.run.app/" \
   "https://aidlc-mcp-server-${PROJECT_NUMBER}.${REGION}.run.app/mcp" \
-  "https://aidlc-mcp-sobi-${PROJECT_NUMBER}.${REGION}.run.app/mcp"; do
+  "https://aidlc-mcp-agent-${PROJECT_NUMBER}.${REGION}.run.app/mcp"; do
   printf "%-72s -> HTTP %s\n" "${URL}" "$(curl -s -o /dev/null -w '%{http_code}' "${URL}")"
 done
 ```
@@ -226,7 +226,7 @@ done
 | :--- | :--- | :--- |
 | Browser shows `403 You don't have access` after IAP Google sign-in | Active Chrome profile lacks `roles/iap.httpsResourceAccessor` or `roles/run.invoker` on the Cloud Run service. | Re-run `infra/04_enable_cloud_run_iap.sh` with `IAP_AUTHORIZED_USER=<YOUR_EMAIL>` or switch Chrome to the authorized profile. |
 | Browser shows `401 Invalid or missing IAP JWT assertion` inside JSON | `IAP_EXPECTED_AUDIENCE` env var on Cloud Run does not match `/projects/<PROJECT_NUMBER>/locations/<REGION>/services/<svc>`. | Verify numeric `PROJECT_NUMBER` and redeploy via Step 3/4 of `infra/04_enable_cloud_run_iap.sh`. |
-| Gemini Enterprise reports `403 Egress request is not authorized` reading GCS or MCP | `agent-egress-policy` binding missing Rule 1 (`is_registered == true`) or Rule 3 (`storage.googleapis.com`). | Update `agent-egress-policy` rules per `docs/GEMINI_ENTERPRISE_SETUP.md` and wait 2 minutes for IAM policy propagation. |
+| Gemini agent reports `403 Egress request is not authorized` reading GCS or MCP | `agent-egress-policy` binding missing Rule 1 (`is_registered == true`) or Rule 3 (`storage.googleapis.com`). | Update `agent-egress-policy` rules per `docs/GEMINI_FOR_BUSINESS_SETUP.md` and wait 2 minutes for IAM policy propagation. |
 | Control Tower `SSE: Connecting` does not turn green (`SSE: Live Connected`) | `aidlc-tower-sa` lacks `roles/pubsub.editor` or `*-tower-pull` subscriptions were deleted. | Re-run Step 2 of `infra/04_enable_cloud_run_iap.sh` to recreate all four `*-tower-pull` subscriptions. |
 | Model Garden toggle to `Claude Sonnet 5.5` shows `Fallback Active` badge | Sandbox project lacks Anthropic Model Garden agreement or `global` quota for `claude-sonnet-5-5`. | Expected graceful resilience behavior: `model_router.py` automatically serves `gemini-4-neon` with zero request failures. |
 
@@ -243,7 +243,7 @@ export REGION="us-central1"
 
 # 1. Delete Cloud Run verifier job and all 4 Cloud Run services
 gcloud run jobs delete aidlc-iap-live-verifier --project="${PROJECT_ID}" --region="${REGION}" --quiet || true
-for SVC in control-tower simpletelecom-buyflow aidlc-mcp-sobi aidlc-mcp-server; do
+for SVC in control-tower simpletelecom-buyflow aidlc-mcp-agent aidlc-mcp-server; do
   gcloud run services delete "${SVC}" --project="${PROJECT_ID}" --region="${REGION}" --quiet || true
 done
 
@@ -255,7 +255,7 @@ done
 
 # 3. Remove Model Armor template, Secret Manager token, BigQuery dataset, and GCS bucket
 gcloud model-armor templates delete aidlc-policy-guard --location="${REGION}" --project="${PROJECT_ID}" --quiet || true
-gcloud secrets delete aidlc-sobi-mcp-token --project="${PROJECT_ID}" --quiet || true
+gcloud secrets delete aidlc-agent-mcp-token --project="${PROJECT_ID}" --quiet || true
 bq rm -r -f -d "${PROJECT_ID}:aidlc_telemetry" || true
 gcloud storage rm -r "gs://${PROJECT_ID}-aidlc-artifacts" || true
 ```

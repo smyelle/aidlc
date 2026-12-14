@@ -72,12 +72,12 @@ Zone @GoogleCloudDeployTopology {
   Zone @McpServices {
     style: @ComputeZone
     area: "mcp_svcs"
-    title: "2. MCP & Vertex AI Tier"
-    subtitle: "IAM OIDC & Sobi Endpoints"
+    title: "2. MCP & Gemini platform"
+    subtitle: "IAM OIDC & Agent Connectors"
     layout: column
     gap: 36
-    [mcp_core: "Core & Sobi MCP" | "aidlc-mcp-sa"] { style: @HeroCard, icon: "AgentRegistry" }
-    [vertex_global: "Vertex AI" | "Gemini 4 & Claude"] { style: @ProductCard, icon: "VertexAI" }
+    [mcp_core: "Context MCP" | "aidlc-mcp-sa"] { style: @HeroCard, icon: "AgentRegistry" }
+    [gemini_global: "Gemini platform" | "Gemini 4 & Claude"] { style: @ProductCard, icon: "VertexAI" }
   }
 
   Zone @IamSecurity {
@@ -112,9 +112,9 @@ Zone @GoogleCloudDeployTopology {
 [verifier_job] --> [armor_tpl] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "Test Block" }
 
 [mcp_core] <--> [armor_tpl] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCoral, label: "Inspect" }
-[mcp_core] --> [vertex_global] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "Global API" }
+[mcp_core] --> [gemini_global] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "Global API" }
 [armor_tpl] --> [sec_mgr] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "IAM Policy" }
 
-[vertex_global] --> [gcs_bkt] { curve: "step",  sourceAnchor: "left", targetAnchor: "left", color: $GcpAmber, label: "Artifacts" }
-[vertex_global] --> [fs_ps] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "State & Bus" }
+[gemini_global] --> [gcs_bkt] { curve: "step",  sourceAnchor: "left", targetAnchor: "left", color: $GcpAmber, label: "Artifacts" }
+[gemini_global] --> [fs_ps] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "State & Bus" }
 [sec_mgr] --> [bq_ds] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "4 Tables" }

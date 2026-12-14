@@ -78,7 +78,7 @@ def _sign_iap_jwt(
 
 
 def run_iap_live_selftest() -> dict[str, Any]:
-    """Run cryptographic IAP header checks and live GCP backbone integration checks."""
+    """Run cryptographic IAP header checks and live Google Cloud backbone integration checks."""
     nonce = uuid.uuid4().hex[:8]
     ephem_suffix = f"ephem-selftest-{nonce}"
     expected_aud = os.getenv(

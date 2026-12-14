@@ -1,4 +1,4 @@
-# Google Cloud Gemini Platform AI-DLC: Detailed Architecture Specification
+# Google Cloud Gemini platform AI-DLC: Detailed Architecture Specification
 **Subtitle**: 10-Stage Multi-Agent SDLC Topology, Three-Surface Realization, Four-Layer Security & SDD/VDG Engineering Design
 **Classification**: Proprietary + Confidential
 
@@ -14,15 +14,15 @@ Enterprise software engineering organizations adopting generative AI assistants 
 - **One-Size-Fits-All Sequential Governance**: Legacy enterprise release processes apply identical heavyweight review boards (often up to 41 sequential synchronous sign-offs) to low-risk copy updates and high-risk billing changes alike, starving low-blast-radius changes in multi-week ticket queues while failing to inspect AI-generated diffs against canonical specifications.
 - **Insufficient Client-Side Guardrails**: Relying solely on local IDE hooks or same-session LLM self-review creates blind spots against indirect prompt injection, unredacted PII in context artifacts, context-window confirmation bias, and silent pricing regressions.
 
-The Google Cloud Gemini Platform 10-Stage AI Development Lifecycle (AI-DLC) reference realization solves these bottlenecks by uniting business stakeholders, governance stewards, and software engineers onto a single event-driven Google Cloud backbone with cryptographic artifact provenance, blast-radius-proportionate human gates, empirical agent autonomy graduation (`SHADOW` to `ASSIST` to `ACT`), and four-layer defense-in-depth security.
+The Google Cloud Gemini platform 10-Stage AI Development Lifecycle (AI-DLC) reference realization solves these bottlenecks by uniting business stakeholders, governance stewards, and software engineers onto a single event-driven Google Cloud backbone with cryptographic artifact provenance, blast-radius-proportionate human gates, empirical agent autonomy graduation (`SHADOW` to `ASSIST` to `ACT`), and four-layer defense-in-depth security.
 
 ### 1.2 Three-Surface Realization Model on Google Cloud
 
 Rather than forcing Product Managers into developer IDEs or forcing developers into static ticket queues, the AI-DLC architecture connects three role-native surfaces to one shared Model Context Protocol (`MCP`) and event plane:
 
 - **Surface 1 - Stage 00 Control Tower (`services/control-tower` on Cloud Run)**: A real-time, multi-instance governance and observability console protected by Direct Cloud Run Identity-Aware Proxy (`--iap`). Governance stewards, Product Leads, Staff Architects, and Release Leads monitor persistent workflow instances (`WF-YYYYMMDD-NNN` and `P1-BUYFLOW-001`), inspect SHA-256-verified Markdown artifacts, execute Tier 1/2/3 approvals, graduate agents across `SHADOW`, `ASSIST`, and `ACT` tiers, toggle Model Garden providers, and promote governed releases.
-- **Surface 2 - Native Gemini Enterprise & Gemini Agent (`PROVISION_INTENT_SOBI`)**: Upstream business surface for Stages `01 Discover`, `02 Define`, `03 Design`, and `08 Commercialize`. Product and Commercialize leads synthesize grounded PRDs from Cloud Storage knowledge repositories and publish versioned contracts directly into Context Steward through the Agent Registry MCP connector (`aidlc-mcp-sobi`).
-- **Surface 3 - Google Antigravity 2.0 & Governed Buyflow (`services/simpletelecom-buyflow`)**: Inner-loop engineering surface for Stages `04 Architect`, `05 Build`, `06 Verify`, and `07 Release`. Engineers pull SHA-256-verified contracts into repo-local Spec-Driven Development (`SDD`) Source Twins (`.sdd/source_twins/`), enforce Verification-Driven Generation (`VDG`) against 15 pinned golden pricing vectors (`testdata/output_golden.json`), run isolated zero-context Elephant-Goldfish PR reviews, and deploy the IAP-protected `simpletelecom-buyflow` v2 checkout microservice.
+- **Surface 2 - Native Gemini for business & Gemini agent**: Upstream business surface for Stages `01 Discover`, `02 Define`, `03 Design`, and `08 Commercialize`. Product and Commercialize leads synthesize grounded PRDs from Cloud Storage knowledge repositories and publish versioned contracts directly into Context Steward through the Agent Registry Gemini agent MCP connector.
+- **Surface 3 - Google Antigravity & Governed Buyflow (`services/simpletelecom-buyflow`)**: Inner-loop engineering surface for Stages `04 Architect`, `05 Build`, `06 Verify`, and `07 Release`. Engineers pull SHA-256-verified contracts into repo-local Spec-Driven Development (`SDD`) Source Twins (`.sdd/source_twins/`), enforce Verification-Driven Generation (`VDG`) against 15 pinned golden pricing vectors (`testdata/output_golden.json`), run isolated zero-context Elephant-Goldfish PR reviews, and deploy the IAP-protected `simpletelecom-buyflow` v2 checkout microservice.
 
 ### 1.3 Right-Sized Blast-Radius Tracks & Synthetic SimpleTelecom Domain
 
@@ -40,22 +40,22 @@ All domain data, funnel metrics, pricing SKUs, and customer identities in the re
 
 ### 2.1 End-to-End Three-Surface & Event Backbone Topology
 
-Every state transition across Gemini Enterprise, Stage 00 Control Tower, Google Antigravity, and SimpleTelecom Buyflow traverses a unified serverless Google Cloud event backbone in `us-central1` (with `global` Vertex AI and Model Garden inference endpoints).
+Every state transition across Gemini for business, Stage 00 Control Tower, Google Antigravity, and SimpleTelecom Buyflow traverses a unified serverless Google Cloud event backbone in `us-central1` (with `global` Gemini platform and Model Garden inference endpoints).
 
-![Figure 1: Google Cloud Gemini Platform 10-Stage AI-DLC Three-Surface Architecture](diagrams/aidlc_high_level_architecture.png)
+![Figure 1: Google Cloud Gemini platform 10-Stage AI-DLC Three-Surface Architecture](diagrams/aidlc_high_level_architecture.png)
 
 The macro architecture enforces strict separation of concerns across four cooperating tiers:
 
-- **Tier 1 - IAP-Protected Web Consoles & Persona Surfaces**: Human browser traffic to `control-tower` and `simpletelecom-buyflow` terminates at Google-managed Cloud Run Identity-Aware Proxy (`--iap --no-allow-unauthenticated`), while business users interact through Gemini Enterprise (`Gemini Agent`) and engineers work inside Google Antigravity.
+- **Tier 1 - IAP-Protected Web Consoles & Persona Surfaces**: Human browser traffic to `control-tower` and `simpletelecom-buyflow` terminates at Google-managed Cloud Run Identity-Aware Proxy (`--iap --no-allow-unauthenticated`), while business users interact through Gemini (`Gemini agent`) and engineers work inside Google Antigravity.
 - **Tier 2 - Shared Context Steward MCP Tier (`services/aidlc-mcp-server`)**: Stateless FastAPI + FastMCP Streamable HTTP service exposing 9 shared lifecycle tools over `/mcp` and thin OIDC-authenticated REST proxies over `/api/tools/{tool_name}`, publishing real-time domain events onto four Cloud Pub/Sub topics (`aidlc-stage-events`, `aidlc-gate-events`, `aidlc-eval-events`, and `aidlc-incident-events`).
-- **Tier 3 - Gemini Platform Model Garden & Model Armor Guardrails**: Pre-storage content inspection via regional Model Armor template `aidlc-policy-guard` combined with component-routed Vertex AI GA/LTS Gemini models and third-party Model Garden optionality.
+- **Tier 3 - Model Garden in Gemini platform & Model Armor Guardrails**: Pre-storage content inspection via regional Model Armor template `aidlc-policy-guard` combined with component-routed GA/LTS Gemini models in Gemini platform and third-party Model Garden optionality.
 - **Tier 4 - Agentic Data Cloud & Telemetry Foundation**: Object-versioned Cloud Storage bucket (`gs://<PROJECT_ID>-aidlc-artifacts`) for immutable Markdown contracts, Firestore Native `(default)` collections (`plays`, `artifacts`, `gates`, `eval_agents`, `runtime_config`) for ACID workflow state, and BigQuery dataset `aidlc_telemetry` for append-only analytical and DORA observability.
 
 ### 2.2 Component-Level GA/LTS Model Selection Matrix
 
-In accordance with Google Cloud's GA Stable / Long-Term Supported (LTS) model governance policy, the architecture routes each lifecycle stage and agent role to the right-sized GA Vertex AI model rather than defaulting every task to a single heavyweight or lightweight tier. All Gemini calls execute against `VERTEX_LOCATION=global`, while third-party Anthropic invocations execute via `AnthropicVertex` in `CLAUDE_REGION=global` with bounded 10-second timeouts and automatic zero-downtime fallback to `gemini-4-neon`.
+In accordance with Google Cloud's GA Stable / Long-Term Supported (LTS) model governance policy, the architecture routes each lifecycle stage and agent role to the right-sized GA model in Gemini platform rather than defaulting every task to a single heavyweight or lightweight tier. All Gemini calls execute against `VERTEX_LOCATION=global`, while third-party Anthropic invocations execute via `AnthropicVertex` in `CLAUDE_REGION=global` with bounded 10-second timeouts and automatic zero-downtime fallback to `gemini-4-neon`.
 
-| SDLC Component / Agent Role | GA/LTS Display Name | Vertex AI Model ID | Routing Rationale & Latency Profile |
+| SDLC Component / Agent Role | GA/LTS Display Name | Gemini platform Model ID | Routing Rationale & Latency Profile |
 | :--- | :--- | :--- | :--- |
 | Stage 00 Orchestrator (`Play Conductor`, `Architecture Review`) | Gemini 4 Carbon | `gemini-4-carbon` | Deep long-horizon multi-step agentic orchestration and cross-stage architectural verification across a 1M unified context window. |
 | Coding, Spec Synthesis & Zero-Context Audit (`Spec Writer`, `Implementation`, `PR Review`) | Gemini 4 Neon | `gemini-4-neon` | High-performance analytical reasoning, grounded PRD synthesis, and clean-room diff verification with lower latency than heavy frontier tiers. |
@@ -63,7 +63,7 @@ In accordance with Google Cloud's GA Stable / Long-Term Supported (LTS) model go
 | Multimodal UX & Batch Evaluation (`Funnel Analyst`, `UX & A11y Designer`, `Eval Sentinel`) | Gemini 3.8 Flash | `gemini-3.8-flash` | High-throughput batch rubric scoring, accessibility inspection, and cost-efficient streaming Shadow Eval runs. |
 | Low-Latency Gate & Alert Triage (`Release Coordinator`, `Guardrail Watch`) | Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | Sub-second classification, gate tier routing, and high-QPS Stage 09 telemetry threshold evaluation. |
 | Semantic Context Indexing (`Context Steward`) | Gemini Embedding | `gemini-embedding-001` | High-accuracy semantic vector indexing for upstream knowledge retrieval and artifact similarity checks. |
-| Multi-Model Garden Secondary Toggle (`Coding / Spec Toggle`) | Claude Sonnet 5.5 | `claude-sonnet-5-5` | Enterprise multi-model optionality under identical GCP IAM, Model Armor, and BigQuery audit controls (`global` endpoint with `gemini-4-neon` fallback). |
+| Multi-Model Garden Secondary Toggle (`Coding / Spec Toggle`) | Anthropic's Claude Sonnet 5.5 | `claude-sonnet-5-5` | Enterprise multi-model optionality under identical Google Cloud IAM, Model Armor, and BigQuery audit controls (`global` endpoint with `gemini-4-neon` fallback). |
 
 ```python
 # Copyright 2026 Google LLC
@@ -83,13 +83,13 @@ CLAUDE_FALLBACK_MODEL_ID = "gemini-4-neon"
 
 ### 2.3 Identity, Edge Authentication & Network Boundaries
 
-Every Cloud Run endpoint in the architecture rejects anonymous internet traffic (`--no-allow-unauthenticated`). Because browser sessions, server-to-server microservices, and managed Gemini Agent (`Sobi`) runtimes authenticate through distinct protocol standards, the security architecture isolates ingress across three tailored trust boundaries:
+Every Cloud Run endpoint in the architecture rejects anonymous internet traffic (`--no-allow-unauthenticated`). Because browser sessions, server-to-server microservices, and managed Gemini agent runtimes authenticate through distinct protocol standards, the security architecture isolates ingress across three tailored trust boundaries:
 
-![Figure 2: Google Cloud Zero-Trust Direct Cloud Run IAP, IAM OIDC & Agent Egress Topology](diagrams/aidlc_iap_security_topology.png)
+![Figure 2: Google Cloud Zero-Trust Direct Cloud Run IAP, IAM OIDC & Gemini agent Egress Topology](diagrams/aidlc_iap_security_topology.png)
 
 - **Boundary A - Direct Cloud Run IAP + ES256 JWT Verification (`control-tower` & `simpletelecom-buyflow`)**: Both interactive web applications deploy with `--iap --no-allow-unauthenticated`. Unauthenticated browser requests receive an `HTTP 302` redirect (`x-goog-iap-generated-response: true`) to Google OAuth SSO, where IAM verifies `roles/iap.httpsResourceAccessor` on the Cloud Run resource and `roles/run.invoker` for the Google-managed IAP Service Agent (`service-<PROJECT_NUMBER>@gcp-sa-iap.iam.gserviceaccount.com`). Inside the container, `iap_auth.py` enforces cryptographic defense-in-depth (`IAP_ENFORCE_JWT=true`) by validating the `X-Goog-IAP-JWT-Assertion` ES256 signature against Google's public keys (`https://www.gstatic.com/iap/verify/public_key`), asserting `iss == "https://cloud.google.com/iap"` and exact audience `/projects/<PROJECT_NUMBER>/locations/<REGION>/services/<service-name>`, and failing closed with `HTTP 401` if missing, expired, or forged.
 - **Boundary B - Cloud Run IAM OIDC Service Mesh (`aidlc-mcp-server`)**: The core MCP server deploys without `--iap` so non-browser callers (`control-tower` running as `aidlc-tower-sa` and Google Antigravity developer CLI sessions) invoke it directly using Google-signed OIDC identity tokens verified at the Cloud Run IAM ingress gate (`HTTP 403` when unauthenticated).
-- **Boundary C - Gemini Agent Sobi Egress CEL & Constant-Time Bearer Auth (`aidlc-mcp-sobi`)**: Managed Gemini Enterprise (`PROVISION_INTENT_SOBI`) agents execute under org-scoped SPIFFE workload principals (`principalSet://agents.global.org-<ORG_ID>.system.id.goog/...`) governed by an outbound IAP Egress Access Policy (`agent-egress-policy`) containing 7 explicit CEL allow rules. Outbound calls to `aidlc-mcp-sobi` present a Secret Manager-backed Bearer credential (`aidlc-sobi-mcp-token`) validated in `aidlc_mcp/app.py` via constant-time `hmac.compare_digest` (`HTTP 401` on mismatch) before routing to the exact same Python tool handlers and shared Firestore/GCS/BigQuery state.
+- **Boundary C - Gemini agent Egress CEL & Constant-Time Bearer Auth (Gemini agent MCP connector)**: Managed Gemini agent runtimes execute under org-scoped SPIFFE workload principals (`principalSet://agents.global.org-<ORG_ID>.system.id.goog/...`) governed by an outbound IAP Egress Access Policy (`agent-egress-policy`) containing 7 explicit CEL allow rules. Outbound calls to the dedicated Gemini agent MCP connector (`aidlc-mcp-agent`) present a Secret Manager-backed Bearer credential (`aidlc-agent-mcp-token`) validated in `aidlc_mcp/app.py` via constant-time `hmac.compare_digest` (`HTTP 401` on mismatch) before routing to the exact same Python tool handlers and shared Firestore/GCS/BigQuery state.
 
 ### 2.4 Outbound PubSubPullBridge & Deduplicated SSE Fan-Out
 
@@ -99,7 +99,7 @@ Enabling Direct Cloud Run IAP (`--iap`) on `control-tower` protects every path o
 
 - **Dedicated Pull Subscriptions**: Four regional subscriptions (`aidlc-stage-events-tower-pull`, `aidlc-gate-events-tower-pull`, `aidlc-eval-events-tower-pull`, and `aidlc-incident-events-tower-pull`) buffer backbone events with a 30-second ack deadline and 10-minute message retention. Local developer and integration test processes dynamically provision isolated `ephem-*` subscriptions so test runs never steal messages from the Cloud Run instance.
 - **Pure-Async HTTPS REST Long-Polling**: During FastAPI lifespan startup, `PubSubPullBridge` spawns four background `asyncio` tasks calling `POST https://pubsub.googleapis.com/v1/projects/<PROJECT_ID>/subscriptions/<SUB>:pull` (`maxMessages=20`, `returnImmediately=false`) followed immediately by `:acknowledge`.
-- **Bounded `event_id` Deduplication (`SSEBroadcaster`)**: Actions initiated directly inside Control Tower broadcast locally for instant `<50ms` UI responsiveness and also publish to Pub/Sub via `aidlc-mcp-server`. `SSEBroadcaster` maintains a per-channel `deque(maxlen=500)` of seen `event_id` values alongside a 200-event replay ring buffer (`Last-Event-ID` / `since_seq` cursor support), guaranteeing exactly-once UI toast and DOM updates across both in-process actions and external Gemini Enterprise or Buyflow events.
+- **Bounded `event_id` Deduplication (`SSEBroadcaster`)**: Actions initiated directly inside Control Tower broadcast locally for instant `<50ms` UI responsiveness and also publish to Pub/Sub via `aidlc-mcp-server`. `SSEBroadcaster` maintains a per-channel `deque(maxlen=500)` of seen `event_id` values alongside a 200-event replay ring buffer (`Last-Event-ID` / `since_seq` cursor support), guaranteeing exactly-once UI toast and DOM updates across both in-process actions and external Gemini agent or Buyflow events.
 
 ## 3. Shared Enterprise Context (aidlc-mcp-server) & 10-Stage Lifecycle Engine
 
@@ -113,7 +113,7 @@ The repository is structured into three independently deployable Cloud Run micro
 | `services/control-tower/` | Stage 00 Governance Console | `app.py` (FastAPI BFF, NDJSON eval streamer, SSE `/api/events`), `iap_auth.py` (ES256 JWT verifier), `pubsub_pull.py` (async REST pull), `seed.py` (idempotent 4-workflow baseline), `static/` (strict-CSP SVG + table UI). |
 | `services/simpletelecom-buyflow/` | Demo 3 Checkout Microservice | `app.py` (governed release resolver, `/api/quote`, `/api/checkout`, `/api/telemetry`, `/api/verify/*`), `pricing.py` (deterministic SKU & promo math), `iap_auth.py`, `testdata/` (15 VDG golden vectors). |
 | `.sdd/source_twins/` & `.agents/` | SDD Provenance & IDE Skills | `manifest.json`, `intent.md`, `pricing_contract.md` (SHA-256 pinned contracts); `buyflow_rules.md`; skills `pull-play-spec`, `maker-checker-review`, and `p0-hotfix-fasttrack`. |
-| `infra/` & `scenarios/` | Serverless Provisioning & Seed Docs | `00_iam_setup.sh`, `01_bootstrap_argolis.sh`, `02_bq_schema.sql`, `03_seed_demo_state.py`, `04_enable_cloud_run_iap.sh`, plus 3 synthetic SimpleTelecom Q4 discovery documents. |
+| `infra/` & `scenarios/` | Serverless Provisioning & Seed Docs | `00_iam_setup.sh`, `01_bootstrap_sandbox.sh`, `02_bq_schema.sql`, `03_seed_demo_state.py`, `04_enable_cloud_run_iap.sh`, plus 3 synthetic SimpleTelecom Q4 discovery documents. |
 
 ### 3.2 Nine-Tool FastMCP Streamable HTTP & REST Contract
 
@@ -121,11 +121,11 @@ All three surfaces mutate and query workflow state through nine deterministic to
 
 | MCP Tool Name | Primary Caller Surface(s) | Key Inputs | Persistence & Event Side Effects |
 | :--- | :--- | :--- | :--- |
-| `create_workflow_instance` | Gemini Enterprise, Control Tower | `title`, `originator_name`, `track`, `promo_discount_usd`, `promo_term_months` | Mints sequential `WF-YYYYMMDD-NNN`, seeds 10 stage configs (including dynamic Stage 01 hypothesis), writes Firestore `plays/{id}`, emits `WORKFLOW_CREATED`. |
+| `create_workflow_instance` | Gemini for business, Control Tower | `title`, `originator_name`, `track`, `promo_discount_usd`, `promo_term_months` | Mints sequential `WF-YYYYMMDD-NNN`, seeds 10 stage configs (including dynamic Stage 01 hypothesis), writes Firestore `plays/{id}`, emits `WORKFLOW_CREATED`. |
 | `list_workflow_instances` | All 3 Surfaces | `status_filter`, `limit` | Queries Firestore `plays` ordered newest-first (`created_at DESC`) with active release correlation. |
-| `publish_artifact` | Gemini Enterprise, Antigravity, Control Tower | `play_id`, `stage`, `artifact_type`, `markdown_content`, `author_role` | Runs synchronous Model Armor inspection; on `PASS`, writes versioned GCS object (`gs://.../plays/{id}/{stage}/{type}.md`), computes SHA-256, updates Firestore `artifacts` + `plays`, logs BigQuery `stage_events`. |
+| `publish_artifact` | Gemini, Antigravity, Control Tower | `play_id`, `stage`, `artifact_type`, `markdown_content`, `author_role` | Runs synchronous Model Armor inspection; on `PASS`, writes versioned GCS object (`gs://.../plays/{id}/{stage}/{type}.md`), computes SHA-256, updates Firestore `artifacts` + `plays`, logs BigQuery `stage_events`. |
 | `get_latest_artifact` | Google Antigravity, Control Tower | `play_id`, `artifact_type` | Reads canonical Markdown from GCS generation metadata, recomputes SHA-256 against Firestore `artifacts/{play_id}_{type}`, fails closed on digest mismatch. |
-| `request_gate_approval` | Gemini Enterprise, Antigravity, Control Tower | `play_id`, `gate_code`, `blast_radius`, `summary`, `owner_role` | Routes `LOW` to Tier 1 `AUTO_PASSED`, `MEDIUM` to Tier 2 async queue (`P1.3`), and `HIGH` (`P1.6`) into split dual gates (`P1.6_PM` + `P1.6_ARCH`) pausing the workflow (`PAUSED_GATE`). |
+| `request_gate_approval` | Gemini, Antigravity, Control Tower | `play_id`, `gate_code`, `blast_radius`, `summary`, `owner_role` | Routes `LOW` to Tier 1 `AUTO_PASSED`, `MEDIUM` to Tier 2 async queue (`P1.3`), and `HIGH` (`P1.6`) into split dual gates (`P1.6_PM` + `P1.6_ARCH`) pausing the workflow (`PAUSED_GATE`). |
 | `approve_gate` | Control Tower | `play_id`, `gate_code`, `approver_name`, `decision`, `notes` | Records `APPROVED` or `REJECTED` in Firestore `gates` and BigQuery `gate_decisions`; enforces 2-of-2 distinct role release on `P1.6_PM` + `P1.6_ARCH` and halts play (`HALTED_GATE`) on any rejection. |
 | `evaluate_and_promote_agent` | Control Tower, Evaluation CLI | `agent_name`, `shadow_score`, `human_baseline_match`, `rework_required`, `exec_approver` | Appends BigQuery `eval_scores` row, updates rolling metrics in Firestore `eval_agents`, and evaluates strict one-tier-at-a-time promotion (`SHADOW` to `ASSIST` to `ACT`). |
 | `trigger_backloop_or_p0` | Control Tower, Antigravity | `play_id`, `mode` (`VERIFY_FAIL` \| `P0_HOTFIX`), `reason`, `spawn_child_workflow` | Enforces 2-retry Verify-to-Build cap (opening circuit breaker `P1.CB` on retry #3) or executes `P0_HOTFIX` Stage 01-04 bypass (`SKIPPED_P0`, `p0_fasttrack=True`) with BigQuery `dora_metrics` logging. |

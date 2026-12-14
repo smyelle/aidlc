@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Live Demo 2 verification tests for Gemini Enterprise, Sobi, RAG, and Agent Registry."""
+"""Live Demo 2 verification tests for Gemini for business, Gemini agent, RAG, and Agent Registry."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def _headers() -> dict[str, str]:
 
 
 def test_gemini_enterprise_sobi_engine_and_license_active() -> None:
-    """Verify Sobi Gemini Enterprise app, license assignment, and both attached data stores."""
+    """Verify Gemini for business app, license assignment, and both attached data stores."""
     with httpx.Client(timeout=30.0) as client:
         eng_resp = client.get(
             f"https://discoveryengine.googleapis.com/v1alpha/projects/{PROJECT_ID}/locations/global/"
@@ -99,7 +99,7 @@ def test_gemini_enterprise_sobi_engine_and_license_active() -> None:
 
 
 def test_sobi_extension_bindings_and_drs_restored() -> None:
-    """Confirm all 6 Sobi Service Extension bindings exist and temporary DRS overrides are deleted."""
+    """Confirm all 6 Gemini agent Service Extension bindings exist and temporary DRS overrides are deleted."""
     proc = subprocess.run(
         [
             "gcloud",
@@ -126,7 +126,7 @@ def test_sobi_extension_bindings_and_drs_restored() -> None:
         "sobi-model-armor-ingress",
     }
     assert expected_bindings.issubset(names), (
-        f"Missing Sobi extension bindings: {expected_bindings - names}"
+        f"Missing Gemini agent extension bindings: {expected_bindings - names}"
     )
 
     # Confirm temporary project-level DRS overrides were removed (inherited org policy restored)
@@ -146,7 +146,7 @@ def test_sobi_extension_bindings_and_drs_restored() -> None:
             text=True,
         )
         assert chk.returncode != 0, (
-            f"Temporary project-level DRS override {constraint} should be deleted after Sobi setup"
+            f"Temporary project-level DRS override {constraint} should be deleted after Gemini agent setup"
         )
 
 

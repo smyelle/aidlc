@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""GCP persistence backends (GCS, Firestore, BigQuery, Pub/Sub) and offline store."""
+"""Google Cloud persistence backends (GCS, Firestore, BigQuery, Pub/Sub) and offline store."""
 
 from __future__ import annotations
 
@@ -440,7 +440,7 @@ class OfflineBackend(StorageBackend):
 
 
 # ---------------------------------------------------------------------------
-# Live GCP Backend (GCS, Firestore Native, BigQuery, Pub/Sub)
+# Live Google Cloud Backend (GCS, Firestore Native, BigQuery, Pub/Sub)
 # ---------------------------------------------------------------------------
 
 
@@ -610,7 +610,7 @@ def _resolve_offline_dir(settings: Settings) -> str:
 
 
 def get_backend(explicit_offline: bool | None = None) -> StorageBackend:
-    """Return the active StorageBackend (live GCP or isolated offline store)."""
+    """Return the active StorageBackend (live Google Cloud or isolated offline store)."""
     settings = get_settings(explicit_offline=explicit_offline)
     with _BACKEND_LOCK:
         if settings.offline:
