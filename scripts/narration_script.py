@@ -12,12 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Synthesize the 8-Scene Chirp3-HD Principal Architect voiceover and captions.
+"""Synthesize the Chirp3-HD Executive Walkthrough & Pre-Meeting Teaser voiceovers.
 
 Uses Google Cloud Text-to-Speech v1 (`en-US-Chirp3-HD-Charon`, 24 kHz LINEAR16)
-to synthesize 26 broadcast narration beats across 5 executive chapters, assemble
-a sample-accurate master WAV track, and emit synchronized WebVTT (.vtt), SubRip
-(.srt), and `timeline_audio.json` metadata with zero audio/caption drift.
+to synthesize:
+  1. The 8-scene, 26-beat Full Executive Walkthrough (~8.5-9.0 minutes)
+  2. The 9-beat Pre-Meeting Executive Teaser (~2.5 minutes, strictly 2-3 minutes)
+
+Both tracks pair plain-English business storytelling in spoken audio and soft
+captions (.vtt / .srt) with two-tier executive + architectural proof callout pills
+and zero audio/caption drift.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ import subprocess
 import wave
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import httpx
 
@@ -41,17 +45,24 @@ NUM_CHANNELS = 1
 DEFAULT_VOICE_NAME = "en-US-Chirp3-HD-Charon"
 
 CHAPTER_PILLS: list[str] = [
-    "01 · Define & Context Steward",
-    "02 · Security & Governance",
-    "03 · Build & VDG Proof",
-    "04 · Eval Sentinel & Release",
-    "05 · Buyflow & P0 Operate",
+    "01 · Shared Plan & Zero Retyping",
+    "02 · Safety & Risk-Sized Gates",
+    "03 · Build & Independent Audit",
+    "04 · Earned Autonomy & Release",
+    "05 · Live Checkout & Fast Recovery",
+]
+
+TEASER_CHAPTER_PILLS: list[str] = [
+    "01 · Problem & Command Center",
+    "02 · Zero-Retype Product Handoff",
+    "03 · Independent Audit & Safety",
+    "04 · Live Checkout & 6–8 Wk MVP",
 ]
 
 
 @dataclass(frozen=True)
 class NarrationBeat:
-    """Single timed voiceover beat mapped to a visual scene and callout pill."""
+    """Single timed voiceover beat mapped to a visual scene and two-tier callout pill."""
 
     beat_id: str
     scene_index: int
@@ -63,13 +74,15 @@ class NarrationBeat:
     pill_subtitle: str
     spoken_text: str
     caption_text: str
-    pause_after_sec: float = 0.85
+    pause_after_sec: float = 0.90
 
+
+# ---------------------------------------------------------------------------
+# 1. Full 8-Scene, 26-Beat Executive Walkthrough (~8m 35s - 8m 55s)
+# ---------------------------------------------------------------------------
 
 NARRATION_BEATS: list[NarrationBeat] = [
-    # ------------------------------------------------------------------
-    # SCENE 0: Opening Executive Bookend (Beats 01–02)
-    # ------------------------------------------------------------------
+    # SCENE 0: Opening Executive Bookend (Beats 01-02)
     NarrationBeat(
         beat_id="b01_intro_hook",
         scene_index=0,
@@ -80,567 +93,741 @@ NARRATION_BEATS: list[NarrationBeat] = [
         pill_title="",
         pill_subtitle="",
         spoken_text=(
-            "Goodbye forty-one gate re-typing. Hello zero-retype AI-DLC. "
-            "In enterprise software delivery, promising agentic pilots stall when "
-            "product managers, security reviewers, developers, and site reliability "
-            "teams still copy and paste specifications across disconnected tools."
+            "Why do so many promising enterprise AI pilots stall before reaching customers? "
+            "Because even when developers write code faster, product managers, security leaders, "
+            "engineers, and operations teams still copy and paste plans across disconnected tools "
+            "and wait weeks in forty-one manual approval queues."
         ),
         caption_text=(
-            "Goodbye 41-gate re-typing. Hello Zero-Retype AI-DLC — eliminating manual "
-            "copy-paste handoffs across Product, Governance, Engineering, and SRE."
+            "Why enterprise AI pilots stall: teams still copy-paste plans across disconnected "
+            "tools and wait weeks across 41 manual approval queues."
         ),
-        pause_after_sec=0.80,
+        pause_after_sec=0.85,
     ),
     NarrationBeat(
         beat_id="b02_intro_roadmap",
         scene_index=0,
         chapter_completed_count=0,
         active_chapter_index=-1,
-        persona_label="Executive Overview · 4 Connected Persona Surfaces",
+        persona_label="Executive Overview · Four Connected Team Surfaces",
         pill_tag="",
         pill_title="",
         pill_subtitle="",
         spoken_text=(
-            "Over the next nine minutes, you will walk through a live ten-stage "
-            "AI Development Lifecycle on Google Cloud's Gemini Platform for SimpleTelecom. "
-            "You will experience all four persona surfaces—Gemini Enterprise, Stage Zero "
-            "Control Tower, Google Antigravity, and the live SimpleTelecom Buyflow—sharing "
-            "one cryptographic Context Steward and Agentic Data Cloud."
+            "Over the next few minutes, you will see how Google Cloud's Gemini Platform "
+            "connects the entire software lifecycle for SimpleTelecom. Product in Gemini Enterprise, "
+            "leadership in Stage Zero Control Tower, engineering in Google Antigravity, and the "
+            "live customer checkout all share one trusted project memory—turning weeks into hours."
         ),
         caption_text=(
-            "Live 10-stage walkthrough across Gemini Enterprise, Stage 00 Control Tower, "
-            "Google Antigravity, and SimpleTelecom Buyflow on one Context Steward."
+            "Google Cloud's Gemini Platform unites Gemini Enterprise, Stage 00 Control Tower, "
+            "Google Antigravity, and SimpleTelecom Buyflow on one trusted project memory."
         ),
         pause_after_sec=1.10,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 1: Stage 00 Control Tower Fleet & 4-Layer Security (Beats 03–05)
-    # ------------------------------------------------------------------
+    # SCENE 1: Stage 00 Control Tower Fleet & 4-Layer Security (Beats 03-05)
     NarrationBeat(
         beat_id="b03_tower_iap_fleet",
         scene_index=1,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 2 · Governance Steward (Stage 00 Control Tower)",
-        pill_tag="DIRECT CLOUD RUN IAP",
-        pill_title="Zero-Proxy Browser SSO + ES256 JWT",
-        pill_subtitle="Compact <=33vh 4-SVG Fleet Mini-Dashboard",
+        persona_label="Persona 2 · Governance Leader (Stage 00 Control Tower)",
+        pill_tag="BUILT-IN ZERO TRUST",
+        pill_title="Google Single Sign-On · Zero Servers or VPNs",
+        pill_subtitle="Cloud Run Identity-Aware Proxy · Live Executive Scorecard",
         spoken_text=(
-            "We begin in Stage Zero Control Tower, running serverless on Cloud Run behind "
-            "Direct Identity-Aware Proxy with signed E S two-fifty-six JWT verification. "
-            "At the top, a compact fleet dashboard renders four live telemetry views: "
-            "pipeline distribution, DORA lead time and recovery trends, Eval Sentinel "
-            "autonomy tiers, and our four-layer security posture."
+            "We start in Stage Zero Control Tower, a live command center running serverless "
+            "on Cloud Run with built-in Google single sign-on—meaning every employee's identity "
+            "is verified automatically with no VPNs to manage. Across the top, leaders see "
+            "delivery speed, earned AI autonomy, and security health at a glance."
         ),
         caption_text=(
-            "Stage 00 Control Tower runs on Cloud Run behind Direct IAP with ES256 JWT "
-            "verification and a compact 4-SVG Fleet Operations mini-dashboard."
+            "Stage 00 Control Tower runs serverless on Cloud Run with built-in Google single "
+            "sign-on, giving leaders real-time visibility into speed, autonomy, and security."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b04_tower_table_scale",
         scene_index=1,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 2 · Portfolio Workflow Table",
-        pill_tag="PERSISTENT WORKFLOW FLEET",
-        pill_title="Multi-Instance Governance Table",
-        pill_subtitle="Active Releases · Linked P0 Hotfixes · Halted Experiments",
+        persona_label="Persona 2 · Live Release Portfolio",
+        pill_tag="PORTFOLIO VISIBILITY",
+        pill_title="Every Release, Hotfix & Experiment in One View",
+        pill_subtitle="Persistent Multi-Squad Tracking · Real-Time Cloud Sync",
         spoken_text=(
-            "Unlike single-pipeline demos, Control Tower governs an entire portfolio of "
-            "persistent workflow instances. Stakeholders sort and filter across our active "
-            "SimpleTelecom twenty-five dollar bundle release, a completed child P-zero "
-            "hotfix, a halted deep-track experiment, and historical superseded releases—"
-            "all synchronized over live Server-Sent Events."
+            "Rather than managing one isolated demo at a time, Control Tower governs an entire "
+            "portfolio of business initiatives. Leaders can filter across SimpleTelecom's active "
+            "twenty-five dollar bundle, a completed emergency hotfix, a paused high-risk "
+            "experiment, and past releases—all updating live without ever refreshing the page."
         ),
         caption_text=(
-            "Persistent multi-instance table tracks active releases, linked child P0 hotfixes, "
-            "halted DEEP experiments, and superseded history via live SSE."
+            "Control Tower governs the full portfolio—active releases, linked emergency hotfixes, "
+            "paused high-risk experiments, and prior versions—updating live."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b05_tower_four_layer",
         scene_index=1,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 2 · 4-Layer Secured Agentic SDLC",
-        pill_tag="4-LAYER AGENTIC SECURITY",
-        pill_title="L1 Harness · L2 Goldfish · L3 Armor · L4 AVDH",
-        pill_subtitle="Defense-in-Depth Across Local, PR, Runtime & Pre-Prod",
+        persona_label="Persona 2 · Four-Layer Enterprise AI Safety",
+        pill_tag="FOUR-LAYER SAFETY",
+        pill_title="Protected From Developer Laptop to Production",
+        pill_subtitle="Repo Checks · Clean-Slate AI Audit · Model Armor · Red Team",
         spoken_text=(
-            "Every workflow is protected by four defense-in-depth layers: Layer One Step Zero "
-            "repo guardrails, Layer Two Elephant-Goldfish zero-context pull-request review, "
-            "Layer Three CodeMender, Vertex Model Armor, and IAM-authenticated MCP, and "
-            "Layer Four pre-production autonomous red-teaming before Stage Seven release."
+            "Every initiative is protected by four independent safety layers: automated secret "
+            "and policy checks on the developer's laptop, an independent second-opinion AI code "
+            "review, live Vertex Model Armor screening in the cloud, and automated security "
+            "stress-testing before any release can reach SimpleTelecom customers."
         ),
         caption_text=(
-            "4-Layer Security: L1 Step 0 Harness, L2 Elephant-Goldfish PR Review, "
-            "L3 CodeMender + Model Armor + IAM MCP, and L4 AVDH Pre-Prod Red Teaming."
+            "Four independent safety layers protect every release: workspace guardrails, "
+            "clean-slate AI code review, Vertex Model Armor, and pre-release red-teaming."
         ),
         pause_after_sec=1.05,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 2: 50/50 Split Proof #1 — Gemini Enterprise PM <-> Control Tower (Beats 06–09)
-    # ------------------------------------------------------------------
+    # SCENE 2: 50/50 Split Proof #1 — Gemini Enterprise PM <-> Control Tower (Beats 06-09)
     NarrationBeat(
         beat_id="b06_split1_pm_grounding",
         scene_index=2,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 1 · Business PM (Gemini Enterprise ↔ Control Tower)",
-        pill_tag="50/50 LIVE SPLIT-SCREEN",
-        pill_title="Gemini Enterprise Left ↔ Control Tower Right",
-        pill_subtitle="Grounded on 3 Q4 SimpleTelecom Cloud Storage Briefs",
+        persona_label="Persona 1 · Product Manager (Gemini Enterprise ↔ Control Tower)",
+        pill_tag="SIDE-BY-SIDE LIVE PROOF",
+        pill_title="Product Insight on Left ↔ Live Governance on Right",
+        pill_subtitle="Gemini Agent Grounded on SimpleTelecom Cloud Storage Briefs",
         spoken_text=(
-            "Now watch our first side-by-side live proof. On the left is Gemini Enterprise, "
-            "where Product Manager Maya Chen grounds Gemini Agent on three SimpleTelecom "
-            "discovery reports—revealing a thirty-eight percent checkout drop-off at Step "
-            "Three. On the right is Stage Zero Control Tower, listening live with zero reload."
+            "Now watch our first live side-by-side handoff. On the left, Product Manager Maya "
+            "Chen works in Gemini Enterprise, where Gemini Agent analyzes three SimpleTelecom "
+            "customer reports and spots a thirty-eight percent checkout drop-off and low mobile "
+            "attach. On the right, Control Tower is listening in real time."
         ),
         caption_text=(
-            "Split-Screen Proof #1: PM Maya Chen in Gemini Enterprise (left) grounds on "
-            "Q4 SimpleTelecom funnel briefs while Control Tower listens live (right)."
+            "Live Split-Screen #1: PM Maya Chen in Gemini Enterprise (left) analyzes SimpleTelecom's "
+            "38% checkout drop-off while Control Tower listens live (right)."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b07_split1_create_publish",
         scene_index=2,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 1 · Context Steward MCP Origination",
-        pill_tag="ZERO-RETYPE MCP",
-        pill_title="create_workflow_instance + publish_artifact",
-        pill_subtitle="Inline Model Armor Pass · Versioned GCS + SHA-256 Digest",
+        persona_label="Persona 1 · Zero-Retype Plan Origination",
+        pill_tag="TAMPER-PROOF PLAN",
+        pill_title="Business Brief Sealed With a Digital Fingerprint",
+        pill_subtitle="Screened by Vertex Model Armor · Stored in Cloud Storage",
         spoken_text=(
-            "Maya asks Gemini Agent to launch a new Q-One thirty-dollar Fiber plus five-G "
-            "loyalty promo for eighteen months. Through our authenticated MCP connector, "
-            "Gemini Agent creates a persistent workflow instance, synthesizes the grounded "
-            "Markdown PRD, screens it inline through Vertex Model Armor, and pins a "
-            "SHA-two-fifty-six versioned contract to Cloud Storage."
+            "To win back those customers, Maya asks Gemini Agent to launch a new thirty-dollar "
+            "monthly Fiber and five-G loyalty bundle locked for eighteen months. Gemini Agent "
+            "drafts the complete product plan, screens it for sensitive data through Vertex "
+            "Model Armor, and saves it to Cloud Storage with a tamper-proof digital fingerprint."
         ),
         caption_text=(
-            "Gemini Agent calls create_workflow_instance and publish_artifact via MCP — "
-            "passing Model Armor and pinning a SHA-256 Markdown PRD in Cloud Storage."
+            "Gemini Agent drafts the -$30/mo 18-month loyalty bundle plan, screens it via "
+            "Vertex Model Armor, and seals it in Cloud Storage with a digital fingerprint."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b08_split1_sse_arrival",
         scene_index=2,
         chapter_completed_count=0,
         active_chapter_index=0,
-        persona_label="Persona 1 → Persona 2 · Outbound Pub/Sub Pull to SSE",
-        pill_tag="SUB-SECOND SSE STREAM",
-        pill_title="Outbound Pub/Sub Pull → Row #1 Live Insert",
-        pill_subtitle="Gate P1.3 Queued Automatically · Zero Copy-Paste",
+        persona_label="Persona 1 → Persona 2 · Instant Cross-Team Handoff",
+        pill_tag="ZERO COPY-PASTE",
+        pill_title="New Initiative Appears Live in Under a Second",
+        pill_subtitle="Cloud Pub/Sub Event Stream · Commercial Review Queued",
         spoken_text=(
-            "Simultaneously, Gemini Agent opens Tier Two commercial gate P-one-dot-three. "
-            "Look at the right pane: Control Tower's outbound Pub/Sub bridge streams the "
-            "new workflow straight into Row One, lights up the live green event banner, "
-            "and updates the fleet donut chart instantaneously—without touching refresh."
+            "At the exact same moment, Gemini Agent queues the commercial sign-off. Watch the "
+            "right side of your screen: without anyone copying a link, opening a ticket, or "
+            "clicking refresh, the new initiative lands at the top of Control Tower and updates "
+            "the executive dashboard in under a second."
         ),
         caption_text=(
-            "Gate P1.3 opens via MCP and streams via Pub/Sub into Row #1 of Control Tower "
-            "with a live green SSE banner and updated SVG fleet telemetry."
+            "With zero copy-paste or page reload, the new initiative streams straight into "
+            "Row #1 of Control Tower and queues commercial sign-off."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b09_split1_expand_prd",
         scene_index=2,
         chapter_completed_count=1,
         active_chapter_index=0,
-        persona_label="Persona 2 · 10-Stage Accordion & SHA-256 PRD Inspection",
-        pill_tag="CRYPTOGRAPHIC LINEAGE",
-        pill_title="10 Expandable Stage Accordions",
-        pill_subtitle="Exact Markdown Contract & SHA-256 Verified In-Place",
+        persona_label="Persona 2 · End-to-End Lifecycle & Plan Inspection",
+        pill_tag="SINGLE SOURCE OF TRUTH",
+        pill_title="All 10 Delivery Stages & Exact Pricing Rules",
+        pill_subtitle="Verified Digital Fingerprint Matches Gemini Enterprise",
         spoken_text=(
-            "Expanding the new workflow row reveals all ten lifecycle stage accordions. "
-            "Inside Stage Two Define, reviewers inspect the exact Markdown PRD, thirty-dollar "
-            "promo truth table, and cryptographic SHA-two-fifty-six hash that Maya just "
-            "published from Gemini Enterprise."
+            "Opening that new row reveals all ten stages of the delivery lifecycle in one place. "
+            "Inside Stage Two Define, business and security reviewers read the exact product "
+            "requirements, thirty-dollar discount rules, and matching digital fingerprint that "
+            "Maya just published from Gemini Enterprise—guaranteeing zero translation drift."
         ),
         caption_text=(
-            "Expanding the workflow row reveals all 10 stage accordions and the exact "
-            "SHA-256-verified Markdown PRD inside Stage 02 Define."
+            "Expanding the workflow reveals all 10 delivery stages and the exact -$30/mo "
+            "pricing plan with its matching digital fingerprint."
         ),
         pause_after_sec=1.05,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 3: Tier 2 Gate, Right-Sized Tracks, Model Garden & Model Armor (Beats 10–13)
-    # ------------------------------------------------------------------
+    # SCENE 3: Tier 2 Gate, Right-Sized Tracks, Model Garden & Model Armor (Beats 10-13)
     NarrationBeat(
         beat_id="b10_gov_p13_approve",
         scene_index=3,
         chapter_completed_count=1,
         active_chapter_index=1,
-        persona_label="Persona 2 · Blast-Radius Tiered Governance",
-        pill_tag="BLAST-RADIUS TIERING",
-        pill_title="Tier 1 Auto-Pass · Tier 2 Async SLA Approval",
-        pill_subtitle="BigQuery gate_decisions Audit Trail Written Live",
+        persona_label="Persona 2 · Risk-Sized Business Approvals",
+        pill_tag="RISK-SIZED GOVERNANCE",
+        pill_title="Routine Checks Auto-Pass · 1-Click Approval",
+        pill_subtitle="Full Audit Trail Logged Automatically to BigQuery",
         spoken_text=(
-            "Governance in AI-DLC scales with blast radius instead of forcing forty-one "
-            "manual sign-offs. Product Lead Maya Chen approves Tier Two gate P-one-dot-three "
-            "in one click, logging the rationale to BigQuery, while low-risk Tier One "
-            "design checks auto-pass with zero queue wait and full auditability."
+            "Instead of forcing every small change through forty-one slow committees, governance "
+            "adapts to business risk. Maya approves the commercial scope in one click—recording "
+            "a permanent audit trail in BigQuery—while routine low-risk design and accessibility "
+            "checks pass automatically in seconds with zero queue wait."
         ),
         caption_text=(
-            "Tier 2 gate P1.3 approves in 1 click with BigQuery audit logging, while "
-            "low-risk Tier 1 checks auto-pass with zero wait time."
+            "Commercial scope approves in one click with a BigQuery audit trail, while "
+            "low-risk design checks pass automatically with zero wait time."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b11_gov_tracks_drawer",
         scene_index=3,
         chapter_completed_count=1,
         active_chapter_index=1,
-        persona_label="Persona 2 · Fleet Steward Slide-Over Controls",
-        pill_tag="RIGHT-SIZED TRACKS",
-        pill_title="FAST (0 Pauses) · STANDARD (1) · DEEP (3)",
-        pill_subtitle="Replaces 41 Sequential Legacy Gates with Risk-Tiered Flow",
+        persona_label="Persona 2 · Fast, Standard & Deep Delivery Tracks",
+        pill_tag="41 GATES DOWN TO 1",
+        pill_title="Fast (0 Pauses) · Standard (1) · Deep (3)",
+        pill_subtitle="Matches Oversight Rigor to Actual Business Impact",
         spoken_text=(
-            "Opening the Fleet Controls drawer, stewards right-size ceremony per play: "
-            "Fast Track runs zero synchronous pauses for copy tweaks, Standard Track "
-            "enforces one dual release lock for commercial promos, and Deep Track adds "
-            "mandatory pre-prod exploit simulation for schema or auth changes."
+            "In the Fleet Controls panel, leaders match oversight directly to impact. Fast Track "
+            "ships simple copy updates with zero manual pauses. Standard Track uses just one "
+            "shared release lock for new promotions, and Deep Track adds extra security "
+            "testing for core billing or identity changes."
         ),
         caption_text=(
-            "Fleet Controls switch cleanly between FAST (0 sync pauses), STANDARD (1 pause), "
-            "and DEEP (3 pauses + mandatory L4 AVDH red-teaming)."
+            "Fleet Controls right-size oversight per release: Fast Track (0 pauses), "
+            "Standard Track (1 release lock), and Deep Track (3 high-scrutiny checks)."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b12_gov_model_garden",
         scene_index=3,
         chapter_completed_count=1,
         active_chapter_index=1,
-        persona_label="Persona 2 · Vertex AI Model Garden Routing",
-        pill_tag="OPEN MODEL GARDEN",
-        pill_title="Gemini 4 Carbon/Neon ↔ Claude Sonnet 5.5",
-        pill_subtitle="Component-Level Routing + Automatic Zero-Downtime Fallback",
+        persona_label="Persona 2 · Open Multi-Model Choice (Model Garden)",
+        pill_tag="NO VENDOR LOCK-IN",
+        pill_title="Right AI Model Per Job · Gemini 4 & Claude 5.5",
+        pill_subtitle="Vertex AI Model Garden With Automatic Zero-Downtime Fallback",
         spoken_text=(
-            "On Google Cloud's open platform, each agent role uses the optimal GA model—"
-            "Gemini Four Carbon for orchestration, Gemini Four Neon for coding and clean-room "
-            "review, Gemini Three-Point-Eight Flash for evaluations, and one-click switching "
-            "to Anthropic Claude Sonnet Five-Point-Five in global with automatic fallback."
+            "Because Google Cloud is an open platform, you are never locked into a single model. "
+            "Vertex AI Model Garden assigns the best model to each task—Gemini Four Carbon for "
+            "planning, Gemini Four Neon for coding, Gemini Three-Point-Eight Flash for fast "
+            "scoring, plus one-click switching to Claude Sonnet Five-Point-Five with automatic fallback."
         ),
         caption_text=(
-            "Vertex AI Model Garden pairs Gemini 4 Carbon, Neon, Hydrogen, and 3.8 Flash "
-            "with 1-click Claude Sonnet 5.5 routing and resilient fallback."
+            "Vertex AI Model Garden pairs Gemini 4 Carbon, Neon, and 3.8 Flash with "
+            "one-click Claude Sonnet 5.5 switching and automatic fallback."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b13_gov_model_armor",
         scene_index=3,
         chapter_completed_count=2,
         active_chapter_index=1,
-        persona_label="Persona 2 · Inline Vertex Model Armor Defense",
-        pill_tag="INLINE POLICY GUARD",
-        pill_title="Vertex Model Armor (aidlc-policy-guard)",
-        pill_subtitle="Blocks SSN/Card PII & Prompt Injection Before Storage",
+        persona_label="Persona 2 · Inline Sensitive-Data & Prompt Defense",
+        pill_tag="INLINE DATA PROTECTION",
+        pill_title="Blocks Customer Data Leaks Before Cloud Storage",
+        pill_subtitle="Vertex Model Armor Screens Prompts & Specs in Real Time",
         spoken_text=(
-            "Before any artifact touches Cloud Storage, Vertex Model Armor inspects every "
-            "payload. Submitting a prompt injection with synthetic customer social security "
-            "and card numbers triggers an immediate policy block, refuses storage, and "
-            "streams a red alert into the live Model Armor audit feed."
+            "Every model choice stays under the exact same security umbrella. Watch what happens "
+            "when someone tries to sneak customer Social Security numbers, credit cards, and "
+            "a prompt attack into a specification: Vertex Model Armor blocks it on the spot, "
+            "refuses storage, and alerts the security feed immediately."
         ),
         caption_text=(
-            "Vertex Model Armor intercepts PII and prompt-injection payloads inline — "
-            "refusing GCS writes and logging BLOCKED events in real time."
+            "Vertex Model Armor intercepts customer SSNs, card data, and prompt attacks "
+            "inline—blocking storage and alerting security in real time."
         ),
         pause_after_sec=1.05,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 4: 50/50 Split Proof #2 — Antigravity IDE/CLI <-> Control Tower (Beats 14–17)
-    # ------------------------------------------------------------------
+    # SCENE 4: 50/50 Split Proof #2 — Antigravity IDE/CLI <-> Control Tower (Beats 14-17)
     NarrationBeat(
         beat_id="b14_split2_pull_spec",
         scene_index=4,
         chapter_completed_count=2,
         active_chapter_index=2,
-        persona_label="Persona 3 · Developer (Google Antigravity 2.0 ↔ Control Tower)",
-        pill_tag="SPEC-DRIVEN DEVELOPMENT",
-        pill_title="/pull-play-spec → .sdd/source_twins/",
-        pill_subtitle="SHA-256 Contract Pinned Directly Into Git Workspace",
+        persona_label="Persona 3 · Engineer (Google Antigravity 2.0 ↔ Control Tower)",
+        pill_tag="APPROVED PLAN TO CODE",
+        pill_title="Developer Pulls Exact Business Rules in 1 Command",
+        pill_subtitle="Google Antigravity 2.0 Verifies the Digital Fingerprint",
         spoken_text=(
-            "In our second split-screen proof, Staff Engineer Devon Patel works in Google "
-            "Antigravity Two-Point-Zero on the left while Control Tower tracks Stages Four "
-            "through Six on the right. Running pull-play-spec fetches Maya's exact PRD over "
-            "IAM-authenticated MCP and pins SHA-two-fifty-six Source Twins into dot-S-D-D."
+            "Now see our second live split-screen as engineering picks up the baton. On the left, "
+            "Staff Engineer Devon Patel works in Google Antigravity Two-Point-Zero while Control "
+            "Tower watches on the right. With one command, Devon pulls Maya's exact approved "
+            "pricing plan—verified by its digital fingerprint—straight into the coding workspace."
         ),
         caption_text=(
-            "Split-Screen Proof #2: Developer runs /pull-play-spec in Google Antigravity "
-            "to pin SHA-256-verified .sdd/source_twins/ contracts from Context Steward."
+            "Live Split-Screen #2: Engineer Devon Patel in Google Antigravity pulls Maya's "
+            "exact fingerprinted pricing plan directly into the coding workspace."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b15_split2_nondestructive_sse",
         scene_index=4,
         chapter_completed_count=2,
         active_chapter_index=2,
-        persona_label="Persona 3 → Persona 2 · Concurrent Multi-Persona Editing",
-        pill_tag="NON-DESTRUCTIVE SSE",
-        pill_title="Live Stage 05 Build Update Without Input Loss",
-        pill_subtitle="Targeted DOM Patching Preserves Active Reviewer Edits",
+        persona_label="Persona 3 → Persona 2 · Seamless Parallel Collaboration",
+        pill_tag="LIVE COLLABORATION",
+        pill_title="Stage 05 Build Turns Green Without Losing Edits",
+        pill_subtitle="Surgical Live Updates Keep Active Reviewer Notes Intact",
         spoken_text=(
-            "Notice what happens when an architect types review notes in Stage Four on the "
-            "right at the exact moment Antigravity publishes Stage Five Build completion on "
-            "the left: Stage Five flips green via live SSE while the architect's active "
-            "cursor and unsaved text remain completely untouched."
+            "Teams can also work in parallel without stepping on each other. Notice that an "
+            "architect is actively typing review notes in Stage Four on the right at the exact "
+            "moment Antigravity finishes building Stage Five on the left: Stage Five turns green "
+            "instantly while the architect's cursor and unsaved notes stay untouched."
         ),
         caption_text=(
-            "When Antigravity streams Stage 05 Build COMPLETED via MCP, Control Tower "
-            "patches Stage 05 live without clobbering active Stage 04 input fields."
+            "As Google Antigravity completes Stage 05 Build on the left, Control Tower updates "
+            "live on the right without interrupting active Stage 04 review notes."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b16_split2_goldfish_review",
         scene_index=4,
         chapter_completed_count=2,
         active_chapter_index=2,
-        persona_label="Persona 3 · Layer 2 Elephant-Goldfish Zero-Context Review",
-        pill_tag="ELEPHANT-GOLDFISH",
-        pill_title="Zero-Context Maker-Checker PR Audit",
-        pill_subtitle="Audits Only git diff + .sdd/ Twins · Zero Builder Bias",
+        persona_label="Persona 3 · Independent Clean-Slate AI Code Review",
+        pill_tag="INDEPENDENT AI AUDIT",
+        pill_title="AI Never Grades Its Own Homework",
+        pill_subtitle="Fresh Clean-Slate Gemini 4 Neon Reviewer Checks Rules & Safety",
         spoken_text=(
-            "To eliminate builder self-confirmation bias, Antigravity invokes our Elephant-"
-            "Goldfish maker-checker skill. A fresh zero-context Gemini Four Neon reviewer—"
-            "with zero access to the builder's chat history—audits only the git diff, strict "
-            "Content Security Policy rules, and pinned Source Twin contracts."
+            "Next comes a critical trust safeguard: we never let an AI grade its own homework. "
+            "Google Antigravity spins up a brand-new, independent Gemini Four Neon reviewer "
+            "with zero memory of the coding conversation, checking only the finished code "
+            "changes against Maya's approved pricing rules and strict web security standards."
         ),
         caption_text=(
-            "Elephant-Goldfish maker-checker spawns a fresh zero-context Gemini 4 Neon "
-            "reviewer inspecting only git diff and .sdd/ contracts."
+            "Instead of letting an AI grade its own homework, a fresh clean-slate Gemini 4 "
+            "Neon reviewer independently audits the finished code against the approved plan."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b17_split2_vdg_goldens",
         scene_index=4,
         chapter_completed_count=3,
         active_chapter_index=2,
-        persona_label="Persona 3 · Verification-Driven Generation (15/15 VDG)",
-        pill_tag="VDG GOLDEN PROVENANCE",
-        pill_title="15 / 15 Human-Approved Pricing Vectors PASS",
-        pill_subtitle="Agent Cannot Mutate output_golden.json Expectations",
+        persona_label="Persona 3 · 15 Locked Pricing Accuracy Checks",
+        pill_tag="PENNY-ACCURATE PRICING",
+        pill_title="15 / 15 Human-Locked Pricing Scenarios Pass",
+        pill_subtitle="Coding AI Cannot Alter Approved Golden Answer Keys",
         spoken_text=(
-            "Next, Verification-Driven Generation executes fifteen human-approved pricing "
-            "and eligibility golden vectors in pytest. Under our Golden Provenance Rule, "
-            "the coding agent is forbidden from editing expected outputs—all fifteen "
-            "combinations pass deterministically to penny precision."
+            "Then we prove the math to the penny. The system runs fifteen real customer bundle "
+            "and discount scenarios pre-approved by Product and Architecture. Because the coding "
+            "AI is locked out from editing that answer key, it cannot pass by changing the test—"
+            "and all fifteen pricing checks pass cleanly."
         ),
         caption_text=(
-            "15/15 human-approved VDG pricing vectors pass in pytest — enforcing the "
-            "Golden Provenance Rule to penny-accurate commercial precision."
+            "All 15 human-locked pricing scenarios pass to the penny—and the coding AI is "
+            "strictly barred from modifying the approved answer key."
         ),
         pause_after_sec=1.05,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 5: Circuit Breaker, Eval Sentinel & Tier 3 Split Release (Beats 18–21)
-    # ------------------------------------------------------------------
+    # SCENE 5: Circuit Breaker, Eval Sentinel & Tier 3 Split Release (Beats 18-21)
     NarrationBeat(
         beat_id="b18_rel_circuit_breaker",
         scene_index=5,
         chapter_completed_count=3,
         active_chapter_index=3,
-        persona_label="Persona 2 · Stage 06 Verify 2-Retry Circuit Breaker",
+        persona_label="Persona 2 · Automatic Two-Try Safety Shutoff",
         pill_tag="BOUNDED SELF-HEALING",
-        pill_title="Verify → Build 2-Retry Cap + P1.CB Escalation",
-        pill_subtitle="Prevents Runaway Token Loops on Persistent Failures",
+        pill_title="Automatic Two-Try Cap Stops Runaway AI Loops",
+        pill_subtitle="2 Automated Repair Attempts · 3rd Failure Alerts Leadership",
         spoken_text=(
-            "What if automated verification fails? AI-DLC enforces a strict two-retry "
-            "circuit breaker. Retries one and two loop back to Stage Five Build for "
-            "autonomous repair, while a third consecutive failure trips circuit breaker "
-            "P-one-dot-C-B—halting runaway loops and escalating cleanly to VP Engineering."
+            "What happens if an automated test does fail? Instead of letting agents burn cloud "
+            "budget in an endless repair loop, AI-DLC enforces a strict two-try safety shutoff. "
+            "After two automated fix attempts, a third failure halts the pipeline and escalates "
+            "cleanly to an engineering vice president for human judgment."
         ),
         caption_text=(
-            "Verify -> Build circuit breaker caps autonomous self-healing at 2 retries; "
-            "failure #3 trips P1.CB for human VP Engineering sign-off."
+            "A two-try safety shutoff allows two automated repair attempts, then halts "
+            "runaway loops on a third failure for VP Engineering review."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b19_rel_eval_sentinel",
         scene_index=5,
         chapter_completed_count=3,
         active_chapter_index=3,
-        persona_label="Persona 2 · Eval Sentinel & Quality Flywheel",
-        pill_tag="EARNED AUTONOMY",
-        pill_title="SHADOW → ASSIST (>=20, 85%) → ACT (>=50, 92%)",
-        pill_subtitle="Streaming Gemini 3.8 Flash Rubric Scores in BigQuery",
+        persona_label="Persona 2 · Eval Sentinel & Earned AI Autonomy",
+        pill_tag="EARNED AI AUTONOMY",
+        pill_title="Shadow Mode → Assist Mode → Supervised Autonomy",
+        pill_subtitle="Gemini 3.8 Flash Quality Scores Tracked in BigQuery",
         spoken_text=(
-            "In our Quality Flywheel, agents earn autonomy through measurable proof. "
-            "Streaming a Shadow Eval batch with Gemini Three-Point-Eight Flash promotes "
-            "Spec Writer from Shadow to Assist past twenty runs and eighty-five percent "
-            "agreement, and graduates Offer Modeler to Act past fifty runs with executive sign-off."
+            "In our Quality Flywheel, AI agents earn trust through data rather than guesswork. "
+            "Every agent starts in Shadow mode with full human review. As Gemini Three-Point-Eight "
+            "Flash scores real accuracy in BigQuery, proven agents graduate to Assist mode and—with "
+            "fifty clean runs plus executive sign-off—earn supervised autonomy."
         ),
         caption_text=(
-            "Eval Sentinel streams Gemini 3.8 Flash rubric scores to BigQuery, graduating "
-            "Spec Writer (SHADOW -> ASSIST) and Offer Modeler (ASSIST -> ACT)."
+            "Eval Sentinel tracks accuracy in BigQuery so agents earn trust step by step: "
+            "from Shadow mode, to Assist mode, to executive-approved Act mode."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b20_rel_tier3_dual_lock",
         scene_index=5,
         chapter_completed_count=3,
         active_chapter_index=3,
-        persona_label="Persona 2 · Tier 3 Split Dual Sign-Off (P1.6_PM + P1.6_ARCH)",
-        pill_tag="TIER 3 DUAL LOCK",
-        pill_title="1/2 Approved Stays PAUSED · 2/2 Releases Gate",
-        pill_subtitle="Requires Both Product Lead & Staff Architect Consensus",
+        persona_label="Persona 2 · Two-Key Product & Architecture Release Lock",
+        pill_tag="TWO-KEY RELEASE LOCK",
+        pill_title="Requires Both Product & Architecture Sign-Off",
+        pill_subtitle="1 of 2 Holds Safely Paused · 2 of 2 Unlocks Production",
         spoken_text=(
-            "Before production release, Tier Three enforces a split dual lock. When Product "
-            "Lead Maya Chen approves P-one-dot-six-P-M, the workflow intentionally stays "
-            "paused at one-of-two approved. Only when Staff Architect Devon Patel signs "
-            "P-one-dot-six-Arch does the dual lock release."
+            "Before a customer-facing promotion goes live, Stage Four enforces a two-key "
+            "executive lock. Notice that when Product Lead Maya Chen signs off first, the "
+            "release stays safely paused at one of two approvals. Only when Staff Architect "
+            "Devon Patel turns the second key does production unlock."
         ),
         caption_text=(
-            "Tier 3 Dual Lock: approving P1.6_PM alone holds the play in PAUSED_GATE (1/2) "
-            "until Staff Architect signs P1.6_ARCH (2/2 Released)."
+            "A two-key release lock holds the workflow paused at 1 of 2 approvals until "
+            "both Product Leadership and Staff Architecture sign off."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b21_rel_stage07_promote",
         scene_index=5,
         chapter_completed_count=4,
         active_chapter_index=3,
-        persona_label="Persona 2 · Stage 07 Governed Release Promotion",
-        pill_tag="GOVERNED RELEASE",
-        pill_title="Change Ticket CHG-2026-4410 Promoted Live",
-        pill_subtitle="Atomic Firestore active_release Switch + Audit Lineage",
+        persona_label="Persona 2 · Governed Production Rollout",
+        pill_tag="GOVERNED PROMOTION",
+        pill_title="Instant Production Switch With Full Audit History",
+        pill_subtitle="Verified Change Record Promotes -$30/mo Offer Live",
         spoken_text=(
-            "With both Tier Three locks green, Stage Seven Release validates change ticket "
-            "format C-H-G-twenty-twenty-six-forty-four-ten and promotes our new thirty-dollar "
-            "promo to the active SimpleTelecom Buyflow release—cleanly superseding the "
-            "prior release with full cryptographic lineage."
+            "With both leadership keys approved, Stage Seven verifies the enterprise change "
+            "record and promotes Maya's thirty-dollar eighteen-month loyalty offer into the "
+            "live SimpleTelecom storefront in a single atomic switch—retiring the prior "
+            "offer cleanly while preserving a complete audit trail."
         ),
         caption_text=(
-            "Stage 07 validates CHG-2026-4410 and atomically promotes the new -$30/mo "
-            "18-month promo to the active governed Buyflow release."
+            "With both approvals green, Stage 07 verifies the change record and atomically "
+            "promotes the new -$30/mo 18-month offer to the live storefront."
         ),
         pause_after_sec=1.05,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 6: 50/50 Split Proof #3 — Customer Buyflow v2 <-> Stage 09 & P0 Hotfix (Beats 22–24)
-    # ------------------------------------------------------------------
+    # SCENE 6: 50/50 Split Proof #3 — Customer Buyflow v2 <-> Stage 09 & P0 Hotfix (Beats 22-24)
     NarrationBeat(
         beat_id="b22_split3_buyflow_quote",
         scene_index=6,
         chapter_completed_count=4,
         active_chapter_index=4,
-        persona_label="Persona 4 · Customer Checkout (SimpleTelecom Buyflow v2 ↔ Stage 09)",
-        pill_tag="DYNAMIC GOVERNED UI",
-        pill_title="Buyflow v2 Reflects -$30/mo · 18-Mo Release Live",
-        pill_subtitle="Fiber 500 + Unlimited 5G + Auto-Pay = $74.99/mo",
+        persona_label="Persona 4 · Customer Checkout (SimpleTelecom Buyflow ↔ Stage 09)",
+        pill_tag="LIVE CUSTOMER IMPACT",
+        pill_title="Storefront Applies -$30/mo Offer Immediately",
+        pill_subtitle="Fiber 500 + Unlimited 5G + Auto-Pay = $74.99/mo Locked",
         spoken_text=(
-            "Now see our third split-screen proof. On the left, a customer opens the "
-            "IAP-protected SimpleTelecom Buyflow, which immediately reflects the newly "
-            "governed thirty-dollar, eighteen-month release. Selecting Fiber Five-Hundred, "
-            "Unlimited five-G Mobile, and Paperless Auto-Pay computes thirty dollars off "
-            "for a seventy-four ninety-nine monthly total."
+            "Now watch our third live split-screen to see the customer payoff. On the left, "
+            "a shopper opens the SimpleTelecom checkout, which immediately displays the newly "
+            "approved thirty-dollar eighteen-month savings. Choosing Fiber Five-Hundred, "
+            "Unlimited five-G Mobile, and Paperless Auto-Pay calculates an exact seventy-four "
+            "ninety-nine monthly bill."
         ),
         caption_text=(
-            "Split-Screen Proof #3: SimpleTelecom Buyflow v2 dynamically applies the "
-            "governed -$30/mo 18-month promo ($74.99/mo total)."
+            "Live Split-Screen #3: SimpleTelecom Buyflow immediately applies the governed "
+            "-$30/mo 18-month bundle offer for an exact $74.99/mo total."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b23_split3_checkout_sse",
         scene_index=6,
         chapter_completed_count=4,
         active_chapter_index=4,
-        persona_label="Persona 4 → Persona 2 · Live Stage 09 Conversion Telemetry",
-        pill_tag="CLOSED-LOOP TELEMETRY",
-        pill_title="Order Confirmation → Stage 09 Operate via SSE",
-        pill_subtitle="Zero-Reload Conversion & Revenue Attribution in BigQuery",
+        persona_label="Persona 4 → Persona 2 · Closed-Loop Revenue Attribution",
+        pill_tag="CLOSED-LOOP REVENUE",
+        pill_title="Customer Order Streams Straight to Leadership View",
+        pill_subtitle="Real-Time Conversion & Revenue Attribution in BigQuery",
         spoken_text=(
-            "When customer Alex Rivera completes the order on the left, Buyflow emits a "
-            "governed Stage Nine Operate event to Pub/Sub and BigQuery. Within milliseconds "
-            "on the right, Control Tower's live banner announces the new order and appends "
-            "it directly into Stage Nine conversion telemetry."
+            "When customer Alex Rivera completes that order on the left, the checkout streams "
+            "a live conversion event straight into BigQuery and Control Tower on the right. "
+            "Within milliseconds, leaders see real customer revenue tied directly back to the "
+            "exact business initiative Maya launched minutes earlier."
         ),
         caption_text=(
-            "Submitting Alex Rivera's order streams the live ST-* confirmation straight "
-            "into Control Tower Stage 09 Operate via Pub/Sub and SSE."
+            "Completing Alex Rivera's checkout streams live order and revenue attribution "
+            "straight into Control Tower Stage 09 and BigQuery."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b24_split3_p0_hotfix",
         scene_index=6,
         chapter_completed_count=5,
         active_chapter_index=4,
-        persona_label="Persona 2 · Guardrail Watch P0 Hotfix Fast-Track",
-        pill_tag="P0 HOTFIX FAST-TRACK",
-        pill_title="Linked Child WF-* Skips Stages 01–04 → 05 Build",
-        pill_subtitle="L4 AVDH Retest Flagged · 12.5m MTTR Logged to DORA",
+        persona_label="Persona 2 · 12-Minute Emergency Hotfix Fast-Track",
+        pill_tag="12-MINUTE RECOVERY",
+        pill_title="Automated Guardrails Launch Linked Emergency Fix",
+        pill_subtitle="Jumps Straight to Verified Build · Mandatory Security Retest",
         spoken_text=(
-            "Finally, if Guardrail Watch detects a fifteen percent conversion drop in "
-            "production, triggering a P-zero breach spawns a linked child hotfix workflow—"
-            "preserving our active release history, bypassing Stages One through Four "
-            "straight to Stage Five Build, and mandating post-hoc security re-verification."
+            "And if live production guardrails ever spot a fifteen percent drop in checkout "
+            "conversion, AI-DLC responds immediately. It launches a linked emergency hotfix "
+            "that skips upfront planning straight to Stage Five Build—recovering service in "
+            "twelve and a half minutes while flagging mandatory follow-up security verification."
         ),
         caption_text=(
-            "Guardrail Watch P0 breach spawns a linked child WF-* row that bypasses "
-            "Stages 01-04 straight to 05 Build with post-hoc audit controls."
+            "If checkout conversion drops >15%, automated guardrails launch a linked hotfix "
+            "straight to Stage 05 Build for 12.5-minute recovery with security retesting."
         ),
         pause_after_sec=1.10,
     ),
-    # ------------------------------------------------------------------
-    # SCENE 7: MVP Readout, 4-Column Architecture Cut-In & Closing Bookend (Beats 25–26)
-    # ------------------------------------------------------------------
+    # SCENE 7: MVP Readout, 4-Column Architecture Cut-In & Closing Bookend (Beats 25-26)
     NarrationBeat(
         beat_id="b25_arch_and_mvp",
         scene_index=7,
         chapter_completed_count=5,
         active_chapter_index=4,
-        persona_label="Executive Synthesis · 4-Column Reference Architecture & Q1 MVP",
-        pill_tag="UNIFIED GEMINI PLATFORM",
-        pill_title="4 Persona Surfaces · 1 Context Steward · 4 Security Layers",
-        pill_subtitle="6-to-8 Week Enterprise MVP Rollout Path",
+        persona_label="Executive Synthesis · Reference Architecture & 6–8 Week MVP",
+        pill_tag="PRAGMATIC 6–8 WEEK MVP",
+        pill_title="Start on 1 High-Impact Journey · Scale Across Squads",
+        pill_subtitle="4 Connected Surfaces · 4 Safety Layers · 100% Serverless",
         spoken_text=(
-            "Stepping back to the complete architecture, every capability you just saw "
-            "connects four persona surfaces through one IAM-governed Context Steward, four "
-            "security layers, and a BigQuery Quality Flywheel—packaged with a pragmatic "
-            "six-to-eight week Q-One enterprise MVP rollout path."
+            "Best of all, adopting this does not require boiling the ocean. Organizations "
+            "stand up a measurable production pilot in six to eight weeks on one high-visibility "
+            "customer journey—connecting all four team surfaces, four safety layers, open "
+            "Model Garden routing, and BigQuery quality tracking on serverless Google Cloud."
         ),
         caption_text=(
-            "Complete 4-column Google Cloud AI-DLC architecture uniting all 4 personas, "
-            "4-Layer Security, VDG Goldens, and a 6-to-8 week MVP rollout plan."
+            "Organizations launch a measurable pilot in 6 to 8 weeks on a single customer "
+            "journey—uniting 4 team surfaces and 4 safety layers on Google Cloud."
         ),
-        pause_after_sec=0.85,
+        pause_after_sec=0.90,
     ),
     NarrationBeat(
         beat_id="b26_outro_bookend",
         scene_index=7,
         chapter_completed_count=5,
         active_chapter_index=-1,
-        persona_label="Executive Summary · Goodbye 41-Gate Re-Typing",
+        persona_label="Executive Summary · From Weeks of Handoffs to Hours",
         pill_tag="",
         pill_title="",
         pill_subtitle="",
         spoken_text=(
-            "Zero re-typing from discovery to production. Right-sized blast-radius "
-            "governance. Zero-context Elephant-Goldfish reviews with penny-accurate VDG "
-            "goldens, and earned autonomy on Google Cloud's Gemini Platform. "
-            "Thank you for watching."
+            "Zero copy-paste drift from business idea to customer checkout. Forty-one manual "
+            "sign-offs collapsed into smart, risk-sized governance. Independent clean-slate AI "
+            "reviews, penny-accurate locked pricing checks, and measurable earned autonomy on "
+            "Google Cloud's Gemini Platform. Thank you for watching."
         ),
         caption_text=(
-            "Zero-Retype Context Steward · Right-Sized Tiered Gates · Elephant-Goldfish + "
-            "VDG Goldens · Earned Autonomy on Google Cloud's Gemini Platform."
+            "Zero Copy-Paste Drift · Risk-Sized Governance · Independent AI Audit & Locked "
+            "Pricing · Earned Autonomy on Google Cloud's Gemini Platform."
         ),
         pause_after_sec=1.20,
+    ),
+]
+
+
+# ---------------------------------------------------------------------------
+# 2. Pre-Meeting Executive Teaser (~2m 30s across 9 Beats, strictly 2-3 mins)
+# ---------------------------------------------------------------------------
+
+TEASER_BEATS: list[NarrationBeat] = [
+    NarrationBeat(
+        beat_id="t01_teaser_hook",
+        scene_index=0,
+        chapter_completed_count=0,
+        active_chapter_index=-1,
+        persona_label="Executive Preview · Google Cloud Gemini Platform",
+        pill_tag="",
+        pill_title="",
+        pill_subtitle="",
+        spoken_text=(
+            "Ahead of our live session, here is a two-minute preview of what happens when "
+            "enterprise teams stop copying plans across disconnected tools and forty-one manual "
+            "approval gates—and run one unified AI Development Lifecycle on Google Cloud."
+        ),
+        caption_text=(
+            "Two-minute preview: replacing disconnected tools and 41 manual approval gates "
+            "with one unified AI Development Lifecycle on Google Cloud."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t02_tower_command",
+        scene_index=1,
+        chapter_completed_count=0,
+        active_chapter_index=0,
+        persona_label="Stage 00 Control Tower · Portfolio Command Center",
+        pill_tag="EXECUTIVE COMMAND",
+        pill_title="Every Release, Metric & Safety Layer in One View",
+        pill_subtitle="Serverless Cloud Run · Built-In Google Single Sign-On",
+        spoken_text=(
+            "In Stage Zero Control Tower, engineering and business leaders govern their entire "
+            "release portfolio behind built-in Google single sign-on, tracking delivery speed, "
+            "earned AI autonomy, and four-layer enterprise security in real time."
+        ),
+        caption_text=(
+            "Stage 00 Control Tower gives leaders real-time visibility across every release, "
+            "delivery metric, and security layer with built-in Google single sign-on."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t03_split1_pm_to_tower",
+        scene_index=2,
+        chapter_completed_count=1,
+        active_chapter_index=1,
+        persona_label="Live Handoff #1 · Gemini Enterprise ↔ Control Tower",
+        pill_tag="ZERO COPY-PASTE",
+        pill_title="Product Plan Streams Live to Governance in <1s",
+        pill_subtitle="Model Armor Screened · Tamper-Proof Digital Fingerprint",
+        spoken_text=(
+            "Watch our first live split-screen: in Gemini Enterprise, a product manager turns "
+            "a thirty-eight percent checkout drop-off insight into a thirty-dollar loyalty "
+            "bundle—screened by Vertex Model Armor, sealed with a digital fingerprint, and "
+            "streamed straight into Control Tower."
+        ),
+        caption_text=(
+            "In Gemini Enterprise, Product turns a 38% checkout drop-off insight into a "
+            "screened, fingerprinted -$30/mo plan that streams live into Control Tower."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t04_security_and_tracks",
+        scene_index=3,
+        chapter_completed_count=1,
+        active_chapter_index=1,
+        persona_label="Risk-Sized Governance & Inline Data Protection",
+        pill_tag="41 GATES DOWN TO 1",
+        pill_title="Risk-Sized Tracks + Inline PII & Prompt Blocking",
+        pill_subtitle="Gemini 4 & Claude 5.5 Under Unified Model Armor Policy",
+        spoken_text=(
+            "Instead of forty-one rigid committees, oversight scales with business risk across "
+            "Fast, Standard, and Deep tracks—while Model Garden lets teams pair Gemini Four "
+            "and Claude Sonnet Five-Point-Five, and Model Armor blocks sensitive data leaks on the spot."
+        ),
+        caption_text=(
+            "Oversight scales by risk across Fast, Standard, and Deep tracks while Vertex "
+            "Model Armor blocks sensitive customer data leaks before storage."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t05_split2_agy_cleanroom",
+        scene_index=4,
+        chapter_completed_count=2,
+        active_chapter_index=2,
+        persona_label="Live Handoff #2 · Google Antigravity ↔ Control Tower",
+        pill_tag="INDEPENDENT AI AUDIT",
+        pill_title="Approved Plan to Code · AI Never Grades Itself",
+        pill_subtitle="Clean-Slate Gemini 4 Neon Reviewer Audits Every Change",
+        spoken_text=(
+            "In our second split-screen, engineering pulls that exact fingerprinted plan into "
+            "Google Antigravity Two-Point-Zero. Rather than letting an AI grade its own "
+            "homework, a separate clean-slate Gemini Four Neon reviewer independently audits "
+            "the finished code against the business rules."
+        ),
+        caption_text=(
+            "Engineering pulls the exact fingerprinted plan into Google Antigravity, where "
+            "a clean-slate Gemini 4 Neon reviewer independently audits the code."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t06_split2_locked_pricing",
+        scene_index=4,
+        chapter_completed_count=2,
+        active_chapter_index=2,
+        persona_label="Penny-Accurate Pricing & Runaway Loop Protection",
+        pill_tag="15 / 15 LOCKED CHECKS",
+        pill_title="Human-Locked Pricing Tests + Two-Try Shutoff",
+        pill_subtitle="AI Cannot Edit Answer Keys · Caps Runaway Repair Loops",
+        spoken_text=(
+            "Next, fifteen human-locked pricing test cases verify every customer bundle to "
+            "the penny—and the coding AI is strictly barred from editing the answer key, "
+            "backed by an automatic two-try safety shutoff that stops runaway AI loops."
+        ),
+        caption_text=(
+            "Fifteen human-locked pricing checks guarantee penny-accurate math, backed by "
+            "an automatic two-try safety shutoff against runaway loops."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t07_dual_lock_release",
+        scene_index=5,
+        chapter_completed_count=3,
+        active_chapter_index=2,
+        persona_label="Earned AI Autonomy & Two-Key Release Lock",
+        pill_tag="TWO-KEY RELEASE LOCK",
+        pill_title="Earned Autonomy + Dual Product & Architect Lock",
+        pill_subtitle="BigQuery Accuracy Scores · Atomic Storefront Promotion",
+        spoken_text=(
+            "As agents prove accuracy in BigQuery, they graduate from Shadow mode to Assist "
+            "to supervised autonomy—while customer-facing promotions still require a two-key "
+            "Product and Architecture sign-off before going live in a single switch."
+        ),
+        caption_text=(
+            "Agents earn autonomy through BigQuery accuracy scores, while production releases "
+            "enforce a two-key Product and Architecture sign-off."
+        ),
+        pause_after_sec=0.90,
+    ),
+    NarrationBeat(
+        beat_id="t08_split3_live_buyflow",
+        scene_index=6,
+        chapter_completed_count=3,
+        active_chapter_index=3,
+        persona_label="Live Handoff #3 · Customer Buyflow ↔ Live Operations",
+        pill_tag="CLOSED-LOOP REVENUE",
+        pill_title="Live $74.99 Checkout Streams Back to Leadership",
+        pill_subtitle="Real-Time Revenue Attribution + 12.5m Emergency Hotfix",
+        spoken_text=(
+            "In our third split-screen, customers immediately receive the seventy-four "
+            "ninety-nine monthly bundle at checkout, live orders stream straight back to "
+            "leadership dashboards, and automated guardrails can trigger a twelve-minute "
+            "emergency hotfix if conversion ever dips."
+        ),
+        caption_text=(
+            "Customers immediately get the $74.99/mo bundle at checkout, live orders stream "
+            "back to leadership, and guardrails enable 12.5-minute hotfix recovery."
+        ),
+        pause_after_sec=0.95,
+    ),
+    NarrationBeat(
+        beat_id="t09_mvp_live_session_cta",
+        scene_index=7,
+        chapter_completed_count=4,
+        active_chapter_index=-1,
+        persona_label="Next Step · 6–8 Week Pilot & Live Walkthrough",
+        pill_tag="6–8 WEEK PILOT PATH",
+        pill_title="Start on One Customer Journey · Scale With Proof",
+        pill_subtitle="See All Four Connected Surfaces Live in Our Session",
+        spoken_text=(
+            "Best of all, teams launch a measurable production pilot in just six to eight "
+            "weeks on a single high-impact customer journey. In our upcoming session, we will "
+            "walk through all four surfaces live and map a fast, low-risk pilot tailored to "
+            "your priorities."
+        ),
+        caption_text=(
+            "Launch a measurable pilot in 6 to 8 weeks on one high-impact journey. In our "
+            "upcoming session, we will walk through all four surfaces live together."
+        ),
+        pause_after_sec=1.15,
     ),
 ]
 
@@ -652,7 +839,7 @@ def _gcloud_access_token() -> str:
         f"{existing} datacloud.antigravity".strip()
     )
     proc = subprocess.run(
-        ["gcloud", "auth", "print-access-token"],
+        ["gcloud", "auth", "print-access-token", "--quiet"],
         check=True,
         capture_output=True,
         text=True,
@@ -712,8 +899,16 @@ def synthesize_narration(
     project_id: str,
     voice_name: str = DEFAULT_VOICE_NAME,
     use_cache: bool = True,
+    *,
+    beats: Sequence[NarrationBeat] | None = None,
+    chapter_pills: Sequence[str] | None = None,
+    file_prefix: str = "",
 ) -> dict[str, Any]:
-    """Synthesize all 26 Chirp3-HD beats, master WAV, WebVTT, SRT, and timing JSON."""
+    """Synthesize Chirp3-HD beats, master WAV/M4A, WebVTT, SRT, and timing JSON."""
+    active_beats = list(beats) if beats is not None else NARRATION_BEATS
+    active_pills = list(chapter_pills) if chapter_pills is not None else CHAPTER_PILLS
+    pfx = f"{file_prefix}_" if file_prefix else ""
+
     beats_dir = build_dir / "audio_beats"
     beats_dir.mkdir(parents=True, exist_ok=True)
 
@@ -733,11 +928,11 @@ def synthesize_narration(
     srt_lines: list[str] = []
 
     with httpx.Client(timeout=60.0) as client:
-        for idx, beat in enumerate(NARRATION_BEATS, start=1):
+        for idx, beat in enumerate(active_beats, start=1):
             cache_key = hashlib.sha256(
                 f"{voice_name}|{SAMPLE_RATE_HZ}|{beat.spoken_text}".encode("utf-8")
             ).hexdigest()[:16]
-            wav_path = beats_dir / f"{idx:02d}_{beat.beat_id}_{cache_key}.wav"
+            wav_path = beats_dir / f"{pfx}{idx:02d}_{beat.beat_id}_{cache_key}.wav"
 
             if use_cache and wav_path.is_file() and wav_path.stat().st_size > 1024:
                 pcm_bytes, spoken_dur = _read_wav_pcm(wav_path)
@@ -805,11 +1000,11 @@ def synthesize_narration(
     # Add 0.8s clean tail pad
     tail_samples = int(round(0.80 * SAMPLE_RATE_HZ))
     master_pcm.extend(bytes(tail_samples * SAMPLE_WIDTH_BYTES))
-    master_wav_path = build_dir / "master_narration_24k.wav"
+    master_wav_path = build_dir / f"{pfx}master_narration_24k.wav"
     total_duration_sec = _write_wav(master_wav_path, bytes(master_pcm), SAMPLE_RATE_HZ)
 
     # Convert to 48 kHz AAC (.m4a) via Apple-signed /usr/bin/afconvert for crisp MP4 muxing
-    master_m4a_path = build_dir / "master_narration_48k.m4a"
+    master_m4a_path = build_dir / f"{pfx}master_narration_48k.m4a"
     subprocess.run(
         [
             "/usr/bin/afconvert",
@@ -826,8 +1021,8 @@ def synthesize_narration(
         timeout=60,
     )
 
-    vtt_path = build_dir / "captions.vtt"
-    srt_path = build_dir / "captions.srt"
+    vtt_path = build_dir / f"{pfx}captions.vtt"
+    srt_path = build_dir / f"{pfx}captions.srt"
     vtt_path.write_text("\n".join(vtt_lines), encoding="utf-8")
     srt_path.write_text("\n".join(srt_lines), encoding="utf-8")
 
@@ -837,21 +1032,39 @@ def synthesize_narration(
         "lead_in_sec": lead_in_sec,
         "total_duration_sec": round(total_duration_sec, 4),
         "total_minutes": round(total_duration_sec / 60.0, 2),
-        "chapter_pills": CHAPTER_PILLS,
+        "chapter_pills": active_pills,
         "master_wav_path": str(master_wav_path),
         "master_m4a_path": str(master_m4a_path),
         "vtt_path": str(vtt_path),
         "srt_path": str(srt_path),
         "beats": timed_beats,
     }
-    manifest_path = build_dir / "timeline_audio.json"
+    manifest_path = build_dir / f"{pfx}timeline_audio.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
 
 
+def synthesize_teaser_narration(
+    build_dir: Path,
+    project_id: str,
+    voice_name: str = DEFAULT_VOICE_NAME,
+    use_cache: bool = True,
+) -> dict[str, Any]:
+    """Synthesize the 9-beat (~2m 30s) Pre-Meeting Executive Teaser audio and captions."""
+    return synthesize_narration(
+        build_dir=build_dir,
+        project_id=project_id,
+        voice_name=voice_name,
+        use_cache=use_cache,
+        beats=TEASER_BEATS,
+        chapter_pills=TEASER_CHAPTER_PILLS,
+        file_prefix="teaser",
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Synthesize 8-scene Chirp3-HD voiceover and synchronized soft captions."
+        description="Synthesize Chirp3-HD executive walkthrough and pre-meeting teaser voiceovers."
     )
     parser.add_argument(
         "--build-dir",
@@ -870,29 +1083,43 @@ def main() -> None:
         help="Cloud TTS Chirp3-HD voice name.",
     )
     parser.add_argument(
+        "--edition",
+        choices=("full", "teaser", "both"),
+        default="both",
+        help="Which narration track(s) to synthesize.",
+    )
+    parser.add_argument(
         "--no-cache",
         action="store_true",
         help="Force re-synthesis even when cached beat WAVs exist.",
     )
     args = parser.parse_args()
-    manifest = synthesize_narration(
-        build_dir=args.build_dir.resolve(),
-        project_id=args.project_id,
-        voice_name=args.voice_name,
-        use_cache=not args.no_cache,
-    )
-    print(
-        json.dumps(
-            {
-                "beats": len(manifest["beats"]),
-                "total_duration_sec": manifest["total_duration_sec"],
-                "total_minutes": manifest["total_minutes"],
-                "master_m4a_path": manifest["master_m4a_path"],
-                "vtt_path": manifest["vtt_path"],
-            },
-            indent=2,
+    out: dict[str, Any] = {}
+    if args.edition in ("full", "both"):
+        m_full = synthesize_narration(
+            build_dir=args.build_dir.resolve(),
+            project_id=args.project_id,
+            voice_name=args.voice_name,
+            use_cache=not args.no_cache,
         )
-    )
+        out["full"] = {
+            "beats": len(m_full["beats"]),
+            "total_duration_sec": m_full["total_duration_sec"],
+            "total_minutes": m_full["total_minutes"],
+        }
+    if args.edition in ("teaser", "both"):
+        m_teaser = synthesize_teaser_narration(
+            build_dir=args.build_dir.resolve(),
+            project_id=args.project_id,
+            voice_name=args.voice_name,
+            use_cache=not args.no_cache,
+        )
+        out["teaser"] = {
+            "beats": len(m_teaser["beats"]),
+            "total_duration_sec": m_teaser["total_duration_sec"],
+            "total_minutes": m_teaser["total_minutes"],
+        }
+    print(json.dumps(out, indent=2))
 
 
 if __name__ == "__main__":

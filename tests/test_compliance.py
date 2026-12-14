@@ -467,31 +467,94 @@ def test_product_documentation_pdfs_and_readme_links() -> None:
     )
 
 
-def test_executive_demo_video_and_captions_bundle() -> None:
-    """Verify <50 MB 1080p MP4 demo video, synchronized .vtt/.srt captions, and README links."""
-    mp4_rel = "product-documentation/05_AI_DLC_4_Persona_Executive_Demo_1080p.mp4"
-    mp4_path = REPO_ROOT / mp4_rel
-    vtt_path = mp4_path.with_suffix(".vtt")
-    srt_path = mp4_path.with_suffix(".srt")
+def test_executive_narration_and_overlay_jargon_guardrails() -> None:
+    """Enforce plain-English executive voiceover rules across Full (26) & Teaser (9) beats."""
+    import sys
 
-    assert mp4_path.is_file(), f"Missing bundled demo video: {mp4_rel}"
-    size_bytes = mp4_path.stat().st_size
-    assert size_bytes >= 5 * 1024 * 1024, f"Demo video unexpectedly small: {size_bytes} bytes"
-    assert size_bytes < 50 * 1024 * 1024, (
-        f"Demo video exceeds 50 MB GitHub budget: {size_bytes / (1024 * 1024):.2f} MB"
+    scripts_dir = str(REPO_ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import narration_script  # type: ignore[import-not-found]
+
+    full_beats = list(narration_script.NARRATION_BEATS)
+    teaser_beats = list(narration_script.TEASER_BEATS)
+    assert len(full_beats) == 26, f"Expected 26 full walkthrough beats, got {len(full_beats)}"
+    assert len(teaser_beats) == 9, f"Expected 9 pre-meeting teaser beats, got {len(teaser_beats)}"
+
+    forbidden_spoken_rx = re.compile(
+        r"(?:\bES256\b|two-fifty-six|\bJWT\b|SHA-256|dot-S-D-D|\.sdd|\bSSE\b|"
+        r"Server-Sent Events|\bpytest\b|output_golden|\bDOM\b|\bCSP\b|"
+        r"Content Security Policy|P1\.[0-9A-Z]+|P-one-dot|CHG-|C-H-G-|"
+        r"create_workflow_instance|publish_artifact|pull-play-spec|<=33vh|"
+        r"\bAVDH\b|\bOIDC\b|JSON-RPC|\bFastMCP\b|\bTCO\b|42%|44%|45%|"
+        r"\$10,300|\$51,500|\$207,000)",
+        re.IGNORECASE,
     )
-    with mp4_path.open("rb") as fh:
-        header = fh.read(16)
-    assert header[4:8] == b"ftyp", f"Expected valid ISO BMFF ftyp header, got {header[:12]!r}"
 
-    assert vtt_path.is_file(), "Missing synchronized .vtt caption file"
-    assert srt_path.is_file(), "Missing synchronized .srt caption file"
-    vtt_text = vtt_path.read_text(encoding="utf-8")
-    srt_text = srt_path.read_text(encoding="utf-8")
-    assert vtt_text.startswith("WEBVTT"), "Invalid WebVTT header"
-    assert "-->" in vtt_text and "-->" in srt_text
+    violations: list[str] = []
+    for track_name, beats in (("full", full_beats), ("teaser", teaser_beats)):
+        for beat in beats:
+            m = forbidden_spoken_rx.search(beat.spoken_text)
+            if m:
+                violations.append(
+                    f"{track_name}:{beat.beat_id} spoken_text jargon/TCO leak: {m.group(0)!r}"
+                )
+            if len(beat.pill_tag) > 26:
+                violations.append(f"{track_name}:{beat.beat_id} pill_tag too long ({len(beat.pill_tag)})")
+            if len(beat.pill_title) > 52:
+                violations.append(
+                    f"{track_name}:{beat.beat_id} pill_title too long ({len(beat.pill_title)})"
+                )
+            if len(beat.pill_subtitle) > 64:
+                violations.append(
+                    f"{track_name}:{beat.beat_id} pill_subtitle too long ({len(beat.pill_subtitle)})"
+                )
 
+    tmpl_text = (REPO_ROOT / "scripts" / "html_stage_templates.py").read_text(encoding="utf-8")
+    for raw_jargon in ("<=33vh", "&le;33vh", "DOM patching"):
+        if raw_jargon.lower() in tmpl_text.lower():
+            violations.append(f"scripts/html_stage_templates.py contains raw UI jargon: {raw_jargon!r}")
+
+    assert not violations, (
+        "Executive narration / overlay jargon guardrail violations:\n"
+        + "\n".join(f"  - {v}" for v in violations)
+    )
+
+
+def test_executive_demo_video_and_captions_bundle() -> None:
+    """Verify <50 MB 1080p full walkthrough, <15 MB 1080p teaser, .vtt/.srt captions, and README links."""
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     doc_readme_text = (REPO_ROOT / "product-documentation" / "README.md").read_text(encoding="utf-8")
-    assert mp4_rel in readme_text, f"README.md missing link to {mp4_rel}"
-    assert "05_AI_DLC_4_Persona_Executive_Demo_1080p.mp4" in doc_readme_text
+
+    expected_videos = (
+        ("product-documentation/05_AI_DLC_4_Persona_Executive_Demo_1080p.mp4", 5, 50),
+        ("product-documentation/06_AI_DLC_Executive_Teaser_1080p.mp4", 2, 15),
+    )
+    for mp4_rel, min_mb, max_mb in expected_videos:
+        mp4_path = REPO_ROOT / mp4_rel
+        vtt_path = mp4_path.with_suffix(".vtt")
+        srt_path = mp4_path.with_suffix(".srt")
+
+        assert mp4_path.is_file(), f"Missing bundled demo video: {mp4_rel}"
+        size_bytes = mp4_path.stat().st_size
+        assert size_bytes >= min_mb * 1024 * 1024, (
+            f"Demo video unexpectedly small ({mp4_rel}): {size_bytes} bytes"
+        )
+        assert size_bytes < max_mb * 1024 * 1024, (
+            f"Demo video {mp4_rel} exceeds {max_mb} MB budget: {size_bytes / (1024 * 1024):.2f} MB"
+        )
+        with mp4_path.open("rb") as fh:
+            header = fh.read(16)
+        assert header[4:8] == b"ftyp", f"Expected valid ISO BMFF ftyp header in {mp4_rel}, got {header[:12]!r}"
+
+        assert vtt_path.is_file(), f"Missing synchronized .vtt caption file for {mp4_rel}"
+        assert srt_path.is_file(), f"Missing synchronized .srt caption file for {mp4_rel}"
+        vtt_text = vtt_path.read_text(encoding="utf-8")
+        srt_text = srt_path.read_text(encoding="utf-8")
+        assert vtt_text.startswith("WEBVTT"), f"Invalid WebVTT header in {vtt_path.name}"
+        assert "-->" in vtt_text and "-->" in srt_text
+
+        assert mp4_rel in readme_text, f"README.md missing link to {mp4_rel}"
+        assert mp4_path.name in doc_readme_text, (
+            f"product-documentation/README.md missing link to {mp4_path.name}"
+        )

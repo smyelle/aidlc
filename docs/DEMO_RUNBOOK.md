@@ -47,7 +47,7 @@ Both browser-facing web apps (`control-tower` and `simpletelecom-buyflow`) are p
 
 ## 3. Proof Moment 1 — UJ-1 & UJ-5: Multi-Instance Origination & Zero-Retype Cross-Surface Handoff
 
-**Executive Narrative:** *"Instead of copy-pasting requirements across chat threads or managing one feature at a time, every initiative becomes a persistent governed workflow instance (`WF-YYYYMMDD-NNN`) streamed across Gemini Enterprise, Stage 00 Control Tower, Google Antigravity, and SimpleTelecom Buyflow."*
+**Executive Narrative:** *"Enterprise AI pilots stall when product managers, security teams, and engineers still copy and paste plans across disconnected tools. On Google Cloud's Gemini Platform, Product originates the business plan once in Gemini Enterprise—screened by Vertex Model Armor and sealed with a tamper-proof digital fingerprint—and it streams straight into Stage 00 Control Tower and Google Antigravity in under a second with zero re-typing. And instead of letting an AI grade its own homework, engineering runs an independent clean-slate AI code review plus 15 human-locked pricing test cases where the AI cannot alter the answer key."*
 
 ### Step 1.1 — Persona 1: Business PM Originates a New `WF-*` Workflow (Gemini Enterprise or `+ New Workflow`)
 - **Option A — Live from Gemini Enterprise (`https://enterprise.gemini.google.com/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9/?hl=en_US`):**
@@ -68,7 +68,7 @@ Both browser-facing web apps (`control-tower` and `simpletelecom-buyflow`) are p
 
 ## 4. Proof Moment 2 — UJ-2: Tier 1 / 2 / 3 Blast-Radius Governance Gates & Stage 07 Release Promotion
 
-**Executive Narrative:** *"Autonomy scales with blast radius: Tier 1 auto-passes with full BigQuery audit, Tier 2 uses async SLAs, and Tier 3 enforces a split dual lock requiring both Product and Staff Architecture before Stage 07 Release can promote a `CHG` ticket to production."*
+**Executive Narrative:** *"Instead of forcing every small change through 41 manual approval committees, oversight scales with business risk: routine design checks pass automatically with a full BigQuery audit trail, commercial scope approves in one click, and customer-facing promotions enforce a two-key release lock—staying safely paused until both Product Leadership and Staff Architecture sign off—before promoting live to the SimpleTelecom storefront and streaming real-time customer revenue back to leadership."*
 
 Inside your expanded `WF-...` row in **Control Tower** (`https://control-tower-1076501109559.us-central1.run.app`):
 1. **Stage `02 Define` — Tier 2 Async SLA Gate (`P1.3`):**
@@ -98,6 +98,8 @@ Inside your expanded `WF-...` row in **Control Tower** (`https://control-tower-1
 
 ## 5. Proof Moment 3 — UJ-3: Eval Sentinel (`SHADOW -> ASSIST -> ACT`), Model Garden & Model Armor Defense
 
+**Executive Narrative:** *"You are never locked into a single AI model or forced to trust AI blindly. Teams match oversight to impact across Fast, Standard, and Deep tracks, switch seamlessly between Gemini 4 and Claude Sonnet 5.5 in Model Garden, block sensitive customer SSNs and prompt attacks before storage via Vertex Model Armor, and graduate agents from Shadow mode to Assist to supervised autonomy only as they prove real accuracy in BigQuery."*
+
 Click **`Fleet Controls`** in the Control Tower top bar to open the slide-over Fleet Steward drawer:
 1. **Right-Sized Track Selector (`FAST` / `STANDARD` / `DEEP`):**
    - Click `FAST` (`0 sync pauses`), `DEEP` (`3 sync pauses` + mandatory `L4 AVDH` gate), and back to `STANDARD` (`1 sync pause` vs 41 legacy gates).
@@ -114,6 +116,8 @@ Click **`Fleet Controls`** in the Control Tower top bar to open the slide-over F
 
 ## 6. Proof Moment 4 — UJ-4: Verify -> Build 2-Retry Circuit Breaker & Guardrail Watch P0 Hotfix
 
+**Executive Narrative:** *"Two built-in safety nets protect both cloud spend and customer revenue: if automated tests fail during build, a two-try safety shutoff stops runaway AI repair loops and escalates cleanly to engineering leadership; and if checkout conversion ever drops in production, automated guardrails launch a linked emergency hotfix straight into build for 12.5-minute recovery with mandatory security re-verification."*
+
 1. **Verify -> Build 2-Retry Circuit Breaker (`Stage 06 Verify`):**
    - In **SimpleTelecom Buyflow** (Tab 3), click **`Simulate Verify Fail`** in the top header -> badge turns red (**`Verify: FAIL`**, `/api/verify/check` returns `503 VERIFY_FAIL`).
    - In **Control Tower** (Tab 1) -> expand your workflow -> open **`06 Verify`**:
@@ -128,6 +132,8 @@ Click **`Fleet Controls`** in the Control Tower top bar to open the slide-over F
 ---
 
 ## 7. Proof Moment 5 (2-Minute Executive Closeout) — 4-Layer Security, VDG Goldens & Q1 2027 MVP Readout
+
+**Executive Narrative:** *"Adopting this does not require boiling the ocean. Organizations stand up a measurable production pilot in 6 to 8 weeks on a single high-impact customer journey—connecting all four team surfaces, four independent safety layers, human-locked pricing checks, and BigQuery quality tracking on serverless Google Cloud."*
 
 1. Click **`L1–L4, VDG & Q1 MVP`** in the Control Tower toolbar (or click **Mini-Dashboard Card #4 `L1–L4 Security & Orders`**) to open the executive readout modal:
    - **Section 1 — Live 4-Layer Secured Agentic SDLC Posture (L1–L4):** Walk through **L1 Step 0 Harness** (guardrails, not a sandbox), **L2 Elephant-Goldfish Zero-Context PR Review**, **L3 CodeMender + Model Armor + IAM MCP + Direct Cloud Run IAP (`--iap` + ES256 JWT)**, and **L4 AVDH Pre-Prod Red Teaming**.

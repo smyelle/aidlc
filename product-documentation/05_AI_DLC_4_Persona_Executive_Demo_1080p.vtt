@@ -1,105 +1,105 @@
 WEBVTT
 
 1
-00:00:00.450 --> 00:00:18.770
-Goodbye 41-gate re-typing. Hello Zero-Retype AI-DLC — eliminating manual copy-paste handoffs across Product, Governance, Engineering, and SRE.
+00:00:00.450 --> 00:00:18.530
+Why enterprise AI pilots stall: teams still copy-paste plans across disconnected tools and wait weeks across 41 manual approval queues.
 
 2
-00:00:19.570 --> 00:00:42.210
-Live 10-stage walkthrough across Gemini Enterprise, Stage 00 Control Tower, Google Antigravity, and SimpleTelecom Buyflow on one Context Steward.
+00:00:19.380 --> 00:00:38.300
+Google Cloud's Gemini Platform unites Gemini Enterprise, Stage 00 Control Tower, Google Antigravity, and SimpleTelecom Buyflow on one trusted project memory.
 
 3
-00:00:43.310 --> 00:01:05.070
-Stage 00 Control Tower runs on Cloud Run behind Direct IAP with ES256 JWT verification and a compact 4-SVG Fleet Operations mini-dashboard.
+00:00:39.400 --> 00:00:58.480
+Stage 00 Control Tower runs serverless on Cloud Run with built-in Google single sign-on, giving leaders real-time visibility into speed, autonomy, and security.
 
 4
-00:01:05.920 --> 00:01:30.200
-Persistent multi-instance table tracks active releases, linked child P0 hotfixes, halted DEEP experiments, and superseded history via live SSE.
+00:00:59.380 --> 00:01:18.700
+Control Tower governs the full portfolio—active releases, linked emergency hotfixes, paused high-risk experiments, and prior versions—updating live.
 
 5
-00:01:31.050 --> 00:01:51.410
-4-Layer Security: L1 Step 0 Harness, L2 Elephant-Goldfish PR Review, L3 CodeMender + Model Armor + IAM MCP, and L4 AVDH Pre-Prod Red Teaming.
+00:01:19.600 --> 00:01:37.200
+Four independent safety layers protect every release: workspace guardrails, clean-slate AI code review, Vertex Model Armor, and pre-release red-teaming.
 
 6
-00:01:52.460 --> 00:02:12.020
-Split-Screen Proof #1: PM Maya Chen in Gemini Enterprise (left) grounds on Q4 SimpleTelecom funnel briefs while Control Tower listens live (right).
+00:01:38.250 --> 00:01:56.490
+Live Split-Screen #1: PM Maya Chen in Gemini Enterprise (left) analyzes SimpleTelecom's 38% checkout drop-off while Control Tower listens live (right).
 
 7
-00:02:12.870 --> 00:02:36.070
-Gemini Agent calls create_workflow_instance and publish_artifact via MCP — passing Model Armor and pinning a SHA-256 Markdown PRD in Cloud Storage.
+00:01:57.390 --> 00:02:17.110
+Gemini Agent drafts the -$30/mo 18-month loyalty bundle plan, screens it via Vertex Model Armor, and seals it in Cloud Storage with a digital fingerprint.
 
 8
-00:02:36.920 --> 00:02:56.040
-Gate P1.3 opens via MCP and streams via Pub/Sub into Row #1 of Control Tower with a live green SSE banner and updated SVG fleet telemetry.
+00:02:18.010 --> 00:02:33.290
+With zero copy-paste or page reload, the new initiative streams straight into Row #1 of Control Tower and queues commercial sign-off.
 
 9
-00:02:56.890 --> 00:03:13.930
-Expanding the workflow row reveals all 10 stage accordions and the exact SHA-256-verified Markdown PRD inside Stage 02 Define.
+00:02:34.190 --> 00:02:52.870
+Expanding the workflow reveals all 10 delivery stages and the exact -$30/mo pricing plan with its matching digital fingerprint.
 
 10
-00:03:14.980 --> 00:03:34.860
-Tier 2 gate P1.3 approves in 1 click with BigQuery audit logging, while low-risk Tier 1 checks auto-pass with zero wait time.
+00:02:53.920 --> 00:03:10.280
+Commercial scope approves in one click with a BigQuery audit trail, while low-risk design checks pass automatically with zero wait time.
 
 11
-00:03:35.710 --> 00:03:53.990
-Fleet Controls switch cleanly between FAST (0 sync pauses), STANDARD (1 pause), and DEEP (3 pauses + mandatory L4 AVDH red-teaming).
+00:03:11.180 --> 00:03:28.100
+Fleet Controls right-size oversight per release: Fast Track (0 pauses), Standard Track (1 release lock), and Deep Track (3 high-scrutiny checks).
 
 12
-00:03:54.840 --> 00:04:13.040
-Vertex AI Model Garden pairs Gemini 4 Carbon, Neon, Hydrogen, and 3.8 Flash with 1-click Claude Sonnet 5.5 routing and resilient fallback.
+00:03:29.000 --> 00:03:47.760
+Vertex AI Model Garden pairs Gemini 4 Carbon, Neon, and 3.8 Flash with one-click Claude Sonnet 5.5 switching and automatic fallback.
 
 13
-00:04:13.890 --> 00:04:30.450
-Vertex Model Armor intercepts PII and prompt-injection payloads inline — refusing GCS writes and logging BLOCKED events in real time.
+00:03:48.660 --> 00:04:07.100
+Vertex Model Armor intercepts customer SSNs, card data, and prompt attacks inline—blocking storage and alerting security in real time.
 
 14
-00:04:31.500 --> 00:04:53.180
-Split-Screen Proof #2: Developer runs /pull-play-spec in Google Antigravity to pin SHA-256-verified .sdd/source_twins/ contracts from Context Steward.
+00:04:08.150 --> 00:04:28.190
+Live Split-Screen #2: Engineer Devon Patel in Google Antigravity pulls Maya's exact fingerprinted pricing plan directly into the coding workspace.
 
 15
-00:04:54.030 --> 00:05:11.910
-When Antigravity streams Stage 05 Build COMPLETED via MCP, Control Tower patches Stage 05 live without clobbering active Stage 04 input fields.
+00:04:29.090 --> 00:04:48.050
+As Google Antigravity completes Stage 05 Build on the left, Control Tower updates live on the right without interrupting active Stage 04 review notes.
 
 16
-00:05:12.760 --> 00:05:32.080
-Elephant-Goldfish maker-checker spawns a fresh zero-context Gemini 4 Neon reviewer inspecting only git diff and .sdd/ contracts.
+00:04:48.950 --> 00:05:10.190
+Instead of letting an AI grade its own homework, a fresh clean-slate Gemini 4 Neon reviewer independently audits the finished code against the approved plan.
 
 17
-00:05:32.930 --> 00:05:48.570
-15/15 human-approved VDG pricing vectors pass in pytest — enforcing the Golden Provenance Rule to penny-accurate commercial precision.
+00:05:11.090 --> 00:05:26.890
+All 15 human-locked pricing scenarios pass to the penny—and the coding AI is strictly barred from modifying the approved answer key.
 
 18
-00:05:49.620 --> 00:06:10.340
-Verify -> Build circuit breaker caps autonomous self-healing at 2 retries; failure #3 trips P1.CB for human VP Engineering sign-off.
+00:05:27.940 --> 00:05:46.620
+A two-try safety shutoff allows two automated repair attempts, then halts runaway loops on a third failure for VP Engineering review.
 
 19
-00:06:11.190 --> 00:06:28.350
-Eval Sentinel streams Gemini 3.8 Flash rubric scores to BigQuery, graduating Spec Writer (SHADOW -> ASSIST) and Offer Modeler (ASSIST -> ACT).
+00:05:47.520 --> 00:06:05.960
+Eval Sentinel tracks accuracy in BigQuery so agents earn trust step by step: from Shadow mode, to Assist mode, to executive-approved Act mode.
 
 20
-00:06:29.200 --> 00:06:46.360
-Tier 3 Dual Lock: approving P1.6_PM alone holds the play in PAUSED_GATE (1/2) until Staff Architect signs P1.6_ARCH (2/2 Released).
+00:06:06.860 --> 00:06:23.860
+A two-key release lock holds the workflow paused at 1 of 2 approvals until both Product Leadership and Staff Architecture sign off.
 
 21
-00:06:47.210 --> 00:07:02.850
-Stage 07 validates CHG-2026-4410 and atomically promotes the new -$30/mo 18-month promo to the active governed Buyflow release.
+00:06:24.760 --> 00:06:39.960
+With both approvals green, Stage 07 verifies the change record and atomically promotes the new -$30/mo 18-month offer to the live storefront.
 
 22
-00:07:03.900 --> 00:07:24.940
-Split-Screen Proof #3: SimpleTelecom Buyflow v2 dynamically applies the governed -$30/mo 18-month promo ($74.99/mo total).
+00:06:41.010 --> 00:07:00.490
+Live Split-Screen #3: SimpleTelecom Buyflow immediately applies the governed -$30/mo 18-month bundle offer for an exact $74.99/mo total.
 
 23
-00:07:25.790 --> 00:07:42.190
-Submitting Alex Rivera's order streams the live ST-* confirmation straight into Control Tower Stage 09 Operate via Pub/Sub and SSE.
+00:07:01.390 --> 00:07:17.430
+Completing Alex Rivera's checkout streams live order and revenue attribution straight into Control Tower Stage 09 and BigQuery.
 
 24
-00:07:43.040 --> 00:08:00.000
-Guardrail Watch P0 breach spawns a linked child WF-* row that bypasses Stages 01-04 straight to 05 Build with post-hoc audit controls.
+00:07:18.330 --> 00:07:34.690
+If checkout conversion drops >15%, automated guardrails launch a linked hotfix straight to Stage 05 Build for 12.5-minute recovery with security retesting.
 
 25
-00:08:01.100 --> 00:08:17.860
-Complete 4-column Google Cloud AI-DLC architecture uniting all 4 personas, 4-Layer Security, VDG Goldens, and a 6-to-8 week MVP rollout plan.
+00:07:35.790 --> 00:07:54.670
+Organizations launch a measurable pilot in 6 to 8 weeks on a single customer journey—uniting 4 team surfaces and 4 safety layers on Google Cloud.
 
 26
-00:08:18.710 --> 00:08:33.430
-Zero-Retype Context Steward · Right-Sized Tiered Gates · Elephant-Goldfish + VDG Goldens · Earned Autonomy on Google Cloud's Gemini Platform.
+00:07:55.570 --> 00:08:14.730
+Zero Copy-Paste Drift · Risk-Sized Governance · Independent AI Audit & Locked Pricing · Earned Autonomy on Google Cloud's Gemini Platform.

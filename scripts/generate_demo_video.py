@@ -53,7 +53,11 @@ from html_stage_templates import (  # noqa: E402
     render_gemini_enterprise_html,
     render_split_screen_html,
 )
-from narration_script import DEFAULT_VOICE_NAME, synthesize_narration  # noqa: E402
+from narration_script import (  # noqa: E402
+    DEFAULT_VOICE_NAME,
+    synthesize_narration,
+    synthesize_teaser_narration,
+)
 
 CHROME_EXECUTABLE = os.getenv(
     "CHROME_EXECUTABLE_PATH",
@@ -73,7 +77,7 @@ def _gcloud_env() -> dict[str, str]:
 
 def _run_gcloud(args: list[str]) -> str:
     proc = subprocess.run(
-        ["gcloud", *args],
+        ["gcloud", "--quiet", *args],
         check=True,
         capture_output=True,
         text=True,
@@ -277,12 +281,38 @@ def _run_real_vdg_pytest() -> str:
     return "\n".join([header, *selected[-16:]])
 
 
+def _assert_timeline_bounds(
+    timeline: dict[str, Any],
+    *,
+    label: str,
+    min_total_sec: float,
+    max_total_sec: float,
+) -> None:
+    """Verify total duration and ensure every beat fits its switch and highlight animations."""
+    total_dur = float(timeline["total_duration_sec"])
+    if not (min_total_sec <= total_dur <= max_total_sec):
+        raise RuntimeError(
+            f"{label} duration {total_dur:.2f}s outside bounds [{min_total_sec:.1f}s, {max_total_sec:.1f}s]"
+        )
+    for seg in timeline["segments"]:
+        seg_dur = float(seg["end_sec"]) - float(seg["start_sec"])
+        req_dur = float(seg["switch_offset_sec"]) + 0.45
+        hl = seg["highlight"]
+        if hl.get("enabled"):
+            req_dur = max(req_dur, float(hl["start_offset"]) + float(hl["duration"]) + 0.35)
+        if seg_dur < req_dur:
+            raise RuntimeError(
+                f"{label} beat {seg['beat_id']} duration {seg_dur:.2f}s < required animation window {req_dur:.2f}s"
+            )
+
+
 def capture_all_scenes_and_build_timeline(
     build_dir: Path,
     audio_manifest: dict[str, Any],
     project_id: str,
     region: str = "us-central1",
-) -> Path:
+    teaser_audio_manifest: dict[str, Any] | None = None,
+) -> tuple[Path, Path | None]:
     """Drive all 4 live persona surfaces at 4K UHD and write `visual_timeline.json`."""
     frames_dir = build_dir / "frames_4k"
     tmpl_dir = build_dir / "templates"
@@ -576,8 +606,8 @@ def capture_all_scenes_and_build_timeline(
                 b06_right,
                 "b06_split_staged",
                 "PERSONA 1 · GEMINI ENTERPRISE (MAYA CHEN · PRODUCT MANAGER)",
-                "PERSONA 2 · STAGE 00 CONTROL TOWER (LIVE SSE CONNECTED)",
-                "SHARED CONTEXT STEWARD MCP",
+                "PERSONA 2 · STAGE 00 CONTROL TOWER (LISTENING LIVE)",
+                "SHARED PROJECT MEMORY",
             )
             visual_specs["b06_split1_pm_grounding"] = {
                 "before": b06_comp,
@@ -657,9 +687,9 @@ def capture_all_scenes_and_build_timeline(
                 b07_left,
                 b07_right,
                 "b07_split_published",
-                "PERSONA 1 · GEMINI ENTERPRISE (MCP: publish_artifact ✓)",
+                "PERSONA 1 · GEMINI ENTERPRISE (APPROVED PLAN PUBLISHED ✓)",
                 f"PERSONA 2 · STAGE 00 CONTROL TOWER ({wf_id} STREAMED LIVE)",
-                "PUB/SUB → SSE LIVE",
+                "SEALED & STREAMED LIVE",
             )
             visual_specs["b07_split1_create_publish"] = {
                 "before": b06_comp,
@@ -706,9 +736,9 @@ def capture_all_scenes_and_build_timeline(
                 b08_left,
                 b08_right,
                 "b08_split_gate_sse",
-                f"PERSONA 1 · GEMINI ENTERPRISE ({wf_id} · GATE P1.3 OPENED)",
+                f"PERSONA 1 · GEMINI ENTERPRISE ({wf_id} · COMMERCIAL SIGN-OFF QUEUED)",
                 f"PERSONA 2 · STAGE 00 CONTROL TOWER (ROW #1: {wf_id})",
-                "ZERO-RELOAD SSE STREAM",
+                "ZERO COPY-PASTE · <1s SYNC",
             )
             visual_specs["b08_split1_sse_arrival"] = {
                 "before": b07_comp,
@@ -741,9 +771,9 @@ def capture_all_scenes_and_build_timeline(
                 b08_left,
                 b09_right,
                 "b09_split_10_stages",
-                f"PERSONA 1 · GEMINI ENTERPRISE (SHA-256: {prd_sha[:12]}...)",
-                f"PERSONA 2 · STAGE 02 DEFINE MARKDOWN PRD (SHA-256: {prd_sha[:12]}...)",
-                "SHA-256 CONTRACT VERIFIED",
+                f"PERSONA 1 · GEMINI ENTERPRISE (FINGERPRINT: {prd_sha[:12]}...)",
+                f"PERSONA 2 · STAGE 02 DEFINE APPROVED PLAN (MATCH: {prd_sha[:12]}...)",
+                "DIGITAL FINGERPRINT VERIFIED",
             )
             visual_specs["b09_split1_expand_prd"] = {
                 "before": b08_comp,
@@ -901,9 +931,9 @@ def capture_all_scenes_and_build_timeline(
                 b14_left,
                 b14_right,
                 "b14_split_pull_spec",
-                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (/pull-play-spec)",
+                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (APPROVED PLAN PULLED)",
                 f"PERSONA 2 · STAGE 00 CONTROL TOWER ({wf_id} · STAGES 04–06)",
-                ".sdd/ SHA-256 PINNED",
+                "EXACT BUSINESS RULES SYNCED",
             )
             visual_specs["b14_split2_pull_spec"] = {
                 "before": b14_comp,
@@ -977,9 +1007,9 @@ def capture_all_scenes_and_build_timeline(
                 b15_left_after,
                 b15_right_after,
                 "b15_split_after_sse",
-                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (05_BUILD -> COMPLETED)",
-                "PERSONA 2 · STAGE 05 COMPLETED + STAGE 04 INPUT PRESERVED",
-                "NON-DESTRUCTIVE SSE",
+                "PERSONA 3 · GOOGLE ANTIGRAVITY 2.0 (STAGE 05 BUILD COMPLETED)",
+                "PERSONA 2 · STAGE 05 GREEN + ACTIVE STAGE 04 NOTES INTACT",
+                "LIVE SYNC · EDITS PRESERVED",
             )
             tower_pane.get_by_test_id(f"save-cfg-btn-{wf_id}-04_ARCHITECT").click()
             tower_pane.wait_for_timeout(200)
@@ -1009,9 +1039,9 @@ def capture_all_scenes_and_build_timeline(
                 b16_left,
                 b15_right_after,
                 "b16_split_goldfish",
-                "PERSONA 3 · L2 ELEPHANT-GOLDFISH ZERO-CONTEXT PR AUDIT",
-                f"PERSONA 2 · STAGE 00 CONTROL TOWER ({wf_id} · AUDIT GREEN)",
-                "CLEAN-ROOM PR REVIEW",
+                "PERSONA 3 · INDEPENDENT CLEAN-SLATE AI CODE REVIEW",
+                f"PERSONA 2 · STAGE 00 CONTROL TOWER ({wf_id} · AUDIT PASSED)",
+                "AI NEVER GRADES ITSELF",
             )
             visual_specs["b16_split2_goldfish_review"] = {
                 "before": b15_after_comp,
@@ -1065,9 +1095,9 @@ def capture_all_scenes_and_build_timeline(
                 b17_left,
                 b17_right,
                 "b17_split_vdg_15_passed",
-                "PERSONA 3 · VDG GOLDEN PROVENANCE (15 / 15 PYTEST PASSED)",
+                "PERSONA 3 · HUMAN-LOCKED PRICING SUITE (15 / 15 PASSED)",
                 f"PERSONA 2 · STAGE 06 VERIFY COMPLETED ({wf_id})",
-                "15 / 15 VDG GOLDENS",
+                "15 / 15 LOCKED CHECKS PASS",
             )
             visual_specs["b17_split2_vdg_goldens"] = {
                 "before": b16_comp,
@@ -1337,9 +1367,9 @@ def capture_all_scenes_and_build_timeline(
                 b23_left_conf,
                 b23_right_s09,
                 "b23_split_order_streamed",
-                f"PERSONA 4 · BUYFLOW ORDER CONFIRMED ({order_id})",
-                f"PERSONA 2 · STAGE 09 LIVE CONVERSION ({order_id} VIA SSE)",
-                "CLOSED-LOOP STAGE 09 SSE",
+                f"PERSONA 4 · CUSTOMER ORDER CONFIRMED ({order_id})",
+                f"PERSONA 2 · STAGE 09 LIVE REVENUE ATTRIBUTION ({order_id})",
+                "LIVE ORDER -> LEADERSHIP VIEW",
             )
             visual_specs["b23_split3_checkout_sse"] = {
                 "before": b23_before_comp,
@@ -1370,9 +1400,9 @@ def capture_all_scenes_and_build_timeline(
                 b23_left_conf,
                 b24_right_p0,
                 "b24_split_p0_hotfix",
-                f"PERSONA 4 · BUYFLOW GUARDRAIL TELEMETRY ({order_id})",
-                "PERSONA 2 · LINKED CHILD P0 HOTFIX (-> 05_BUILD · SKIPPED_P0)",
-                "P0 FAST-TRACK SPAWNED",
+                f"PERSONA 4 · STOREFRONT CONVERSION WATCH ({order_id})",
+                "PERSONA 2 · LINKED EMERGENCY HOTFIX (-> STAGE 05 BUILD)",
+                "12.5M EMERGENCY FAST-TRACK",
             )
             visual_specs["b24_split3_p0_hotfix"] = {
                 "before": b23_after_comp,
@@ -1429,6 +1459,102 @@ def capture_all_scenes_and_build_timeline(
                 "pill_pos": "bottom_right",
             }
 
+            # Dedicated 4K bookend cards for the 2-3 minute Pre-Meeting Teaser
+            t01_intro_html = render_bookend_html(
+                tmpl_dir / "t01_intro.html",
+                mode="teaser_intro",
+                highlight_capabilities=True,
+                completed_chapters=0,
+                active_chapter=0,
+            )
+            t01_png, t01_chap_rect = _shot_html_full(
+                t01_intro_html, "t01_teaser_intro.png", "#chapter-bar"
+            )
+            t09_outro_html = render_bookend_html(
+                tmpl_dir / "t09_outro.html",
+                mode="teaser_outro",
+                highlight_capabilities=True,
+                completed_chapters=4,
+            )
+            t09_png, t09_chap_rect = _shot_html_full(
+                t09_outro_html, "t09_teaser_outro.png", "#chapter-bar"
+            )
+
+            teaser_visual_specs: dict[str, dict[str, Any]] = {
+                "t01_teaser_hook": {
+                    "before": t01_png,
+                    "after": t01_png,
+                    "switch": 1.1,
+                    "cursor": _make_cursor(False, (0.50, 0.54), (0.50, 0.54)),
+                    "highlight": _make_highlight(True, t01_chap_rect, start_offset=1.9, duration=0.85),
+                    "pill_pos": "bottom_right",
+                },
+                "t02_tower_command": {
+                    "before": b03_png,
+                    "after": b05_modal_png,
+                    "switch": 5.2,
+                    "cursor": _make_cursor(True, (0.50, 0.54), mvp_btn_pos, move_start=3.9, move_dur=1.15),
+                    "highlight": _make_highlight(True, sec_grid_rect, start_offset=5.9, duration=0.80),
+                    "pill_pos": "bottom_right",
+                },
+                "t03_split1_pm_to_tower": {
+                    "before": b06_comp,
+                    "after": b08_comp,
+                    "switch": 1.50,
+                    "cursor": _make_cursor(True, mvp_btn_pos, ge_send_pos),
+                    "highlight": _make_highlight(True, row1_rect, start_offset=2.2),
+                    "pill_pos": "bottom_left",
+                },
+                "t04_security_and_tracks": {
+                    "before": b11_after,
+                    "after": b13_after,
+                    "switch": 4.8,
+                    "cursor": _make_cursor(True, ge_send_pos, armor_pos, move_start=3.5, move_dur=1.15),
+                    "highlight": _make_highlight(True, armor_rect, start_offset=5.5, duration=0.80),
+                    "pill_pos": "bottom_left",
+                },
+                "t05_split2_agy_cleanroom": {
+                    "before": b14_comp,
+                    "after": b16_comp,
+                    "switch": 4.6,
+                    "cursor": _make_cursor(True, armor_pos, gf_pos, click=False, move_start=3.3, move_dur=1.15),
+                    "highlight": _make_highlight(True, gf_rect, start_offset=5.2, duration=0.80),
+                    "pill_pos": "bottom_right",
+                },
+                "t06_split2_locked_pricing": {
+                    "before": b16_comp,
+                    "after": b17_comp,
+                    "switch": 1.45,
+                    "cursor": _make_cursor(True, gf_pos, vdg_pos, click=False),
+                    "highlight": _make_highlight(True, vdg_rect, start_offset=2.1),
+                    "pill_pos": "bottom_right",
+                },
+                "t07_dual_lock_release": {
+                    "before": b19_after,
+                    "after": b20_after,
+                    "switch": 4.8,
+                    "cursor": _make_cursor(True, vdg_pos, arch_gate_pos, move_start=3.5, move_dur=1.15),
+                    "highlight": _make_highlight(True, dual_rect, start_offset=5.5, duration=0.80),
+                    "pill_pos": "bottom_right",
+                },
+                "t08_split3_live_buyflow": {
+                    "before": b22_after_comp,
+                    "after": b23_after_comp,
+                    "switch": 1.50,
+                    "cursor": _make_cursor(True, arch_gate_pos, sub_pos),
+                    "highlight": _make_highlight(True, ord_rect, start_offset=2.2),
+                    "pill_pos": "bottom_left",
+                },
+                "t09_mvp_live_session_cta": {
+                    "before": b25_arch_png,
+                    "after": t09_png,
+                    "switch": 5.6,
+                    "cursor": _make_cursor(False, sub_pos, sub_pos),
+                    "highlight": _make_highlight(True, t09_chap_rect, start_offset=6.4, duration=0.90),
+                    "pill_pos": "bottom_right",
+                },
+            }
+
             ctx_pane.close()
             ctx_full.close()
             browser.close()
@@ -1482,9 +1608,56 @@ def capture_all_scenes_and_build_timeline(
         "audio_m4a_path": audio_manifest["master_m4a_path"],
         "segments": segments,
     }
+    _assert_timeline_bounds(
+        visual_timeline, label="Full Walkthrough", min_total_sec=470.0, max_total_sec=590.0
+    )
     timeline_path = build_dir / "visual_timeline.json"
     timeline_path.write_text(json.dumps(visual_timeline, indent=2), encoding="utf-8")
-    return timeline_path
+
+    teaser_timeline_path: Path | None = None
+    if teaser_audio_manifest is not None:
+        t_segments: list[dict[str, Any]] = []
+        t_beats = teaser_audio_manifest["beats"]
+        for idx, beat in enumerate(t_beats):
+            bid = beat["beat_id"]
+            spec = teaser_visual_specs[bid]
+            seg_start = 0.0 if idx == 0 else t_beats[idx - 1]["segment_end_sec"]
+            seg_end = (
+                teaser_audio_manifest["total_duration_sec"]
+                if idx == len(t_beats) - 1
+                else beat["segment_end_sec"]
+            )
+            t_segments.append(
+                {
+                    "beat_id": bid,
+                    "scene_index": beat["scene_index"],
+                    "start_sec": round(seg_start, 4),
+                    "end_sec": round(seg_end, 4),
+                    "frame_before_path": str(spec["before"]),
+                    "frame_after_path": str(spec["after"]),
+                    "switch_offset_sec": spec["switch"],
+                    "cursor": spec["cursor"],
+                    "highlight": spec["highlight"],
+                    "persona_badge": beat["persona_label"],
+                    "pill_tag": beat["pill_tag"],
+                    "pill_title": beat["pill_title"],
+                    "pill_subtitle": beat["pill_subtitle"],
+                    "pill_position": spec["pill_pos"],
+                }
+            )
+        teaser_timeline = {
+            "fps": 30,
+            "total_duration_sec": teaser_audio_manifest["total_duration_sec"],
+            "audio_m4a_path": teaser_audio_manifest["master_m4a_path"],
+            "segments": t_segments,
+        }
+        _assert_timeline_bounds(
+            teaser_timeline, label="Executive Teaser", min_total_sec=120.0, max_total_sec=180.0
+        )
+        teaser_timeline_path = build_dir / "visual_timeline_teaser.json"
+        teaser_timeline_path.write_text(json.dumps(teaser_timeline, indent=2), encoding="utf-8")
+
+    return timeline_path, teaser_timeline_path
 
 
 def render_mp4_editions(
@@ -1492,6 +1665,10 @@ def render_mp4_editions(
     timeline_path: Path,
     output_4k: Path,
     output_1080p: Path,
+    *,
+    vtt_src: Path | None = None,
+    srt_src: Path | None = None,
+    bitrate_1080p_bps: int = 520000,
 ) -> dict[str, Any]:
     """Run `video_compositor.swift` via Apple-signed `/usr/bin/swift` for 4K and 1080p."""
     swift_src = REPO_ROOT / "scripts" / "video_compositor.swift"
@@ -1517,7 +1694,7 @@ def render_mp4_editions(
         timeout=900,
     )
 
-    # 2. 1080p GitHub Repo Edition (1920x1080 @ 30fps, 520 kbps VBR + 10s GOP -> safely <50 MB)
+    # 2. 1080p GitHub Repo / Share Edition (1920x1080 @ 30fps)
     res_1080 = subprocess.run(
         [
             "/usr/bin/swift",
@@ -1527,7 +1704,7 @@ def render_mp4_editions(
             str(output_1080p),
             "1920",
             "1080",
-            "520000",
+            str(bitrate_1080p_bps),
         ],
         check=True,
         capture_output=True,
@@ -1536,11 +1713,11 @@ def render_mp4_editions(
     )
 
     # Copy soft-caption sidecars (.vtt and .srt) alongside both editions
-    vtt_src = build_dir / "captions.vtt"
-    srt_src = build_dir / "captions.srt"
+    eff_vtt = vtt_src if vtt_src is not None else (build_dir / "captions.vtt")
+    eff_srt = srt_src if srt_src is not None else (build_dir / "captions.srt")
     for mp4_target in (output_4k, output_1080p):
-        shutil.copy2(vtt_src, mp4_target.with_suffix(".vtt"))
-        shutil.copy2(srt_src, mp4_target.with_suffix(".srt"))
+        shutil.copy2(eff_vtt, mp4_target.with_suffix(".vtt"))
+        shutil.copy2(eff_srt, mp4_target.with_suffix(".srt"))
 
     return {
         "master_4k": json.loads(res_4k.stdout.strip().splitlines()[-1]),
@@ -1550,7 +1727,7 @@ def render_mp4_editions(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Generate 4K UHD and 1080p AI-DLC 4-Persona Executive Demo Videos."
+        description="Generate 4K UHD and 1080p AI-DLC Full Walkthrough & Pre-Meeting Teaser Videos."
     )
     parser.add_argument(
         "--build-dir",
@@ -1562,13 +1739,25 @@ def main() -> None:
         "--output-4k",
         required=True,
         type=Path,
-        help="Output path for the 4K UHD (3840x2160) Google Drive master MP4.",
+        help="Output path for the 4K UHD (3840x2160) Google Drive full master MP4.",
     )
     parser.add_argument(
         "--output-1080p",
         default=REPO_ROOT / "product-documentation" / "05_AI_DLC_4_Persona_Executive_Demo_1080p.mp4",
         type=Path,
-        help="Output path for the <50 MB 1080p GitHub repository MP4.",
+        help="Output path for the <50 MB 1080p GitHub repository full walkthrough MP4.",
+    )
+    parser.add_argument(
+        "--output-teaser-4k",
+        default=None,
+        type=Path,
+        help="Output path for the 4K UHD (3840x2160) Pre-Meeting Teaser MP4 (defaults inside build-dir).",
+    )
+    parser.add_argument(
+        "--output-teaser-1080p",
+        default=REPO_ROOT / "product-documentation" / "06_AI_DLC_Executive_Teaser_1080p.mp4",
+        type=Path,
+        help="Output path for the <15 MB 1080p Pre-Meeting Teaser MP4.",
     )
     parser.add_argument(
         "--project-id",
@@ -1583,12 +1772,17 @@ def main() -> None:
     parser.add_argument(
         "--reuse-timeline",
         action="store_true",
-        help="Skip browser capture and re-encode directly from existing visual_timeline.json.",
+        help="Skip browser capture and re-encode directly from existing visual_timeline*.json.",
     )
     args = parser.parse_args()
 
     build_dir = args.build_dir.resolve()
     build_dir.mkdir(parents=True, exist_ok=True)
+    teaser_4k_path = (
+        args.output_teaser_4k.resolve()
+        if args.output_teaser_4k is not None
+        else (build_dir / "AI_DLC_Executive_Teaser_4K_UHD.mp4")
+    )
 
     audio_manifest = synthesize_narration(
         build_dir=build_dir,
@@ -1596,22 +1790,54 @@ def main() -> None:
         voice_name=args.voice_name,
         use_cache=True,
     )
+    teaser_audio_manifest = synthesize_teaser_narration(
+        build_dir=build_dir,
+        project_id=args.project_id,
+        voice_name=args.voice_name,
+        use_cache=True,
+    )
 
     timeline_path = build_dir / "visual_timeline.json"
-    if not (args.reuse_timeline and timeline_path.is_file()):
-        timeline_path = capture_all_scenes_and_build_timeline(
+    teaser_timeline_path = build_dir / "visual_timeline_teaser.json"
+    if not (args.reuse_timeline and timeline_path.is_file() and teaser_timeline_path.is_file()):
+        timeline_path, built_teaser_tl = capture_all_scenes_and_build_timeline(
             build_dir=build_dir,
             audio_manifest=audio_manifest,
             project_id=args.project_id,
+            teaser_audio_manifest=teaser_audio_manifest,
         )
+        if built_teaser_tl is not None:
+            teaser_timeline_path = built_teaser_tl
 
-    outputs = render_mp4_editions(
+    full_outputs = render_mp4_editions(
         build_dir=build_dir,
         timeline_path=timeline_path,
         output_4k=args.output_4k.resolve(),
         output_1080p=args.output_1080p.resolve(),
+        vtt_src=build_dir / "captions.vtt",
+        srt_src=build_dir / "captions.srt",
+        bitrate_1080p_bps=520000,
     )
-    print(json.dumps(outputs, indent=2))
+    teaser_outputs = render_mp4_editions(
+        build_dir=build_dir,
+        timeline_path=teaser_timeline_path,
+        output_4k=teaser_4k_path,
+        output_1080p=args.output_teaser_1080p.resolve(),
+        vtt_src=build_dir / "teaser_captions.vtt",
+        srt_src=build_dir / "teaser_captions.srt",
+        bitrate_1080p_bps=560000,
+    )
+    print(
+        json.dumps(
+            {
+                "full_duration_sec": audio_manifest["total_duration_sec"],
+                "teaser_duration_sec": teaser_audio_manifest["total_duration_sec"],
+                "full": full_outputs,
+                "teaser": teaser_outputs,
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

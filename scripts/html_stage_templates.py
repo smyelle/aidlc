@@ -16,9 +16,10 @@
 
 Generates self-contained local HTML documents inside an isolated scratch build
 directory so Playwright (`deviceScaleFactor=2` at `1920x1080` -> `3840x2160`)
-renders executive bookend cards, the 4-column Google Cloud AI-DLC architecture
-swimlane, synchronized 50/50 split-screen composites, and live-data-grounded
-Gemini Enterprise & Google Antigravity 2.0 surfaces.
+renders executive bookend cards (for both the Full Walkthrough and the 2-3 minute
+Pre-Meeting Teaser), the 4-column Google Cloud AI-DLC architecture swimlane,
+synchronized 50/50 split-screen composites, and live-data-grounded Gemini
+Enterprise & Google Antigravity 2.0 surfaces.
 """
 
 from __future__ import annotations
@@ -27,11 +28,18 @@ import html
 from pathlib import Path
 
 CHAPTER_LABELS: tuple[str, ...] = (
-    "01 · Define & Context Steward",
-    "02 · Security & Governance",
-    "03 · Build & VDG Proof",
-    "04 · Eval Sentinel & Release",
-    "05 · Buyflow & P0 Operate",
+    "01 · Shared Plan & Zero Retyping",
+    "02 · Safety & Risk-Sized Gates",
+    "03 · Build & Independent Audit",
+    "04 · Earned Autonomy & Release",
+    "05 · Live Checkout & Fast Recovery",
+)
+
+TEASER_CHAPTER_LABELS: tuple[str, ...] = (
+    "01 · Portfolio Command Center",
+    "02 · Zero-Retype Product Handoff",
+    "03 · Clean-Slate Audit & Safety",
+    "04 · Live Checkout & 6–8 Wk Pilot",
 )
 
 
@@ -48,55 +56,74 @@ def render_bookend_html(
     active_chapter: int = -1,
 ) -> Path:
     """Render Opening or Closing Google-branded Executive Bookend Card (1920x1080 @2x)."""
-    is_outro = mode == "outro"
-    eyebrow = (
-        "ARCHITECTURAL BOOKEND · ONE UNIFIED AGENTIC SDLC"
-        if is_outro
-        else "GOOGLE CLOUD GEMINI PLATFORM · 10-STAGE AI-DLC LIVE DEMO"
-    )
-    line1 = (
-        "One Shared Context Steward &rarr;"
-        if is_outro
-        else "Goodbye &ldquo;41-Gate Re-Typing.&rdquo;"
-    )
-    line2 = (
-        "Four Connected Persona Surfaces"
-        if is_outro
-        else "Hello Zero-Retype AI-DLC."
-    )
-    subtitle = (
-        "SimpleTelecom Play 1 Realization · Zero Copy-Paste Drift · Direct Cloud Run IAP · 6-to-8 Week Q1 MVP"
-        if is_outro
-        else "SimpleTelecom Play 1 — Business PM, Governance Steward, Antigravity Developer &amp; Live Buyflow"
-    )
+    is_teaser = mode in ("teaser_intro", "teaser_outro")
+    is_outro = mode in ("outro", "teaser_outro")
 
-    cap_items = (
-        (
-            ("1. Shared Context Steward (SHA-256 MCP)", "#1A73E8"),
-            ("2. 4-Layer Agentic Security &amp; IAP", "#1E8E3E"),
-            ("3. Elephant-Goldfish + 15/15 VDG", "#E37400"),
-            ("4. Eval Sentinel (SHADOW &rarr; ACT)", "#9334E6"),
+    if mode == "teaser_intro":
+        eyebrow = "GOOGLE CLOUD GEMINI PLATFORM · EXECUTIVE PRE-SESSION PREVIEW"
+        line1 = "Turn Weeks of AI Handoffs"
+        line2 = "Into Hours of Governed Delivery."
+        subtitle = (
+            "Preview Ahead of Our Live Session — Product, Governance, Engineering &amp; Storefront on One Platform"
         )
-        if is_outro
-        else (
-            ("Context Steward MCP (SHA-256)", "#1A73E8"),
-            ("4-Layer Security &amp; Model Armor", "#1E8E3E"),
-            ("Elephant-Goldfish &amp; 15/15 VDG", "#E37400"),
+        cap_items = (
+            ("Zero Copy-Paste Across Teams", "#1A73E8"),
+            ("41 Manual Gates &rarr; Risk-Sized Flow", "#1E8E3E"),
+            ("Independent AI Audit &amp; Locked Math", "#E37400"),
+            ("6-to-8 Week Production Pilot", "#9334E6"),
+        )
+    elif mode == "teaser_outro":
+        eyebrow = "NEXT STEP · OUR UPCOMING LIVE WALKTHROUGH"
+        line1 = "See All Four Surfaces Live &rarr;"
+        line2 = "Map Your 6-to-8 Week Pilot"
+        subtitle = (
+            "In Our Upcoming Session: Interactive End-to-End Walkthrough &amp; Scoped Pilot on One Customer Journey"
+        )
+        cap_items = (
+            ("1. Gemini Enterprise &rarr; Control Tower", "#1A73E8"),
+            ("2. Google Antigravity Clean-Slate Audit", "#1E8E3E"),
+            ("3. Live Storefront &amp; 12.5m Recovery", "#E37400"),
+            ("4. Pragmatic 6-to-8 Week Pilot Plan", "#9334E6"),
+        )
+    elif mode == "outro":
+        eyebrow = "EXECUTIVE SUMMARY · ONE UNIFIED AGENTIC LIFECYCLE"
+        line1 = "One Trusted Project Memory &rarr;"
+        line2 = "Four Connected Team Surfaces"
+        subtitle = (
+            "Zero Copy-Paste Drift · Risk-Sized Governance · Penny-Accurate Locked Pricing · 6-to-8 Week Pilot Path"
+        )
+        cap_items = (
+            ("1. Zero-Retype Cross-Team Handoffs", "#1A73E8"),
+            ("2. Four-Layer AI Safety &amp; Google SSO", "#1E8E3E"),
+            ("3. Clean-Slate Review + 15/15 Checks", "#E37400"),
+            ("4. Earned Autonomy (Shadow &rarr; Act)", "#9334E6"),
+        )
+    else:
+        eyebrow = "GOOGLE CLOUD GEMINI PLATFORM · EXECUTIVE AI-DLC WALKTHROUGH"
+        line1 = "From 41 Manual Approval Queues"
+        line2 = "to One Connected AI Lifecycle."
+        subtitle = (
+            "SimpleTelecom Walkthrough — Product, Governance, Engineering &amp; Customer Checkout Connected Live"
+        )
+        cap_items = (
+            ("One Trusted Project Memory", "#1A73E8"),
+            ("Four-Layer Safety &amp; Model Armor", "#1E8E3E"),
+            ("Clean-Slate Review &amp; Locked Pricing", "#E37400"),
             ("Gemini Enterprise &amp; Antigravity 2.0", "#9334E6"),
         )
-    )
 
     cap_html_parts: list[str] = []
     for label_html, dot_color in cap_items:
-        active_cls = " cap-pill-lit" if (highlight_capabilities or is_outro) else ""
+        active_cls = " cap-pill-lit" if (highlight_capabilities or is_outro or is_teaser) else ""
         cap_html_parts.append(
             f'<div class="cap-pill{active_cls}">'
             f'<span class="cap-dot" style="background:{dot_color};"></span>'
             f"<span>{label_html}</span></div>"
         )
 
+    labels_seq = TEASER_CHAPTER_LABELS if is_teaser else CHAPTER_LABELS
     chap_html_parts: list[str] = []
-    for idx, ch in enumerate(CHAPTER_LABELS):
+    for idx, ch in enumerate(labels_seq):
         if idx < completed_chapters or is_outro:
             cls = "chap-pill chap-done"
         elif idx == active_chapter:
@@ -150,11 +177,11 @@ def render_bookend_html(
     margin-top: -12px;
   }}
   h1 {{
-    color: #0F172A; font-size: 66px; font-weight: 800; line-height: 1.17;
+    color: #0F172A; font-size: 64px; font-weight: 800; line-height: 1.17;
     letter-spacing: -0.025em;
   }}
   .subtitle {{
-    margin-top: 24px; color: #334155; font-size: 24px; font-weight: 500;
+    margin-top: 24px; color: #334155; font-size: 23.5px; font-weight: 500;
   }}
   .divider {{
     width: 780px; height: 1px; background: #E2E8F0; margin: 38px 0 32px 0;
@@ -218,7 +245,7 @@ def render_gemini_enterprise_html(
     artifact_uri: str,
     sha256_hex: str,
 ) -> Path:
-    """Render Gemini Enterprise (Sobi) Business PM surface (1280x1392 @1.5x -> 1920x2088)."""
+    """Render Gemini Enterprise Business PM surface (1280x1392 @1.5x -> 1920x2088)."""
     short_sha = sha256_hex[:16] if sha256_hex else "pending..."
 
     trace_html = ""
@@ -227,18 +254,18 @@ def render_gemini_enterprise_html(
     if phase in ("mcp_publish", "gate_opened"):
         gate_line = (
             f"""<div class="tool-step tool-ok">
-              <span class="tool-badge">MCP OK</span>
+              <span class="tool-badge">QUEUED</span>
               <div>
-                <strong>aidlc-mcp-sobi &middot; request_gate_approval</strong>
-                <div class="mono">play_id="{_esc(wf_id)}" &middot; gate_code="P1.3" &middot; blast_radius="MEDIUM" &rarr; PENDING_APPROVAL</div>
+                <strong>Queue Commercial Scope Approval &middot; Product Leadership</strong>
+                <div class="mono">workflow="{_esc(wf_id)}" &middot; risk_tier="MEDIUM" &rarr; STREAMED TO CONTROL TOWER</div>
               </div>
             </div>"""
             if phase == "gate_opened"
             else """<div class="tool-step tool-run">
               <span class="tool-badge badge-blue">NEXT</span>
               <div>
-                <strong>aidlc-mcp-sobi &middot; request_gate_approval (P1.3)</strong>
-                <div class="mono">Staging Tier 2 Commercial &amp; Scope approval gate for PRODUCT_LEAD...</div>
+                <strong>Queue Commercial Scope Approval</strong>
+                <div class="mono">Routing commercial &amp; offer scope review live to Stage 00 Control Tower...</div>
               </div>
             </div>"""
         )
@@ -246,29 +273,29 @@ def render_gemini_enterprise_html(
         <div class="agent-card" id="ge-mcp-trace">
           <div class="agent-header">
             <span class="sparkle">&#10024;</span>
-            <strong>Gemini Agent &middot; Grounded Execution Trace</strong>
+            <strong>Gemini Agent &middot; Grounded Business Plan Execution</strong>
             <span class="pill-green">Vertex Model Armor: PASSED</span>
           </div>
           <div class="tool-list">
             <div class="tool-step tool-ok">
-              <span class="tool-badge">READ 3 DOCS</span>
+              <span class="tool-badge">ANALYZED 3</span>
               <div>
-                <strong>simpletelecom-play1-knowledge (Cloud Storage)</strong>
+                <strong>SimpleTelecom Customer &amp; Funnel Research (Cloud Storage)</strong>
                 <div class="mono">01_q4_funnel_dropoff_report.md &middot; 02_autopay_commercial_brief.md &middot; 03_buyflow_cro_a11y_audit.md</div>
               </div>
             </div>
             <div class="tool-step tool-ok">
-              <span class="tool-badge">MCP OK</span>
+              <span class="tool-badge">CREATED</span>
               <div>
-                <strong>aidlc-mcp-sobi &middot; create_workflow_instance</strong>
-                <div class="mono">play_id="{_esc(wf_id)}" &middot; track="STANDARD" &middot; promo=-$30.00/mo (18m)</div>
+                <strong>Launch Governed Release Initiative (Standard Track)</strong>
+                <div class="mono">workflow="{_esc(wf_id)}" &middot; offer=-$30.00/mo locked for 18 months</div>
               </div>
             </div>
             <div class="tool-step tool-ok">
-              <span class="tool-badge">MCP OK</span>
+              <span class="tool-badge">SEALED</span>
               <div>
-                <strong>aidlc-mcp-sobi &middot; publish_artifact (02_DEFINE / prd)</strong>
-                <div class="mono">uri={_esc(artifact_uri)}<br>sha256={_esc(sha256_hex[:36])}...</div>
+                <strong>Publish Approved Product Plan &amp; Digital Fingerprint</strong>
+                <div class="mono">uri={_esc(artifact_uri)}<br>fingerprint (SHA-256)={_esc(sha256_hex[:36])}...</div>
               </div>
             </div>
             {gate_line}
@@ -278,21 +305,21 @@ def render_gemini_enterprise_html(
     if phase == "gate_opened":
         response_html = f"""
         <div class="prd-summary" id="ge-prd-summary">
-          <h3>Grounded Stage 02 PRD Published &amp; Gate P1.3 Opened</h3>
+          <h3>Approved Stage 02 Product Plan Published &amp; Streamed Live</h3>
           <table>
-            <tr><th>Field</th><th>Governed Context Steward Value</th></tr>
-            <tr><td>Workflow Instance ID</td><td class="mono"><strong>{_esc(wf_id)}</strong> (Streamed to Stage 00 Control Tower)</td></tr>
-            <tr><td>Commercial Offer</td><td><strong>-$30.00/mo for 18 months</strong> ($10 Auto-Pay + $20 5G Bundle Bonus)</td></tr>
-            <tr><td>Baseline Problem</td><td>38.0% Step 3 Checkout Drop-Off &middot; 11.5% Mobile Attach &middot; WCAG 2.1 AA</td></tr>
-            <tr><td>Artifact URI &amp; Digest</td><td class="mono">{_esc(artifact_uri)}<br>SHA-256: <strong>{_esc(short_sha)}...</strong> (Policy: PASSED)</td></tr>
-            <tr><td>Governance Gate</td><td><strong>P1.3 (Tier 2 &middot; MEDIUM)</strong> &rarr; Queued for Maya Chen (Product Lead)</td></tr>
+            <tr><th>Business Dimension</th><th>Shared Project Memory Value</th></tr>
+            <tr><td>Initiative ID</td><td class="mono"><strong>{_esc(wf_id)}</strong> (Live in Stage 00 Control Tower)</td></tr>
+            <tr><td>Customer Offer</td><td><strong>-$30.00/mo for 18 months</strong> ($10 Auto-Pay + $20 5G Bundle Bonus)</td></tr>
+            <tr><td>Customer Opportunity</td><td>Fixes 38.0% Step 3 Checkout Drop-Off &middot; Lifts 11.5% Mobile Attach</td></tr>
+            <tr><td>Tamper-Proof Record</td><td class="mono">{_esc(artifact_uri)}<br>Digital Fingerprint: <strong>{_esc(short_sha)}...</strong> (Model Armor: PASSED)</td></tr>
+            <tr><td>Next Governance Step</td><td><strong>Commercial Scope Sign-Off</strong> &rarr; Ready for Maya Chen (Product Lead)</td></tr>
           </table>
         </div>"""
     elif phase == "prompt_staged":
         response_html = """
         <div class="staged-notice" id="ge-staged-box">
-          <strong>Ready to Execute Across Shared Enterprise Context:</strong>
-          <p>Gemini Agent will synthesize the three Q4 SimpleTelecom Cloud Storage reports, create a persistent <code>WF-*</code> workflow instance, screen the Markdown PRD through Vertex Model Armor, pin the SHA-256 contract to Cloud Storage, and stream Gate <code>P1.3</code> live into Stage 00 Control Tower.</p>
+          <strong>One-Step Handoff From Customer Insight to Governed Plan:</strong>
+          <p>Gemini Agent will analyze the three SimpleTelecom customer research reports, draft the complete <strong>-$30/mo 18-month loyalty bundle</strong> plan, screen it through Vertex Model Armor, seal it in Cloud Storage with a tamper-proof digital fingerprint, and stream it live into Stage 00 Control Tower with zero copy-paste.</p>
         </div>"""
 
     doc = f"""<!doctype html>
@@ -407,12 +434,12 @@ def render_gemini_enterprise_html(
     </div>
     <div class="ge-badges">
       <span class="badge">Persona 1: Maya Chen (Product Manager)</span>
-      <span class="badge badge-mcp">MCP: aidlc-mcp-sobi (9 Tools Connected)</span>
+      <span class="badge badge-mcp">Shared Project Memory: Connected</span>
     </div>
   </header>
   <div class="ge-body">
     <aside class="ge-sidebar">
-      <div class="side-title">Grounded Knowledge Store</div>
+      <div class="side-title">Customer Research Briefs</div>
       <div class="doc-chip">
         <strong>01_q4_funnel_dropoff_report.md</strong>
         <span>Step 3 Checkout Drop-Off: 38.0% &middot; Mobile Attach: 11.5%</span>
@@ -423,27 +450,27 @@ def render_gemini_enterprise_html(
       </div>
       <div class="doc-chip">
         <strong>03_buyflow_cro_a11y_audit.md</strong>
-        <span>WCAG 2.1 AA &middot; Strict Zero-Inline CSP &middot; Quote &lt;400ms</span>
+        <span>WCAG 2.1 AA Accessibility &middot; Quote Response &lt;400ms</span>
       </div>
-      <div class="side-title" style="margin-top:8px;">Connected Enterprise Tools</div>
+      <div class="side-title" style="margin-top:8px;">Connected Lifecycle Actions</div>
       <div class="mcp-box">
-        <strong>Context Steward MCP</strong><br>
-        &bull; create_workflow_instance<br>
-        &bull; publish_artifact (SHA-256)<br>
-        &bull; request_gate_approval<br>
-        &bull; get_latest_artifact
+        <strong>Shared Context Steward</strong><br>
+        &bull; Launch Release Initiative<br>
+        &bull; Seal Plan + Digital Fingerprint<br>
+        &bull; Queue Commercial Sign-Off<br>
+        &bull; Sync Live to Control Tower
       </div>
     </aside>
     <main class="ge-chat">
       <div class="user-bubble">
         <div class="user-meta">Maya Chen &middot; SimpleTelecom Product Manager &middot; Stage 01 &rarr; 02 Define</div>
-        Using our three Q4 SimpleTelecom grounding documents, create a new STANDARD-track workflow instance for the <strong>SimpleTelecom Q1 $30 Fiber + 5G Loyalty Promo (18 months)</strong>, publish the developer-ready Stage 02 Markdown PRD to Context Steward via <code>publish_artifact</code>, and open Tier 2 gate <code>P1.3</code> for Product Lead sign-off.
+        Based on our three Q4 SimpleTelecom research briefs, launch a Standard-track initiative for the <strong>SimpleTelecom Q1 $30 Fiber + 5G Loyalty Bundle (18 months)</strong>, publish the approved Stage 02 product and pricing plan to our shared project memory, and queue commercial sign-off in Control Tower.
       </div>
       {trace_html}
       {response_html}
       <div class="composer" id="ge-composer">
-        <span>Ask Gemini Agent or invoke Context Steward MCP tools...</span>
-        <span class="send-btn" id="ge-send-btn">Run Grounded Prompt &#8599;</span>
+        <span>Ask Gemini Agent to analyze customer data or publish governed plans...</span>
+        <span class="send-btn" id="ge-send-btn">Publish Governed Plan &#8599;</span>
       </div>
     </main>
   </div>
@@ -466,31 +493,31 @@ def render_antigravity_ide_html(
     short_sha = prd_sha256[:20] if prd_sha256 else "verified"
 
     if mode == "pull_spec":
-        tab_title = ".sdd/source_twins/pricing_contract.md — Pinned Source Twin"
-        editor_body = f"""# Governed Source Twin: {_esc(wf_id)} (Stage 02 -> Stage 04/05)
-# Context Steward SHA-256: {_esc(prd_sha256)}
-# Provenance: IMMUTABLE_SPEC_TWIN (Pulled via /pull-play-spec)
+        tab_title = ".sdd/source_twins/pricing_contract.md — Approved Business Rules (Fingerprinted)"
+        editor_body = f"""# Approved Business Plan: {_esc(wf_id)} (Synced From Gemini Enterprise)
+# Digital Fingerprint (SHA-256): {_esc(prd_sha256)}
+# Status: TAMPER-PROOF CONTRACT (Verified Against Cloud Storage)
 
-## 1. SKU & Promotional Pricing Truth Table
-| SKU / Component              | Monthly Rate | Promo Rule (18-Month Lock)          |
+## 1. Customer Bundle & Promotional Pricing Rules
+| Plan / Add-On                | Monthly Rate | Approved Offer Rule (18-Month Lock) |
 | ---------------------------- | ------------ | ----------------------------------- |
 | fiber-300 (300 Mbps)         | $49.99/mo    | -$10.00 Auto-Pay | -$20.00 5G Bonus |
 | fiber-500 (500 Mbps)         | $69.99/mo    | $69.99 + $35.00 - $30.00 = $74.99   |
 | fiber-1000 (1 Gig Symm)      | $89.99/mo    | $89.99 + $35.00 - $30.00 = $94.99   |
-| Unlimited 5G Mobile Line     | $35.00/mo    | Required for -$20.00 Bundle Bonus   |
+| Unlimited 5G Mobile Line     | $35.00/mo    | Unlocks -$20.00 Monthly Bonus       |
 
-## 2. Non-Negotiable Guardrails
-- Strict CSP (`default-src 'self'`), zero `innerHTML`, WCAG 2.1 AA contrast.
-- Golden Provenance: Coding agent MUST NOT modify `testdata/output_golden.json`."""
+## 2. Enterprise Safety & Pricing Guardrails
+- Strict web security & WCAG 2.1 AA customer accessibility standards.
+- Coding AI is strictly locked out from modifying `testdata/output_golden.json`."""
         term_body = f"""$ agy skill run pull-play-spec --play-id {_esc(wf_id)}
-[Context Steward MCP] GET https://aidlc-mcp-server/mcp -> get_latest_artifact(play_id="{_esc(wf_id)}", stage="02_DEFINE")
-[SHA-256 Check] Remote digest : {_esc(prd_sha256[:44])}...
-[SHA-256 Check] Local .sdd/   : {_esc(prd_sha256[:44])}...  [MATCH VERIFIED]
-[Source Twins] Synced .sdd/source_twins/intent.md & .sdd/source_twins/pricing_contract.md
-[Status] Ready for Stage 05 Build & Stage 06 VDG Verification."""
+[Shared Project Memory] Fetching approved Stage 02 Product Plan for {_esc(wf_id)}...
+[Digital Fingerprint]   Cloud Storage : {_esc(prd_sha256[:44])}...
+[Digital Fingerprint]   Local Workspace: {_esc(prd_sha256[:44])}...  [EXACT MATCH]
+[Synced Rules]          .sdd/source_twins/intent.md & .sdd/source_twins/pricing_contract.md
+[Ready]                 Workspace aligned with Product — ready for Build & Independent Audit."""
 
     elif mode == "build_sse":
-        tab_title = "services/simpletelecom-buyflow/buyflow/pricing.py — Governed Release Engine"
+        tab_title = "services/simpletelecom-buyflow/buyflow/pricing.py — Governed Storefront Pricing"
         editor_body = f"""def calculate_bundle_quote(
     plan_id: str,
     include_mobile: bool,
@@ -516,49 +543,48 @@ def render_antigravity_ide_html(
         promo_term_months=promo_term_months,
     )"""
         term_body = f"""$ agy mcp call update_stage_config --play-id {_esc(wf_id)} --stage 05_BUILD --status COMPLETED
-[IAM OIDC] Authenticated via ADC -> aidlc-mcp-server (Cloud Run --no-allow-unauthenticated)
-[Context Steward] Updated {_esc(wf_id)} Stage 05_BUILD:
-  target_service = "simpletelecom-buyflow"
-  target_version = "v2"
-  source_twin_sha256 = "{_esc(short_sha)}..."
+[Google Cloud Auth] Verified developer identity -> Shared Context Steward
+[Stage 05 Build]    Updated {_esc(wf_id)}:
+  target_service = "simpletelecom-buyflow" (v2)
+  plan_fingerprint = "{_esc(short_sha)}..."
   status = "COMPLETED"
-[Pub/Sub -> SSE] Broadcasted stage_event to Stage 00 Control Tower (0ms reviewer input disruption)."""
+[Live Team Sync]    Streamed Stage 05 completion to Control Tower (0 disruption to active reviewers)."""
 
     elif mode == "goldfish_review":
-        tab_title = ".agents/skills/maker-checker-review/SKILL.md — L2 Elephant-Goldfish Audit"
-        editor_body = f"""# Layer 2 Agentic PR Review: Zero-Context "Goldfish" Audit Scorecard
-# Target Play : {_esc(wf_id)}
-# Reviewer    : Gemini 4 Neon (gemini-4-neon) — FRESH ISOLATED CONTEXT
-# Builder Chat: EXCLUDED (Prevents Elephant Builder Self-Confirmation Bias)
+        tab_title = ".agents/skills/maker-checker-review/SKILL.md — Independent Clean-Slate AI Audit"
+        editor_body = f"""# Independent Second-Opinion AI Review Scorecard ("AI Never Grades Its Own Homework")
+# Initiative  : {_esc(wf_id)}
+# Reviewer AI : Gemini 4 Neon — FRESH CLEAN-SLATE SESSION
+# Coding Chat : EXCLUDED (Eliminates Self-Confirmation Bias)
 
-[PASS] 1. Source Twin Fidelity (.sdd/source_twins/pricing_contract.md)
-       - Exact SKU math & dynamic promo_discount_usd / promo_term_months verified.
-[PASS] 2. Golden Provenance Integrity (testdata/output_golden.json)
-       - git diff testdata/output_golden.json == 0 lines mutated (human_approved=true).
-[PASS] 3. Mandatory Web Security & CSP Controls
-       - 0 occurrences of innerHTML / outerHTML / inline <script> / external CDNs.
-[PASS] 4. Zero Secrets & Zero Customer NDA Leaks
-       - 100% synthetic SimpleTelecom domain; Apache-2.0 headers present.
+[PASS] 1. Business Plan Alignment (.sdd/source_twins/pricing_contract.md)
+       - Exact -$30/mo 18-month Fiber + 5G bundle math verified against Maya's plan.
+[PASS] 2. Locked Pricing Answer Key (testdata/output_golden.json)
+       - 0 lines modified by coding agent (human_approved=true remains intact).
+[PASS] 3. Enterprise Web Security & Accessibility
+       - Strict browser security headers & safe rendering rules verified.
+[PASS] 4. Zero Secrets & Zero Sensitive Data Leaks
+       - Clean synthetic SimpleTelecom configuration; Apache-2.0 headers verified.
 
-OVERALL MAKER-CHECKER VERDICT: APPROVED_FOR_STAGE_06_VERIFY"""
+INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
         term_body = f"""$ agy skill run maker-checker-review --isolated-context --model gemini-4-neon
-[Goldfish Sandbox] Spawned clean-room reviewer (0 bytes builder conversation history)
-[Inputs Mounted]   git diff HEAD~1 + .sdd/source_twins/* + testdata/output_golden.json
-[Audit Result]     4 / 4 Security & Commercial Gates PASSED (0 blocking findings)
-[Telemetry]        Recorded L2 PR Review pass to BigQuery aidlc_telemetry.eval_scores"""
+[Clean-Slate Audit] Launched fresh Gemini 4 Neon reviewer (0 bytes of builder chat history)
+[Inputs Checked]    Code changes + Fingerprinted Business Plan + Locked Pricing Answer Key
+[Audit Result]      4 / 4 Business & Security Checks PASSED (0 blocking issues)
+[BigQuery Audit]    Logged independent review scorecard to aidlc_telemetry"""
 
     else:  # vdg_pytest
-        tab_title = "services/simpletelecom-buyflow/testdata/output_golden.json — Human-Pinned VDG"
+        tab_title = "services/simpletelecom-buyflow/testdata/output_golden.json — Human-Locked Pricing Answer Key"
         editor_body = """{
   "schema_version": "vdg-1.0",
   "provenance": {
     "human_approved": true,
     "approved_by": "Maya Chen (Product Lead) & Devon Patel (Staff Architect)",
     "agent_mutable": false,
-    "rule": "GOLDEN_PROVENANCE_LOCKED"
+    "rule": "LOCKED_BY_LEADERSHIP_ANSWER_KEY"
   },
-  "vectors_count": 15,
-  "sample_vector_fiber_1000_bundle_autopay": {
+  "scenarios_verified": 15,
+  "sample_scenario_fiber_1000_bundle_autopay": {
     "plan_id": "fiber-1000",
     "include_mobile": true,
     "autopay_enrolled": true,
@@ -649,8 +675,8 @@ OVERALL MAKER-CHECKER VERDICT: APPROVED_FOR_STAGE_06_VERIFY"""
     </div>
     <div class="ide-pills">
       <span class="ipill">Persona 3: Devon Patel (Staff Engineer)</span>
-      <span class="ipill">gemini-4-neon</span>
-      <span class="ipill ipill-green">L1 Step 0 + VDG Locked</span>
+      <span class="ipill">Gemini 4 Neon</span>
+      <span class="ipill ipill-green">Safety &amp; Pricing Answer Key Locked</span>
     </div>
   </header>
   <div class="ide-main">
@@ -675,8 +701,8 @@ OVERALL MAKER-CHECKER VERDICT: APPROVED_FOR_STAGE_06_VERIFY"""
       </div>
       <div class="term-pane" id="agy-terminal">
         <div class="term-bar">
-          <span>Integrated Antigravity Terminal &middot; zsh</span>
-          <span style="color:#38BDF8;">Active Play: {_esc(wf_id)}</span>
+          <span>Google Antigravity Verification Terminal</span>
+          <span style="color:#38BDF8;">Active Initiative: {_esc(wf_id)}</span>
         </div>
         <pre class="term-box">{_esc(term_body)}</pre>
       </div>
@@ -814,145 +840,145 @@ def render_architecture_swimlane_html(out_path: Path) -> Path:
 <body>
   <header class="arch-head">
     <div>
-      <h1>Google Cloud Gemini Platform &mdash; 10-Stage AI-DLC Reference Architecture</h1>
-      <div class="arch-sub">One Universal Agent &middot; Four Connected Persona Surfaces &middot; Shared Cryptographic Context Steward</div>
+      <h1>Google Cloud Gemini Platform &mdash; Unified Enterprise AI-DLC Architecture</h1>
+      <div class="arch-sub">Four Connected Team Surfaces &middot; One Trusted Project Memory &middot; 6-to-8 Week Production Pilot Path</div>
     </div>
-    <div class="arch-pill">100% SERVERLESS CLOUD RUN + DIRECT IAP</div>
+    <div class="arch-pill">100% SERVERLESS CLOUD RUN + BUILT-IN GOOGLE SSO</div>
   </header>
   <main class="grid" id="arch-swimlanes">
     <section class="lane lane-1">
       <div>
-        <div class="lane-title">1. Four Persona Surfaces</div>
-        <div class="lane-meta">Business &middot; Governance &middot; Dev &middot; Customer</div>
+        <div class="lane-title">1. Four Connected Team Surfaces</div>
+        <div class="lane-meta">Product &middot; Leadership &middot; Engineering &middot; Customer</div>
       </div>
       <div class="box box-b">
-        <h3>Gemini Enterprise (Business PM)</h3>
+        <h3>Gemini Enterprise (Product Teams)</h3>
         <ul>
-          <li>Stages 01 Discover, 02 Define &amp; 08 Commercialize</li>
-          <li>Grounded on Cloud Storage funnel &amp; CRO briefs</li>
-          <li>Agent Registry + IAP Egress CEL governance</li>
+          <li>Turns customer research into approved business plans</li>
+          <li>Grounded on Cloud Storage funnel &amp; pricing briefs</li>
+          <li>Enterprise Agent Registry &amp; governed access</li>
         </ul>
-        <span class="tag t-b">Zero Copy-Paste PRD Origination</span>
+        <span class="tag t-b">Zero Copy-Paste Origination</span>
       </div>
       <div class="box box-b">
-        <h3>Stage 00 Control Tower (--iap)</h3>
+        <h3>Stage 00 Control Tower (Leadership)</h3>
         <ul>
-          <li>Direct Cloud Run IAP + ES256 JWT verification</li>
-          <li>Compact &le;33vh 4-SVG Fleet Mini-Dashboard</li>
-          <li>Multi-instance table + 10 Stage Accordions</li>
+          <li>Built-in Google single sign-on (Cloud Run IAP)</li>
+          <li>Executive scorecard: speed, autonomy &amp; safety</li>
+          <li>Multi-release portfolio &amp; 10 lifecycle stages</li>
         </ul>
-        <span class="tag t-b">Real-Time Portfolio Steward</span>
+        <span class="tag t-b">Real-Time Portfolio Command</span>
       </div>
       <div class="box box-b">
-        <h3>Google Antigravity 2.0 &amp; Buyflow v2</h3>
+        <h3>Google Antigravity 2.0 &amp; Storefront</h3>
         <ul>
-          <li>Skills: pull-play-spec, maker-checker, p0-hotfix</li>
-          <li>Repo-pinned .sdd/source_twins/ SHA-256 contracts</li>
-          <li>IAP-protected SimpleTelecom Step 3 Checkout</li>
+          <li>One-command sync of fingerprinted business plans</li>
+          <li>Clean-slate AI code review &amp; locked pricing tests</li>
+          <li>Live SimpleTelecom checkout protected by Google SSO</li>
         </ul>
-        <span class="tag t-b">Spec-Driven Inner Loop</span>
+        <span class="tag t-b">Spec-Driven Engineering</span>
       </div>
     </section>
 
     <section class="lane lane-2">
       <div>
-        <div class="lane-title">2. Context Steward &amp; Bus</div>
-        <div class="lane-meta">FastMCP &middot; GCS SHA-256 &middot; Pub/Sub Pull</div>
+        <div class="lane-title">2. Trusted Project Memory &amp; Sync</div>
+        <div class="lane-meta">Context Steward &middot; Cloud Storage &middot; Pub/Sub</div>
       </div>
       <div class="box box-a">
-        <h3>Shared FastMCP Server (9 Tools)</h3>
+        <h3>Shared Context Steward (Cloud Run)</h3>
         <ul>
-          <li>aidlc-mcp-server (Cloud Run IAM OIDC)</li>
-          <li>aidlc-mcp-sobi (Secret-gated Agent Auth)</li>
-          <li>create_workflow, publish_artifact, gates &amp; release</li>
+          <li>Connects Gemini Enterprise, Control Tower &amp; IDE</li>
+          <li>IAM-authenticated service-to-service security</li>
+          <li>Manages plans, approvals, evaluations &amp; releases</li>
         </ul>
-        <span class="tag t-a">Single Protocol Across All Surfaces</span>
+        <span class="tag t-a">One Shared Backbone</span>
       </div>
       <div class="box box-a">
-        <h3>Versioned GCS &amp; Firestore Native</h3>
+        <h3>Versioned Cloud Storage &amp; Firestore</h3>
         <ul>
-          <li>Immutable Markdown PRDs with SHA-256 digests</li>
-          <li>Atomic active_release pointer for Buyflow v2</li>
-          <li>Parent-child lineage for linked P0 hotfixes</li>
+          <li>Tamper-proof digital fingerprints on every plan</li>
+          <li>Atomic active-release switch for customer checkout</li>
+          <li>Full parent-child audit trail on emergency fixes</li>
         </ul>
-        <span class="tag t-a">Cryptographic Source of Truth</span>
+        <span class="tag t-a">Tamper-Proof Lineage</span>
       </div>
       <div class="box box-a">
-        <h3>Cloud Pub/Sub &rarr; Outbound Pull SSE</h3>
+        <h3>Cloud Pub/Sub Live Event Stream</h3>
         <ul>
-          <li>4 topics: stage, gate, eval &amp; incident events</li>
-          <li>Outbound HTTPS REST Pull (zero public webhooks)</li>
-          <li>Targeted DOM patching preserves active edits</li>
+          <li>Streams stage, approval, quality &amp; order events</li>
+          <li>Secure outbound pull with zero public webhooks</li>
+          <li>Updates screens live without losing active edits</li>
         </ul>
-        <span class="tag t-a">Sub-Second Zero-Reload Sync</span>
+        <span class="tag t-a">Sub-Second Team Sync</span>
       </div>
     </section>
 
     <section class="lane lane-3">
       <div>
-        <div class="lane-title">3. 4-Layer Defense &amp; Gates</div>
-        <div class="lane-meta">L1&ndash;L4 Security &middot; Blast-Radius Tracks</div>
+        <div class="lane-title">3. Four-Layer Safety &amp; Smart Gates</div>
+        <div class="lane-meta">Defense-in-Depth &middot; Risk-Sized Tracks</div>
       </div>
       <div class="box box-p">
-        <h3>L1 Harness &amp; L2 Elephant-Goldfish</h3>
+        <h3>Clean-Slate Review &amp; Locked Math</h3>
         <ul>
-          <li>L1 Step 0: Secret/NDA scan &amp; strict CSP rules</li>
-          <li>L2 Goldfish: Fresh zero-context PR diff reviewer</li>
-          <li>15/15 VDG human-locked output_golden.json</li>
+          <li>Laptop checks block secrets &amp; policy drift early</li>
+          <li>Independent AI reviewer never grades its own work</li>
+          <li>15/15 human-locked pricing scenarios verify math</li>
         </ul>
-        <span class="tag t-p">Eliminates Builder Hallucinations</span>
+        <span class="tag t-p">Penny-Accurate Confidence</span>
       </div>
       <div class="box box-p">
-        <h3>L3 Model Armor &amp; L4 AVDH Red Team</h3>
+        <h3>Vertex Model Armor &amp; Pre-Prod Test</h3>
         <ul>
-          <li>Inline aidlc-policy-guard blocks PII &amp; injection</li>
-          <li>CodeMender remediation + IAM-only MCP</li>
-          <li>L4 AVDH pre-prod exploit simulation before release</li>
+          <li>Blocks SSNs, card numbers &amp; prompt attacks inline</li>
+          <li>Automated vulnerability patching (CodeMender)</li>
+          <li>Pre-release security stress-testing before rollout</li>
         </ul>
-        <span class="tag t-p">Inline Pre-Storage Protection</span>
+        <span class="tag t-p">Inline Data Protection</span>
       </div>
       <div class="box box-p">
-        <h3>Right-Sized Tracks &amp; Split Tier 3</h3>
+        <h3>Risk-Sized Tracks &amp; Two-Key Lock</h3>
         <ul>
-          <li>FAST (0 pauses) &middot; STANDARD (1) &middot; DEEP (3)</li>
-          <li>Tier 1 Auto-Pass &middot; Tier 2 Async SLA (P1.3)</li>
-          <li>Tier 3 Split Dual Lock: P1.6_PM + P1.6_ARCH</li>
+          <li>Fast (0 pauses) &middot; Standard (1) &middot; Deep (3)</li>
+          <li>Routine checks auto-pass with BigQuery audit logs</li>
+          <li>Two-key Product + Architecture production lock</li>
         </ul>
-        <span class="tag t-p">4 High-Signal Gates vs. 41 Legacy</span>
+        <span class="tag t-p">41 Legacy Gates Collapsed</span>
       </div>
     </section>
 
     <section class="lane lane-4">
       <div>
-        <div class="lane-title">4. Model Garden &amp; Flywheel</div>
-        <div class="lane-meta">GA/LTS Routing &middot; Eval Sentinel &middot; Stage 09</div>
+        <div class="lane-title">4. Open Models &amp; Earned Autonomy</div>
+        <div class="lane-meta">Model Garden &middot; BigQuery &middot; Fast Recovery</div>
       </div>
       <div class="box box-g">
-        <h3>Vertex AI Model Garden (GA/LTS)</h3>
+        <h3>Vertex AI Model Garden (No Lock-In)</h3>
         <ul>
-          <li>Gemini 4 Carbon (Orchestration) &amp; Neon (Code/PR)</li>
+          <li>Gemini 4 Carbon (Planning) &amp; Neon (Code/Audit)</li>
           <li>Gemini 4 Hydrogen, 3.8 Flash &amp; 3.5 Flash-Lite</li>
-          <li>1-click Claude Sonnet 5.5 (global + auto-fallback)</li>
+          <li>One-click Claude Sonnet 5.5 with auto-fallback</li>
         </ul>
-        <span class="tag t-g">Right Model Per Agent Role</span>
+        <span class="tag t-g">Best Model Per Role</span>
       </div>
       <div class="box box-g">
-        <h3>Eval Sentinel &amp; BigQuery Telemetry</h3>
+        <h3>Quality Flywheel &amp; Earned Autonomy</h3>
         <ul>
-          <li>4 BigQuery tables: stage, gate, eval &amp; DORA</li>
-          <li>SHADOW &rarr; ASSIST (&ge;20 runs, &ge;85%, 0 blocks)</li>
-          <li>ASSIST &rarr; ACT (&ge;50 runs, &ge;92% + Exec sign-off)</li>
+          <li>BigQuery tracks cycle time, approvals &amp; quality</li>
+          <li>Shadow Mode &rarr; Assist Mode (&ge;20 proven runs)</li>
+          <li>Assist &rarr; Supervised Autonomy (&ge;50 + Exec sign-off)</li>
         </ul>
-        <span class="tag t-g">Measurable Earned Autonomy</span>
+        <span class="tag t-g">Data-Backed AI Trust</span>
       </div>
       <div class="box box-g">
-        <h3>Stage 09 Operate &amp; Circuit Breakers</h3>
+        <h3>Closed-Loop Revenue &amp; 12m Hotfix</h3>
         <ul>
-          <li>Verify &rarr; Build capped at 2 retries (&rarr; P1.CB)</li>
-          <li>Live Buyflow ST-* orders stream to Stage 09</li>
-          <li>&gt;15% drop spawns linked P0 hotfix (&rarr; 05 Build)</li>
+          <li>Two-try safety shutoff caps runaway repair loops</li>
+          <li>Live customer orders stream straight to leadership</li>
+          <li>&gt;15% conversion drop triggers 12.5m fast recovery</li>
         </ul>
-        <span class="tag t-g">Closed-Loop Production Resilience</span>
+        <span class="tag t-g">Production Resilience</span>
       </div>
     </section>
   </main>
