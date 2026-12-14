@@ -50,13 +50,14 @@ IGNORED_LOCAL_FILES = {
     ".env.local",
 }
 
-SOURCE_HEADER_EXTENSIONS = {".py", ".sh", ".sql", ".js", ".ts"}
+SOURCE_HEADER_EXTENSIONS = {".py", ".sh", ".sql", ".js", ".ts", ".swift"}
 TEXT_SCAN_EXTENSIONS = {
     ".py",
     ".sh",
     ".sql",
     ".js",
     ".ts",
+    ".swift",
     ".html",
     ".css",
     ".md",
@@ -67,6 +68,8 @@ TEXT_SCAN_EXTENSIONS = {
     ".json",
     ".toml",
     ".txt",
+    ".vtt",
+    ".srt",
     ".dockerfile",
 }
 
@@ -462,3 +465,33 @@ def test_product_documentation_pdfs_and_readme_links() -> None:
         "Compliance violations detected inside product-documentation PDFs:\n"
         + "\n".join(f"  - {item}" for item in pdf_violations)
     )
+
+
+def test_executive_demo_video_and_captions_bundle() -> None:
+    """Verify <50 MB 1080p MP4 demo video, synchronized .vtt/.srt captions, and README links."""
+    mp4_rel = "product-documentation/05_AI_DLC_4_Persona_Executive_Demo_1080p.mp4"
+    mp4_path = REPO_ROOT / mp4_rel
+    vtt_path = mp4_path.with_suffix(".vtt")
+    srt_path = mp4_path.with_suffix(".srt")
+
+    assert mp4_path.is_file(), f"Missing bundled demo video: {mp4_rel}"
+    size_bytes = mp4_path.stat().st_size
+    assert size_bytes >= 5 * 1024 * 1024, f"Demo video unexpectedly small: {size_bytes} bytes"
+    assert size_bytes < 50 * 1024 * 1024, (
+        f"Demo video exceeds 50 MB GitHub budget: {size_bytes / (1024 * 1024):.2f} MB"
+    )
+    with mp4_path.open("rb") as fh:
+        header = fh.read(16)
+    assert header[4:8] == b"ftyp", f"Expected valid ISO BMFF ftyp header, got {header[:12]!r}"
+
+    assert vtt_path.is_file(), "Missing synchronized .vtt caption file"
+    assert srt_path.is_file(), "Missing synchronized .srt caption file"
+    vtt_text = vtt_path.read_text(encoding="utf-8")
+    srt_text = srt_path.read_text(encoding="utf-8")
+    assert vtt_text.startswith("WEBVTT"), "Invalid WebVTT header"
+    assert "-->" in vtt_text and "-->" in srt_text
+
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    doc_readme_text = (REPO_ROOT / "product-documentation" / "README.md").read_text(encoding="utf-8")
+    assert mp4_rel in readme_text, f"README.md missing link to {mp4_rel}"
+    assert "05_AI_DLC_4_Persona_Executive_Demo_1080p.mp4" in doc_readme_text
