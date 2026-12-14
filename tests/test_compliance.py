@@ -60,6 +60,8 @@ TEXT_SCAN_EXTENSIONS = {
     ".html",
     ".css",
     ".md",
+    ".dendrite",
+    ".mmd",
     ".yaml",
     ".yml",
     ".json",
@@ -329,4 +331,134 @@ def test_git_hygiene_ignored_files_not_tracked_or_staged() -> None:
     assert not bad_status, (
         "Forbidden ignored or temporary artifact files present in git status:\n"
         + "\n".join(f"  - {item}" for item in bad_status)
+    )
+
+
+# ---------------------------------------------------------------------------
+# 6. Product Documentation Suite (PDFs, LICENSE, README Links & Zero-Leak Scan)
+# ---------------------------------------------------------------------------
+
+EXPECTED_PRODUCT_PDFS = (
+    "01_AI_DLC_Detailed_Architecture_Specification.pdf",
+    "02_AI_DLC_Web_UI_and_Persona_Users_Guide.pdf",
+    "03_AI_DLC_Deployment_and_Operations_Guide.pdf",
+    "04_AI_DLC_Platform_Value_and_SDLC_Comparison.pdf",
+)
+
+
+def _extract_pdf_text(path: Path) -> str:
+    """Extract searchable text from a PDF using PyMuPDF, pypdf, or stdlib zlib fallback."""
+    raw = path.read_bytes()
+    if not raw.startswith(b"%PDF-"):
+        raise ValueError(f"{path.name} does not begin with a valid %PDF- header")
+    try:
+        import pymupdf  # type: ignore[import-not-found]
+
+        with pymupdf.open(path) as doc:
+            return "\n".join(page.get_text("text") for page in doc)
+    except ImportError:
+        pass
+    try:
+        from pypdf import PdfReader  # type: ignore[import-not-found]
+
+        reader = PdfReader(str(path))
+        return "\n".join((page.extract_text() or "") for page in reader.pages)
+    except ImportError:
+        pass
+
+    import zlib
+
+    chunks: list[str] = []
+    for match in re.finditer(rb"<<(.*?)>>\s*stream\r?\n(.*?)\r?\nendstream", raw, re.DOTALL):
+        dict_bytes = match.group(1)
+        if b"/Subtype /Image" in dict_bytes or b"/Subtype/Image" in dict_bytes:
+            continue
+        stream_data = match.group(2)
+        try:
+            decoded = zlib.decompress(stream_data).decode("latin-1", errors="ignore")
+        except Exception:
+            decoded = stream_data.decode("latin-1", errors="ignore")
+        chunks.append(decoded)
+    return "\n".join(chunks)
+
+
+def test_product_documentation_pdfs_and_readme_links() -> None:
+    """Verify root LICENSE, README Product Documentation links, and zero-leak PDF contents."""
+    license_path = REPO_ROOT / "LICENSE"
+    assert license_path.is_file(), "Root Apache-2.0 LICENSE file is missing"
+    license_text = license_path.read_text(encoding="utf-8")
+    assert "Apache License" in license_text and "Version 2.0" in license_text
+
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    for required_phrase in (
+        "### Product Documentation (PDFs)",
+        "NOT OFFICIALLY SUPPORTED GOOGLE PRODUCTS",
+        "Apache License, Version 2.0",
+        "Pre-GA Offerings Terms",
+        "non-binding budgetary estimates",
+    ):
+        assert required_phrase in readme_text, (
+            f"README.md missing required Product Documentation / disclaimer text: {required_phrase!r}"
+        )
+
+    pdf_dir = REPO_ROOT / "product-documentation"
+    assert pdf_dir.is_dir(), "product-documentation/ directory is missing"
+
+    pdf_forbidden_patterns: list[tuple[str, re.Pattern[str]]] = [
+        ("argolis_domain", re.compile(r"altostrat" + r"\.com", re.IGNORECASE)),
+        ("google_corp_domain", re.compile(r"corp\.google" + r"\.com", re.IGNORECASE)),
+        (
+            "google_internal_shortlink",
+            re.compile(
+                r"(?<![A-Za-z0-9_./-])(?:go/[a-z0-9][a-z0-9_-]{2,}|(?:b|cl)/\d{5,})\b"
+            ),
+        ),
+        (
+            "google_internal_terms",
+            re.compile(r"\b(?:google3|g3doc|citc|stubby)\b|//depot/", re.IGNORECASE),
+        ),
+        ("sandbox_project_number", re.compile(r"\b107650" + r"1109559\b")),
+        ("deprecated_25_pro", re.compile(r"\bgemini-" + r"2\.5-pro\b", re.IGNORECASE)),
+        ("deprecated_25_flash", re.compile(r"\bgemini-" + r"2\.5-flash\b", re.IGNORECASE)),
+        (
+            "deprecated_35_flash_non_lite",
+            re.compile(r"\bgemini-" + r"3\.5-flash(?!-lite\b)\b", re.IGNORECASE),
+        ),
+        ("deprecated_4_argon", re.compile(r"\bgemini-" + r"4-argon\b", re.IGNORECASE)),
+        ("deprecated_claude_45", re.compile(r"\bclaude-" + r"sonnet-4-5\b", re.IGNORECASE)),
+        ("banned_legacy_enterprise", re.compile(r"\bAgent" + r"space\b", re.IGNORECASE)),
+        ("banned_legacy_ide", re.compile(r"\bGemini Code " + r"Assist\b", re.IGNORECASE)),
+        ("nda_carrier_1", re.compile(r"\bChar" + r"ter Communications\b", re.IGNORECASE)),
+        ("nda_carrier_2", re.compile(r"\bSpec" + r"trum Mobile\b", re.IGNORECASE)),
+        ("nda_carrier_3", re.compile(r"\bCom" + r"cast\b", re.IGNORECASE)),
+        ("nda_carrier_4", re.compile(r"\bXfin" + r"ity\b", re.IGNORECASE)),
+        ("nda_carrier_5", re.compile(r"\bVeri" + r"zon\b", re.IGNORECASE)),
+        ("nda_carrier_6", re.compile(r"\bT-Mo" + r"bile\b", re.IGNORECASE)),
+        ("google_api_key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+        ("private_key_pem", re.compile(r"-----BEGIN [A-Z ]+" + r"PRIVATE KEY-----")),
+    ]
+
+    pdf_violations: list[str] = []
+    for pdf_name in EXPECTED_PRODUCT_PDFS:
+        assert f"product-documentation/{pdf_name}" in readme_text, (
+            f"README.md missing link to product-documentation/{pdf_name}"
+        )
+        pdf_path = pdf_dir / pdf_name
+        assert pdf_path.is_file(), f"Missing expected PDF: product-documentation/{pdf_name}"
+        assert pdf_path.stat().st_size >= 500_000, (
+            f"PDF unexpectedly small ({pdf_path.stat().st_size} bytes): {pdf_name}"
+        )
+        raw_bytes = pdf_path.read_bytes()
+        assert b"Google Docs Renderer" in raw_bytes, (
+            f"Expected Google Docs Skia renderer metadata in {pdf_name}"
+        )
+        pdf_text = _extract_pdf_text(pdf_path)
+        for label, rx in pdf_forbidden_patterns:
+            m = rx.search(pdf_text)
+            if m:
+                pdf_violations.append(f"product-documentation/{pdf_name} [{label}]: {m.group(0)!r}")
+
+    assert not pdf_violations, (
+        "Compliance violations detected inside product-documentation PDFs:\n"
+        + "\n".join(f"  - {item}" for item in pdf_violations)
     )

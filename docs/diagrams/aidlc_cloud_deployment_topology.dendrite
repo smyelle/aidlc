@@ -1,0 +1,120 @@
+theme: "gcp-pro"
+renderOrder: nodes-first
+direction: down
+spacing: 24
+
+const GcpBlue = "#1a73e8"
+const GcpGreen = "#1e8e3e"
+const GcpCoral = "#d93025"
+const GcpAmber = "#e37400"
+const GcpPurple = "#9334e6"
+const DarkSlate = "#202124"
+const SubText = "#5f6368"
+const CardBorder = "#dadce0"
+
+Style @RootFrame {
+  fill: "#f8fafc", strokeColor: "#cbd5e1", strokeWidth: 1.5, borderRadius: 14,
+  fontColor: $DarkSlate, fontSize: 21, labelWeight: bold, padding: 16, gap: 16
+}
+Style @EdgeZone {
+  fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#174ea6", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @ComputeZone {
+  fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#137333", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @IamZone {
+  fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#6b21a8", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @StorageZone {
+  fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#b06000", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @ProductCard {
+  width: 268, height: 106,
+  fill: "#ffffff", strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
+  fontColor: $DarkSlate, subFontColor: $SubText,
+  fontSize: 21.5, subFontSize: 18, labelWeight: bold,
+  textAlign: "left", textVAlign: "middle",
+  iconPosition: "left", iconSize: 28, padding: 8, shadow: true
+}
+Style @HeroCard {
+  base: @ProductCard,
+  strokeColor: $GcpBlue, strokeWidth: 2
+}
+
+Zone @GoogleCloudDeployTopology {
+  style: @RootFrame
+  title: "Google Cloud"
+  subtitle: "Serverless AI-DLC Provisioning, IAM Service Accounts & Verifier"
+  icon: "GoogleCloud"
+  layout: matrix
+  cols: 2
+  areas: ["iap_ui iap_ui", "mcp_svcs iam_sec", "stores stores"]
+  columnGap: 28
+  rowGap: 24
+
+  Zone @IapServices {
+    style: @EdgeZone
+    area: "iap_ui"
+    title: "1. IAP Web UIs & Verifier Job"
+    subtitle: "us-central1 Cloud Run Services (min-instances=1)"
+    layout: row
+    gap: 36
+    align: center
+    [tower_run: "Control Tower" | "aidlc-tower-sa"] { style: @HeroCard, icon: "CloudRun" }
+    [buyflow_run: "Buyflow App" | "aidlc-buyflow-sa"] { style: @HeroCard, icon: "CloudRun" }
+    [verifier_job: "IAP Verifier" | "In-Cloud Self-Test"] { style: @ProductCard, icon: "CloudRun" }
+  }
+
+  Zone @McpServices {
+    style: @ComputeZone
+    area: "mcp_svcs"
+    title: "2. MCP & Vertex AI Tier"
+    subtitle: "IAM OIDC & Sobi Endpoints"
+    layout: column
+    gap: 36
+    [mcp_core: "Core & Sobi MCP" | "aidlc-mcp-sa"] { style: @HeroCard, icon: "AgentRegistry" }
+    [vertex_global: "Vertex AI" | "Gemini 4 & Claude"] { style: @ProductCard, icon: "VertexAI" }
+  }
+
+  Zone @IamSecurity {
+    style: @IamZone
+    area: "iam_sec"
+    title: "3. IAM, Armor & Secrets"
+    subtitle: "Least-Privilege Principals"
+    layout: column
+    gap: 36
+    [armor_tpl: "Model Armor" | "aidlc-policy-guard"] { style: @HeroCard, icon: "ModelArmor" }
+    [sec_mgr: "Secrets & IAM" | "Zero Static Keys"] { style: @ProductCard, icon: "SecretManager" }
+  }
+
+  Zone @StateStores {
+    style: @StorageZone
+    area: "stores"
+    title: "4. Managed State & Telemetry"
+    subtitle: "Provisioned via infra/01_bootstrap & 02_bq_schema"
+    layout: row
+    gap: 36
+    align: center
+    [gcs_bkt: "Cloud Storage" | "Versioned Bucket"] { style: @ProductCard, icon: "CloudStorage" }
+    [fs_ps: "Firestore & Bus" | "Native DB & Pull"] { style: @ProductCard, icon: "Firestore" }
+    [bq_ds: "BigQuery" | "aidlc_telemetry"] { style: @HeroCard, icon: "BigQuery" }
+  }
+}
+
+[tower_run] --> [buyflow_run] { sourceAnchor: "right", targetAnchor: "left", color: $GcpBlue, label: "Active Play" }
+[buyflow_run] -.-> [verifier_job] { sourceAnchor: "right", targetAnchor: "left", color: $GcpGreen, dashed: true, label: "E2E Check" }
+
+[tower_run] --> [mcp_core] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "OIDC Token" }
+[verifier_job] --> [armor_tpl] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "Test Block" }
+
+[mcp_core] <--> [armor_tpl] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCoral, label: "Inspect" }
+[mcp_core] --> [vertex_global] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "Global API" }
+[armor_tpl] --> [sec_mgr] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "IAM Policy" }
+
+[vertex_global] --> [gcs_bkt] { curve: "step",  sourceAnchor: "left", targetAnchor: "left", color: $GcpAmber, label: "Artifacts" }
+[vertex_global] --> [fs_ps] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "State & Bus" }
+[sec_mgr] --> [bq_ds] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "4 Tables" }

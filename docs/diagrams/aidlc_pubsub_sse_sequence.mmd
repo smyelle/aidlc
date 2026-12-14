@@ -1,0 +1,21 @@
+%% Cross-Surface Context Handoff & Outbound Pub/Sub Pull to SSE Sequence
+sequenceDiagram
+    autonumber
+    participant GE as Gemini Enterprise
+    participant MCP as Context MCP Server
+    participant MA as Model Armor & GCS/BQ
+    participant PB as Tower PubSubPullBridge
+    participant UI as Steward Browser (IAP)
+
+    GE->>MCP: publish_artifact(play_id, 02_DEFINE, prd)
+    MCP->>MA: sanitizeUserPrompt(aidlc-policy-guard)
+    MA-->>MCP: FILTER_MATCH_STATE: NO_MATCH (PASS)
+    MCP->>MA: Write versioned GCS + SHA-256 + Firestore + BQ
+    MCP->>PB: Publish event to aidlc-stage-events topic
+    MCP-->>GE: Return artifact_uri, sha256, version
+    GE->>MCP: request_gate_approval(P1.3, MEDIUM)
+    MCP->>PB: Publish gate event to aidlc-gate-events
+    PB->>PB: Async HTTPS REST pull + acknowledge
+    PB-->>UI: SSE broadcast (deduplicated by event_id)
+    UI->>MCP: approve_gate(P1.3, APPROVED) via OIDC
+    MCP-->>UI: Gate APPROVED + BigQuery gate_decisions row

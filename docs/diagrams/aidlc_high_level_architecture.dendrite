@@ -1,0 +1,120 @@
+theme: "gcp-pro"
+renderOrder: nodes-first
+direction: down
+spacing: 24
+
+const GcpBlue = "#1a73e8"
+const GcpGreen = "#1e8e3e"
+const GcpCoral = "#d93025"
+const GcpAmber = "#e37400"
+const GcpPurple = "#9334e6"
+const DarkSlate = "#202124"
+const SubText = "#5f6368"
+const CardBorder = "#dadce0"
+
+Style @RootFrame {
+  fill: "#f8fafc", strokeColor: "#cbd5e1", strokeWidth: 1.5, borderRadius: 14,
+  fontColor: $DarkSlate, fontSize: 21, labelWeight: bold, padding: 16, gap: 16
+}
+Style @EdgeZone {
+  fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#174ea6", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @ControlZone {
+  fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#137333", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @AiZone {
+  fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#6b21a8", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @DataZone {
+  fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#b06000", fontSize: 16.5, labelWeight: bold, padding: 14, gap: 16
+}
+Style @ProductCard {
+  width: 268, height: 100,
+  fill: "#ffffff", strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
+  fontColor: $DarkSlate, subFontColor: $SubText,
+  fontSize: 21, subFontSize: 17, labelWeight: bold,
+  textAlign: "left", textVAlign: "middle",
+  iconPosition: "left", iconSize: 28, padding: 8, shadow: true
+}
+Style @HeroCard {
+  base: @ProductCard,
+  strokeColor: $GcpBlue, strokeWidth: 2
+}
+
+Zone @GoogleCloudAidlcRoot {
+  style: @RootFrame
+  title: "Google Cloud"
+  subtitle: "Gemini Platform 10-Stage AI-DLC Three-Surface Architecture"
+  icon: "GoogleCloud"
+  layout: matrix
+  cols: 2
+  areas: ["surfaces surfaces", "mcp ai", "backbone backbone"]
+  columnGap: 28
+  rowGap: 24
+
+  Zone @CloudRunApps {
+    style: @EdgeZone
+    area: "surfaces"
+    title: "1. Three Connected Surfaces"
+    subtitle: "Gemini Enterprise, Control Tower IAP & Antigravity"
+    layout: row
+    gap: 36
+    align: center
+    [biz_user: "Gemini Agent" | "Stages 01-03 & 08"] { style: @HeroCard, icon: "Gemini" }
+    [tower_svc: "Control Tower" | "IAP + 10-Stage UI"] { style: @HeroCard, icon: "CloudRun" }
+    [agy_buyflow: "Antigravity IDE" | "SDD + Buyflow v2"] { style: @HeroCard, icon: "Laptop" }
+  }
+
+  Zone @ContextMcp {
+    style: @ControlZone
+    area: "mcp"
+    title: "2. Shared Context MCP"
+    subtitle: "9-Tool FastMCP & Event Bus"
+    layout: column
+    gap: 36
+    [mcp_srv: "Context MCP" | "IAM & Sobi Auth"] { style: @HeroCard, icon: "CloudRun" }
+    [pubsub_bus: "Cloud Pub/Sub" | "4 Event Topics"] { style: @ProductCard, icon: "PubSub" }
+  }
+
+  Zone @GeminiPlatform {
+    style: @AiZone
+    area: "ai"
+    title: "3. Models & Guardrails"
+    subtitle: "GA/LTS Routing & Pre-Scan"
+    layout: column
+    gap: 36
+    [model_armor: "Model Armor" | "PI & PII Guard"] { style: @HeroCard, icon: "ModelArmor" }
+    [model_garden: "Model Garden" | "Gemini 4 & Claude"] { style: @HeroCard, icon: "VertexAI" }
+  }
+
+  Zone @StateFoundation {
+    style: @DataZone
+    area: "backbone"
+    title: "4. State & Telemetry Stores"
+    subtitle: "SHA-256 Artifacts, Workflow State & Quality Flywheel"
+    layout: row
+    gap: 36
+    align: center
+    [gcs_steward: "Cloud Storage" | "SHA-256 Contracts"] { style: @ProductCard, icon: "CloudStorage" }
+    [firestore_db: "Cloud Firestore" | "Plays & Gates"] { style: @ProductCard, icon: "Firestore" }
+    [bq_telemetry: "BigQuery" | "4 Audit Tables"] { style: @HeroCard, icon: "BigQuery" }
+  }
+}
+
+[biz_user] --> [mcp_srv] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "Publish Spec" }
+[tower_svc] --> [mcp_srv] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, label: "OIDC Gate" }
+[agy_buyflow] --> [model_armor] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "SDD Check" }
+[tower_svc] --> [agy_buyflow] { sourceAnchor: "right", targetAnchor: "left", color: $GcpBlue, label: "Release" }
+
+[mcp_srv] <--> [model_armor] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCoral, label: "Sanitize" }
+[model_armor] --> [model_garden] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "GA Route" }
+[mcp_srv] --> [pubsub_bus] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "Emit Event" }
+[pubsub_bus] <--> [model_garden] { sourceAnchor: "right", targetAnchor: "left", color: $GcpPurple, label: "Eval Batch" }
+
+[pubsub_bus] --> [gcs_steward] { curve: "step",  sourceAnchor: "left", targetAnchor: "left", color: $GcpAmber, label: "Version MD" }
+[pubsub_bus] --> [firestore_db] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "Play State" }
+[model_garden] --> [bq_telemetry] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "DORA & Eval" }

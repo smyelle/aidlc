@@ -1,0 +1,21 @@
+%% Four-Persona End-to-End Interactive Journey Across Surfaces
+flowchart TD
+    Hub["Shared Context Steward (9-Tool MCP + Pub/Sub + BigQuery)"]
+
+    subgraph Upstream["Personas 1 & 2: Intake & Governance"]
+        direction TB
+        P1["1. Product Manager (Gemini Enterprise)"] --> S1["Publish Grounded PRD + Open P1.3"]
+        S1 --> P2["2. Governance Steward (Control Tower IAP)"]
+        P2 --> S2["Approve P1.3 + Dual P1.6 (2/2) + Eval"]
+    end
+
+    subgraph Downstream["Personas 3 & 4: Build, Release & Checkout"]
+        direction TB
+        P3["3. Developer & Release Lead (Antigravity)"] --> S3["Pull .sdd/ Twins + Goldfish PR + 15 VDG"]
+        S3 --> S4["Stage 07 CHG & Promote Active Buyflow"]
+        S4 --> P4["4. Customer & QA (Buyflow v2 IAP)"]
+        P4 --> S5["Submit Order -> Stage 09 Telemetry"]
+    end
+
+    Hub --> P1
+    Hub --> P3

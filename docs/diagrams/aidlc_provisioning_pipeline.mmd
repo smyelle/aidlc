@@ -1,0 +1,20 @@
+%% Five-Phase Serverless Provisioning, IAP Hardening & Live Verification Pipeline
+flowchart TD
+    Start["Google Cloud Project & .env Configuration"]
+
+    subgraph Core["Phases 0-3: Core Backbone & Services"]
+        direction TB
+        A["00_iam_setup.sh: 3 Least-Privilege SAs"] --> B["01_bootstrap_argolis.sh: GCS, Firestore, Bus"]
+        B --> C["02_bq_schema.sql: 4 BigQuery Tables"]
+        C --> D["Deploy 3 Cloud Run Apps + 03_seed_demo_state.py"]
+    end
+
+    subgraph Edge["Phases 4-5: IAP, Sobi & Live Verifier"]
+        direction TB
+        E["04_enable_cloud_run_iap.sh: --iap & ES256"] --> F["PROVISION_INTENT_SOBI + 7-Rule IAP Egress"]
+        F --> G["Register aidlc-mcp-sobi in Agent Registry"]
+        G --> H["Run Job aidlc-iap-live-verifier (5/5 PASS)"]
+    end
+
+    Start --> A
+    Start --> E

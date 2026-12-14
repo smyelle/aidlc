@@ -1,0 +1,13 @@
+%% Right-Sized Blast-Radius Track Routing vs. Legacy 41 Sequential Gates
+flowchart TD
+    Intake["New AI-DLC Workflow Intake (WF-YYYYMMDD-NNN)"] --> Classify{"Blast-Radius Classification"}
+
+    Classify -->|"LOW Risk (UI Copy, Docs, Bugfix)"| Fast["FAST Track: 1 Automated Gate / 0 Sync Pauses"]
+    Classify -->|"MEDIUM Risk (Customer Promo / API)"| Std["STANDARD Track: 4 Gates / 1 Sync Pause (P1.3 + Split P1.6)"]
+    Classify -->|"HIGH Risk (Core Billing / Regulated)"| Deep["DEEP Track: 7 Gates / 3 Sync Pauses (+ InfoSec & Mandatory AVDH)"]
+
+    Fast --> Guard["Shared 4-Layer Security (L1 Harness + L2 Goldfish + L3 Armor + VDG)"]
+    Std --> Guard
+    Deep --> Guard
+
+    Guard --> Live["Governed Stage 07 Canary / Full Release + Stage 09 Guardrail Watch"]
