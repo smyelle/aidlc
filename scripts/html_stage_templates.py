@@ -567,115 +567,173 @@ def render_antigravity_ide_html(
     prd_sha256: str,
     pytest_output: str = "",
 ) -> Path:
-    """Render Google Antigravity dark IDE + integrated terminal (1280x1392 @1.5x)."""
+    """Render Google Antigravity desktop App (Chat Canvas + Auxiliary Pane, 1280x1392 @1.5x)."""
     short_sha = prd_sha256[:20] if prd_sha256 else "verified"
+    sha_40 = prd_sha256[:40] if prd_sha256 else "verified"
+
+    tab_art_cls = "aux-tab"
+    tab_diff_cls = "aux-tab"
+    tab_sub_cls = "aux-tab"
+    tab_term_cls = "aux-tab"
 
     if mode == "pull_spec":
-        tab_title = ".sdd/source_twins/pricing_contract.md — Approved Business Rules (Fingerprinted)"
-        editor_body = f"""# Approved Business Plan: {_esc(wf_id)} (Synced From Gemini for business)
-# Digital Fingerprint (SHA-256): {_esc(prd_sha256)}
-# Status: TAMPER-PROOF CONTRACT (Verified Against Cloud Storage)
-
-## 1. Customer Bundle & Promotional Pricing Rules
-| Plan / Add-On                | Monthly Rate | Approved Offer Rule (18-Month Lock) |
-| ---------------------------- | ------------ | ----------------------------------- |
-| fiber-300 (300 Mbps)         | $49.99/mo    | -$10.00 Auto-Pay | -$20.00 5G Bonus |
-| fiber-500 (500 Mbps)         | $69.99/mo    | $69.99 + $35.00 - $30.00 = $74.99   |
-| fiber-1000 (1 Gig Symm)      | $89.99/mo    | $89.99 + $35.00 - $30.00 = $94.99   |
-| Unlimited 5G Mobile Line     | $35.00/mo    | Unlocks -$20.00 Monthly Bonus       |
-
-## 2. Enterprise Safety & Pricing Guardrails
-- Follow `README.md` Developer Scope of Work & WCAG 2.1 AA checkout standards.
-- Coding AI is strictly locked out from modifying `testdata/output_golden.json`."""
-        term_body = f"""$ agy skill run pull-play-spec --play-id {_esc(wf_id)}
-[Shared Project Memory] Fetching approved Stage 02 Product Plan for {_esc(wf_id)}...
-[Digital Fingerprint]   Cloud Storage : {_esc(prd_sha256[:44])}...
-[Digital Fingerprint]   Local Workspace: {_esc(prd_sha256[:44])}...  [EXACT MATCH]
-[Synced Rules]          .sdd/source_twins/intent.md & .sdd/source_twins/pricing_contract.md
-[Scope of Work]         README.md -> 1. /pull-play-spec  2. buyflow/  3. pytest  4. /maker-checker-review"""
+        tab_art_cls = "aux-tab aux-active"
+        user_prompt = (
+            f"<code>/pull-play-spec</code> Sync the approved Stage 02 business plan for "
+            f"<strong>{_esc(wf_id)}</strong> into <code>.sdd/source_twins/</code> and verify its SHA-256 fingerprint."
+        )
+        chat_card_title = "Skill /pull-play-spec · Context Steward OIDC MCP"
+        chat_card_badge = "SHA-256 MATCH"
+        chat_steps_html = f"""
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">MCP</span>
+            <div>
+              <strong>aidlc-context-steward &rarr; get_latest_artifact("{_esc(wf_id)}", "prd")</strong>
+              <div class="mcp-mono">Cloud Storage SHA-256: {_esc(sha_40)}... == Local .sdd/ [EXACT MATCH]</div>
+            </div>
+          </div>
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">PINNED</span>
+            <div>
+              <strong>Updated .sdd/source_twins/{{intent.md, pricing_contract.md, manifest.json}}</strong>
+              <div class="mcp-mono">Scope: README.md &middot; Answer key testdata/output_golden.json remains human-locked</div>
+            </div>
+          </div>"""
+        aux_header_right = ".sdd/source_twins/pricing_contract.md · TAMPER-PROOF CONTRACT"
+        aux_body = (
+            f"# Approved Business Plan: {wf_id} (Synced From Gemini for business)\n"
+            f"# Digital Fingerprint (SHA-256): {prd_sha256}\n"
+            "# Status: VERIFIED AGAINST OBJECT-VERSIONED CLOUD STORAGE\n\n"
+            "| Plan / Add-On            | Base Rate | Governed Offer Rule (18-Month Lock) |\n"
+            "| ------------------------ | --------- | ----------------------------------- |\n"
+            "| fiber-300 (300 Mbps)     | $49.99/mo | -$10.00 Auto-Pay | -$20.00 5G Bonus |\n"
+            "| fiber-500 (500 Mbps)     | $69.99/mo | $69.99 + $35.00 - $30.00 = $74.99   |\n"
+            "| fiber-1000 (1 Gig Symm)  | $89.99/mo | $89.99 + $35.00 - $30.00 = $94.99   |\n"
+            "| Unlimited 5G Mobile Line | $35.00/mo | Unlocks -$20.00 Monthly Bonus       |\n\n"
+            "Guardrail: Coding agent is strictly barred from editing testdata/output_golden.json."
+        )
+        aux_is_terminal = False
 
     elif mode == "build_sse":
-        tab_title = "buyflow/pricing.py — Governed Storefront Pricing"
-        editor_body = f"""def calculate_bundle_quote(
-    plan_id: str,
-    include_mobile: bool,
-    autopay_enrolled: bool,
-    promo_discount_usd: float = 30.0,
-    promo_term_months: int = 18,
-) -> QuoteBreakdown:
-    \"\"\"Compute deterministic penny-accurate SimpleTelecom Step 3 quote.\"\"\"
-    base_price = PLAN_CATALOG_USD[plan_id]
-    mobile_fee = 35.00 if include_mobile else 0.00
-    autopay_discount = 10.00 if autopay_enrolled else 0.00
-    bundle_bonus = (
-        max(0.0, round(promo_discount_usd - 10.00, 2))
-        if (include_mobile and autopay_enrolled)
-        else 0.00
-    )
-    total_discount = round(autopay_discount + bundle_bonus, 2)
-    monthly_total = round(base_price + mobile_fee - total_discount, 2)
-    return QuoteBreakdown(
-        workflow_id="{_esc(wf_id)}",
-        monthly_total_usd=monthly_total,
-        total_discount_usd=total_discount,
-        promo_term_months=promo_term_months,
-    )"""
-        term_body = f"""$ agy mcp call update_stage_config --play-id {_esc(wf_id)} --stage 05_BUILD --status COMPLETED
-[Google Cloud Auth] Verified developer identity -> Shared Context Steward
-[Stage 05 Build]    Updated {_esc(wf_id)}:
-  target_service = "simpletelecom-buyflow" (v2)
-  plan_fingerprint = "{_esc(short_sha)}..."
-  status = "COMPLETED"
-[Live Team Sync]    Streamed Stage 05 completion to Control Tower (0 disruption to active reviewers)."""
+        tab_diff_cls = "aux-tab aux-active"
+        user_prompt = (
+            f"Implement the governed <strong>-$30/mo · 18-month</strong> bundle calculation in "
+            f"<code>buyflow/pricing.py</code> per <code>@pricing_contract.md</code> and publish Stage 05 Build completion."
+        )
+        chat_card_title = "Stage 05 Build · Code Edit & Live Control Tower Sync"
+        chat_card_badge = "05_BUILD COMPLETED"
+        chat_steps_html = f"""
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">EDIT</span>
+            <div>
+              <strong>Updated buyflow/pricing.py (+24 -4) &middot; Zero changes to testdata/output_golden.json</strong>
+              <div class="mcp-mono">Deterministic quote breakdown wired to governed promo_discount_usd &amp; promo_term_months</div>
+            </div>
+          </div>
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">MCP</span>
+            <div>
+              <strong>aidlc-context-steward &rarr; update_stage_config("{_esc(wf_id)}", "05_BUILD", "COMPLETED")</strong>
+              <div class="mcp-mono">Streamed live over Pub/Sub &rarr; SSE to Control Tower (0 disruption to Stage 04 notes)</div>
+            </div>
+          </div>"""
+        aux_header_right = "buyflow/pricing.py · Working Tree Diff (+24 -4)"
+        aux_body = (
+            "def calculate_bundle_quote(\n"
+            "    plan_id: str,\n"
+            "    include_mobile: bool,\n"
+            "    autopay_enrolled: bool,\n"
+            "    promo_discount_usd: float = 30.0,\n"
+            "    promo_term_months: int = 18,\n"
+            ") -> QuoteBreakdown:\n"
+            '    """Compute penny-accurate SimpleTelecom Step 3 quote from pinned contract."""\n'
+            "    base_price = PLAN_CATALOG_USD[plan_id]\n"
+            "    mobile_fee = 35.00 if include_mobile else 0.00\n"
+            "    autopay_discount = 10.00 if autopay_enrolled else 0.00\n"
+            "    bundle_bonus = (\n"
+            "        max(0.0, round(promo_discount_usd - 10.00, 2))\n"
+            "        if (include_mobile and autopay_enrolled)\n"
+            "        else 0.00\n"
+            "    )\n"
+            "    total_discount = round(autopay_discount + bundle_bonus, 2)\n"
+            "    monthly_total = round(base_price + mobile_fee - total_discount, 2)\n"
+            f'    return QuoteBreakdown(workflow_id="{wf_id}", monthly_total_usd=monthly_total)'
+        )
+        aux_is_terminal = False
 
     elif mode == "goldfish_review":
-        tab_title = ".agents/skills/maker-checker-review/SKILL.md — Independent Clean-Slate AI Audit"
-        editor_body = f"""# Independent Second-Opinion AI Review Scorecard ("AI Never Grades Its Own Homework")
-# Initiative  : {_esc(wf_id)}
-# Reviewer AI : Gemini 4 Neon — FRESH CLEAN-SLATE SESSION
-# Coding Chat : EXCLUDED (Eliminates Self-Confirmation Bias)
-
-[PASS] 1. Business Plan Alignment (.sdd/source_twins/pricing_contract.md)
-       - Exact -$30/mo 18-month Fiber + 5G bundle math verified against Maya's plan.
-[PASS] 2. Locked Pricing Answer Key (testdata/output_golden.json)
-       - 0 lines modified by coding agent (human_approved=true remains intact).
-[PASS] 3. Enterprise Web Security & Accessibility
-       - Strict browser security headers & safe rendering rules verified.
-[PASS] 4. Zero Secrets & Zero Sensitive Data Leaks
-       - Clean synthetic SimpleTelecom configuration; Apache-2.0 headers verified.
-
-INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
-        term_body = f"""$ agy skill run maker-checker-review --isolated-context --model gemini-4-neon
-[Clean-Slate Audit] Launched fresh Gemini 4 Neon reviewer (0 bytes of builder chat history)
-[Inputs Checked]    Code changes + Fingerprinted Business Plan + Locked Pricing Answer Key
-[Audit Result]      4 / 4 Business & Security Checks PASSED (0 blocking issues)
-[BigQuery Audit]    Logged independent review scorecard to aidlc_telemetry"""
+        tab_sub_cls = "aux-tab aux-active"
+        user_prompt = (
+            f"<code>/maker-checker-review</code> Run an isolated clean-slate Gemini 4 Neon audit of "
+            f"<code>git diff</code> against <code>.sdd/source_twins/</code> and <code>testdata/output_golden.json</code>."
+        )
+        chat_card_title = "Independent Clean-Slate AI Review · AI Never Grades Its Own Homework"
+        chat_card_badge = "4 / 4 CHECKS PASSED"
+        chat_steps_html = f"""
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">PASS</span>
+            <div>
+              <strong>1. Business Plan Alignment &amp; 2. Locked Answer Key Integrity</strong>
+              <div class="mcp-mono">Exact -$30/mo · 18m math matches Maya's plan &middot; 0 bytes modified in output_golden.json</div>
+            </div>
+          </div>
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">PASS</span>
+            <div>
+              <strong>3. Strict Web Security (CSP / Zero innerHTML) &amp; 4. Secret / License Hygiene</strong>
+              <div class="mcp-mono">Clean synthetic SimpleTelecom config &middot; Verdict: APPROVED_FOR_PRICING_VERIFICATION</div>
+            </div>
+          </div>"""
+        aux_header_right = "Subagent: research (Gemini 4 Neon · 0 Bytes of Builder Chat History)"
+        aux_body = (
+            f"[Subagent Spawned] Role: Independent PR Reviewer · Model: gemini-4-neon\n"
+            f"[Context Boundary] Builder conversation excluded (0 shared turns · clean-room session)\n"
+            f"[Inputs Mounted]   1. git diff (buyflow/pricing.py)\n"
+            f"                   2. .sdd/source_twins/pricing_contract.md (sha256:{short_sha}...)\n"
+            f"                   3. testdata/output_golden.json (human_approved=true, agent_mutable=false)\n"
+            f"                   4. .agents/rules/buyflow_rules.md\n\n"
+            f"[PASS] Offer Math      : Fiber 500 ($69.99) + 5G ($35.00) - $30.00 = $74.99/mo (18m)\n"
+            f"[PASS] Golden Tamper   : git diff testdata/output_golden.json -> 0 lines changed\n"
+            f"[PASS] Security & A11y : Strict CSP headers, WCAG 2.1 AA labels & Apache-2.0 header\n"
+            f"[BigQuery Telemetry]   Logged independent L2 review verdict to aidlc_telemetry"
+        )
+        aux_is_terminal = True
 
     else:  # vdg_pytest
-        tab_title = "testdata/output_golden.json — Human-Locked Pricing Answer Key"
-        editor_body = """{
-  "schema_version": "vdg-1.0",
-  "provenance": {
-    "human_approved": true,
-    "approved_by": "Maya Chen (Product Lead) & Devon Patel (Staff Architect)",
-    "agent_mutable": false,
-    "rule": "LOCKED_BY_LEADERSHIP_ANSWER_KEY"
-  },
-  "scenarios_verified": 15,
-  "sample_scenario_fiber_1000_bundle_autopay": {
-    "plan_id": "fiber-1000",
-    "include_mobile": true,
-    "autopay_enrolled": true,
-    "expected_base_usd": 89.99,
-    "expected_mobile_usd": 35.00,
-    "expected_discount_usd": 25.00,
-    "expected_monthly_total_usd": 99.99
-  }
-}"""
-        term_body = pytest_output.strip() or (
+        tab_term_cls = "aux-tab aux-active"
+        user_prompt = (
+            "Execute the 15 human-locked Verification-Driven Generation (VDG) pricing scenarios in "
+            "<code>tests/test_vdg_golden.py</code> and publish Stage 06 Verify status."
+        )
+        chat_card_title = "Stage 06 Verify · 15 Human-Locked Golden Pricing Vectors"
+        chat_card_badge = "15 / 15 PASSED"
+        chat_steps_html = f"""
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">LOCKED</span>
+            <div>
+              <strong>testdata/output_golden.json &middot; Approved by Maya Chen &amp; Devon Patel</strong>
+              <div class="mcp-mono">human_approved=true &middot; agent_mutable=false &middot; SHA-256 provenance verified pre-test</div>
+            </div>
+          </div>
+          <div class="mcp-step mcp-ok">
+            <span class="mcp-tag">MCP</span>
+            <div>
+              <strong>aidlc-context-steward &rarr; update_stage_config("{_esc(wf_id)}", "06_VERIFY", "COMPLETED")</strong>
+              <div class="mcp-mono">vdg_golden_cases_passed="15/15" &middot; goldfish_review_status="PASSED"</div>
+            </div>
+          </div>"""
+        raw_pytest = pytest_output.strip() or (
             "$ pytest -v tests/test_vdg_golden.py\n"
             "======================== 15 passed in 0.42s ========================"
         )
+        aux_header_right = f"Terminal · simpletelecom-buyflow ({wf_id})"
+        aux_body = (
+            "# Provenance Guard: testdata/output_golden.json (human_approved=true, agent_mutable=false)\n"
+            f"{raw_pytest}"
+        )
+        aux_is_terminal = True
+
+    aux_pre_cls = "aux-pre aux-term-green" if aux_is_terminal else "aux-pre"
 
     doc = f"""<!doctype html>
 <html lang="en">
@@ -686,105 +744,234 @@ INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
   body {{
     width: 1280px; height: 1392px; overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #0B1120; color: #E2E8F0;
+    background: #0B0F19; color: #E2E8F0;
     display: flex; flex-direction: column;
   }}
-  .ide-topbar {{
-    height: 58px; background: #0F172A; border-bottom: 1px solid #1E293B;
-    display: flex; align-items: center; justify-content: space-between; padding: 0 22px;
+  .app-topbar {{
+    height: 56px; background: #0F172A; border-bottom: 1px solid #1E293B;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
   }}
-  .ide-brand {{ display: flex; align-items: center; gap: 11px; font-size: 18px; font-weight: 700; color: #F8FAFC; }}
+  .win-left {{ display: flex; align-items: center; gap: 12px; }}
+  .win-dots {{ display: flex; gap: 7px; margin-right: 4px; }}
+  .wdot {{ width: 11px; height: 11px; border-radius: 50%; background: #334155; }}
+  .wdot-r {{ background: #EF4444; }}
+  .wdot-y {{ background: #F59E0B; }}
+  .wdot-g {{ background: #10B981; }}
   .agy-logo {{
-    width: 28px; height: 28px; border-radius: 7px;
+    width: 28px; height: 28px; border-radius: 8px;
     background: linear-gradient(135deg, #3B82F6, #10B981);
-    display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; color: #FFF;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 14px; color: #FFFFFF;
   }}
-  .ide-pills {{ display: flex; gap: 9px; }}
-  .ipill {{
+  .app-title {{ font-size: 17px; font-weight: 700; color: #F8FAFC; }}
+  .proj-chip {{
+    padding: 4px 11px; border-radius: 7px; background: #1E293B; border: 1px solid #334155;
+    font-family: "SF Mono", Menlo, monospace; font-size: 12px; color: #93C5FD; font-weight: 600;
+  }}
+  .top-pills {{ display: flex; gap: 8px; align-items: center; }}
+  .tpill {{
     padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: #1E293B; color: #93C5FD; border: 1px solid #334155;
+    background: #1E293B; color: #CBD5E1; border: 1px solid #334155;
   }}
-  .ipill-green {{ background: rgba(16, 185, 129, 0.16); color: #6EE7B7; border-color: rgba(16, 185, 129, 0.4); }}
-  .ide-main {{ display: flex; flex: 1; overflow: hidden; }}
-  .explorer {{
-    width: 265px; background: #0F172A; border-right: 1px solid #1E293B;
-    padding: 18px 14px; display: flex; flex-direction: column; gap: 7px;
-    font-size: 13px; color: #94A3B8;
+  .tpill-neon {{ color: #93C5FD; border-color: rgba(96, 165, 250, 0.45); background: rgba(30, 64, 175, 0.25); }}
+  .tpill-ok {{ color: #6EE7B7; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.14); }}
+  .app-shell {{ display: flex; flex: 1; overflow: hidden; }}
+  .agy-sidebar {{
+    width: 228px; background: #0D1322; border-right: 1px solid #1E293B;
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 6px;
   }}
-  .exp-head {{ font-size: 11px; font-weight: 800; color: #64748B; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }}
-  .f-item {{ padding: 7px 10px; border-radius: 7px; font-family: "SF Mono", Menlo, monospace; font-size: 12px; }}
-  .f-active {{ background: rgba(59, 130, 246, 0.18); color: #93C5FD; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 600; }}
-  .workbench {{ flex: 1; display: flex; flex-direction: column; overflow: hidden; }}
-  .editor-pane {{
-    height: 690px; border-bottom: 2px solid #1E293B; display: flex; flex-direction: column;
-    background: #0B1120;
+  .sb-btn-new {{
+    padding: 9px 12px; border-radius: 10px; background: #1E293B; border: 1px solid #334155;
+    color: #F8FAFC; font-size: 13px; font-weight: 700; margin-bottom: 8px;
   }}
-  .tab-bar {{
-    height: 42px; background: #111827; border-bottom: 1px solid #1E293B;
-    display: flex; align-items: center; padding: 0 18px;
-    font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; color: #93C5FD; font-weight: 600;
+  .sb-nav {{
+    padding: 8px 10px; border-radius: 8px; font-size: 13px; color: #94A3B8; font-weight: 500;
+    display: flex; align-items: center; justify-content: space-between;
   }}
-  pre.code-box {{
-    flex: 1; padding: 22px 26px; overflow: hidden;
-    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 14px; line-height: 1.62;
+  .sb-nav-active {{ background: rgba(59, 130, 246, 0.16); color: #BFDBFE; font-weight: 700; }}
+  .sb-badge {{
+    font-size: 10.5px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(16, 185, 129, 0.16); color: #6EE7B7; font-weight: 700;
+  }}
+  .sb-section {{
+    margin-top: 14px; padding: 0 6px; font-size: 10.5px; font-weight: 800;
+    color: #64748B; letter-spacing: 0.08em; text-transform: uppercase;
+  }}
+  .ws-card {{
+    margin-top: 6px; padding: 10px; border-radius: 10px;
+    background: #111827; border: 1px solid #1F2937;
+    display: flex; flex-direction: column; gap: 6px;
+  }}
+  .ws-name {{ font-size: 12.5px; font-weight: 700; color: #E2E8F0; }}
+  .ws-file {{ font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: #93C5FD; }}
+  .ws-file-dim {{ font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: #94A3B8; }}
+  .sb-user {{
+    margin-top: auto; padding-top: 12px; border-top: 1px solid #1E293B;
+    display: flex; align-items: center; gap: 9px;
+  }}
+  .u-av {{
+    width: 30px; height: 30px; border-radius: 999px; background: #2563EB;
+    color: #FFF; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  }}
+  .u-meta {{ font-size: 11.5px; color: #CBD5E1; line-height: 1.3; }}
+  .u-sub {{ font-size: 10.5px; color: #64748B; }}
+  .main-col {{ flex: 1; display: flex; flex-direction: column; overflow: hidden; }}
+  .chat-canvas {{
+    height: 610px; background: #0B0F19; border-bottom: 2px solid #1E293B;
+    padding: 18px 24px 14px 24px; display: flex; flex-direction: column; gap: 14px;
+  }}
+  .canvas-head {{
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 10px; border-bottom: 1px solid #1E293B;
+  }}
+  .ch-left {{ font-size: 14.5px; font-weight: 700; color: #F1F5F9; }}
+  .ch-right {{ font-size: 12px; font-weight: 700; color: #60A5FA; }}
+  .prompt-bubble {{
+    align-self: flex-end; max-width: 920px; background: #1E293B; color: #F8FAFC;
+    border: 1px solid #334155; border-radius: 18px 18px 4px 18px;
+    padding: 13px 18px; font-size: 14.5px; line-height: 1.48;
+  }}
+  .prompt-bubble code {{
+    background: rgba(59, 130, 246, 0.22); color: #93C5FD; padding: 2px 7px;
+    border-radius: 5px; font-family: "SF Mono", Menlo, monospace; font-size: 13px; font-weight: 700;
+  }}
+  .prompt-who {{
+    font-size: 11px; font-weight: 800; color: #93C5FD; text-transform: uppercase;
+    letter-spacing: 0.05em; margin-bottom: 4px;
+  }}
+  .agent-turn {{
+    background: #111827; border: 1.5px solid #263248; border-radius: 14px;
+    padding: 14px 18px; display: flex; flex-direction: column; gap: 10px;
+  }}
+  .at-head {{
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 9px; border-bottom: 1px solid #1E293B;
+    font-size: 14px; font-weight: 700; color: #BFDBFE;
+  }}
+  .at-badge {{
+    padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.4);
+  }}
+  .mcp-step {{
+    display: flex; align-items: flex-start; gap: 11px; padding: 9px 12px;
+    border-radius: 9px; background: #0F172A; border: 1px solid #1E293B;
+    border-left: 4px solid #10B981; font-size: 13.5px; color: #E2E8F0;
+  }}
+  .mcp-tag {{
+    padding: 3px 8px; border-radius: 5px; background: rgba(59, 130, 246, 0.2);
+    color: #93C5FD; font-size: 11px; font-weight: 800; margin-top: 2px; white-space: nowrap;
+  }}
+  .mcp-mono {{
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px;
+    color: #94A3B8; margin-top: 3px;
+  }}
+  .composer-bar {{
+    margin-top: auto; background: #111827; border: 1px solid #293548; border-radius: 14px;
+    padding: 9px 15px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; color: #94A3B8;
+  }}
+  .aux-pane {{
+    flex: 1; background: #070B14; display: flex; flex-direction: column; overflow: hidden;
+  }}
+  .aux-bar {{
+    height: 44px; background: #0F172A; border-bottom: 1px solid #1E293B;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
+  }}
+  .aux-tabs {{ display: flex; gap: 6px; align-items: center; }}
+  .aux-label {{
+    font-size: 11px; font-weight: 800; color: #64748B; text-transform: uppercase;
+    letter-spacing: 0.07em; margin-right: 8px; white-space: nowrap;
+  }}
+  .aux-tab {{
+    padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; color: #94A3B8; white-space: nowrap;
+  }}
+  .aux-active {{
+    background: rgba(59, 130, 246, 0.2); color: #93C5FD; border: 1px solid rgba(59, 130, 246, 0.4); font-weight: 700;
+  }}
+  .aux-path {{
+    font-family: "SF Mono", Menlo, monospace; font-size: 11.5px; color: #38BDF8; font-weight: 600; white-space: nowrap;
+  }}
+  .aux-pre {{
+    flex: 1; padding: 18px 24px; overflow: hidden;
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.56;
     color: #E2E8F0; white-space: pre-wrap;
   }}
-  .term-pane {{
-    flex: 1; background: #060B14; display: flex; flex-direction: column;
-  }}
-  .term-bar {{
-    height: 40px; background: #0F172A; border-bottom: 1px solid #1E293B;
-    display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
-    font-size: 12px; font-weight: 700; color: #94A3B8; letter-spacing: 0.05em; text-transform: uppercase;
-  }}
-  pre.term-box {{
-    flex: 1; padding: 20px 24px; overflow: hidden;
-    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.58;
-    color: #6EE7B7; white-space: pre-wrap;
-  }}
+  .aux-term-green {{ color: #6EE7B7; }}
 </style>
 </head>
 <body>
-  <header class="ide-topbar">
-    <div class="ide-brand">
+  <header class="app-topbar">
+    <div class="win-left">
+      <div class="win-dots"><span class="wdot wdot-r"></span><span class="wdot wdot-y"></span><span class="wdot wdot-g"></span></div>
       <div class="agy-logo">A</div>
-      <span>Google Antigravity</span>
-      <span style="color:#64748B;font-size:14px;font-weight:500;">&middot; simpletelecom-buyflow</span>
+      <span class="app-title">Google Antigravity</span>
+      <span class="proj-chip">~/workspaces/simpletelecom-buyflow</span>
     </div>
-    <div class="ide-pills">
-      <span class="ipill">devon.patel@simpletelecom.com</span>
-      <span class="ipill">Gemini 4 Neon</span>
-      <span class="ipill ipill-green">Safety &amp; Pricing Answer Key Locked</span>
+    <div class="top-pills">
+      <span class="tpill tpill-neon">Gemini 4 Neon</span>
+      <span class="tpill tpill-ok">MCP: aidlc-context-steward (OIDC)</span>
     </div>
   </header>
-  <div class="ide-main">
-    <aside class="explorer">
-      <div class="exp-head">Explorer &middot; simpletelecom-buyflow</div>
-      <div class="f-item f-active">README.md</div>
-      <div class="f-item">.sdd/README.md</div>
-      <div class="f-item f-active">.sdd/source_twins/intent.md</div>
-      <div class="f-item f-active">.sdd/source_twins/pricing_contract.md</div>
-      <div class="f-item">.agents/plugins/aidlc-context-steward/</div>
-      <div class="f-item">.agents/skills/pull-play-spec/</div>
-      <div class="f-item">.agents/skills/maker-checker-review/</div>
-      <div class="f-item">.agents/skills/p0-hotfix-fasttrack/</div>
-      <div class="f-item">buyflow/app.py</div>
-      <div class="f-item">buyflow/pricing.py</div>
-      <div class="f-item f-active">testdata/input_golden.json</div>
-      <div class="f-item f-active">testdata/output_golden.json</div>
-      <div class="f-item">tests/test_vdg_golden.py</div>
-    </aside>
-    <section class="workbench">
-      <div class="editor-pane" id="agy-editor">
-        <div class="tab-bar"><span style="color:#64748B;margin-right:16px;">README.md</span><span>{_esc(tab_title)}</span></div>
-        <pre class="code-box">{_esc(editor_body)}</pre>
+  <div class="app-shell">
+    <aside class="agy-sidebar">
+      <div class="sb-btn-new">+ New Conversation</div>
+      <div class="sb-nav sb-nav-active"><span>Conversations</span><span class="sb-badge">1</span></div>
+      <div class="sb-nav"><span>Projects</span><span>1</span></div>
+      <div class="sb-nav"><span>Scheduled Tasks</span></div>
+      <div class="sb-nav"><span>Plugins</span><span class="sb-badge">OIDC</span></div>
+      <div class="sb-nav"><span>Settings</span></div>
+      <div class="sb-section">Isolated Workspace</div>
+      <div class="ws-card">
+        <div class="ws-name">simpletelecom-buyflow</div>
+        <div class="ws-file">README.md (Scope)</div>
+        <div class="ws-file">.sdd/source_twins/</div>
+        <div class="ws-file-dim">/pull-play-spec</div>
+        <div class="ws-file-dim">/maker-checker-review</div>
+        <div class="ws-file-dim">/p0-hotfix-fasttrack</div>
+        <div class="ws-file">testdata/output_golden.json</div>
       </div>
-      <div class="term-pane" id="agy-terminal">
-        <div class="term-bar">
-          <span>Google Antigravity Verification Terminal</span>
-          <span style="color:#38BDF8;">Active Initiative: {_esc(wf_id)}</span>
+      <div class="sb-user">
+        <div class="u-av">D</div>
+        <div>
+          <div class="u-meta">Devon Patel</div>
+          <div class="u-sub">Staff Engineer &middot; Isolated Profile</div>
         </div>
-        <pre class="term-box">{_esc(term_body)}</pre>
+      </div>
+    </aside>
+    <section class="main-col">
+      <div class="chat-canvas" id="agy-editor">
+        <div class="canvas-head">
+          <span class="ch-left">Chat Canvas &middot; Governed Buyflow Delivery ({_esc(wf_id)})</span>
+          <span class="ch-right">Answer Key Locked &middot; Zero Personal Repo Leakage</span>
+        </div>
+        <div class="prompt-bubble">
+          <div class="prompt-who">Devon Patel &middot; Staff Engineer</div>
+          {user_prompt}
+        </div>
+        <div class="agent-turn">
+          <div class="at-head">
+            <span>Google Antigravity Agent &middot; Gemini 4 Neon</span>
+            <span class="at-badge">{_esc(chat_card_badge)}</span>
+          </div>
+          {chat_steps_html}
+        </div>
+        <div class="composer-bar">
+          <span>Ask anything, <strong>/</strong> for workspace skills, <strong>@</strong> to mention files or MCP tools...</span>
+          <span style="color:#93C5FD;font-weight:700;">Gemini 4 Neon (High) &nbsp;&#8593;</span>
+        </div>
+      </div>
+      <div class="aux-pane" id="agy-terminal">
+        <div class="aux-bar">
+          <div class="aux-tabs">
+            <span class="aux-label">Auxiliary Pane</span>
+            <span class="{tab_art_cls}">Artifacts</span>
+            <span class="{tab_diff_cls}">Files Changed</span>
+            <span class="{tab_sub_cls}">Subagents</span>
+            <span class="{tab_term_cls}">Terminals</span>
+          </div>
+          <span class="aux-path">{_esc(aux_header_right)}</span>
+        </div>
+        <pre class="{aux_pre_cls}">{_esc(aux_body)}</pre>
       </div>
     </section>
   </div>

@@ -16,18 +16,28 @@
 set -euo pipefail
 
 # Launch an isolated SimpleTelecom Developer Persona ("Devon Patel, Staff Engineer")
-# in Google Antigravity with zero personal repositories or conversation history,
-# pre-staged developer README + .sdd/source_twins/ + VDG golden files, and live Context Steward MCP.
+# in the Google Antigravity desktop App (Antigravity.app) — or Antigravity CLI (`agy`) via --cli —
+# with zero personal repositories or conversation history, pre-staged developer README +
+# .sdd/source_twins/ + VDG golden files, and live Context Steward OIDC MCP.
 
 STAGE_ONLY="false"
+LAUNCH_MODE="app"
 for arg in "$@"; do
   case "${arg}" in
     --stage-only)
       STAGE_ONLY="true"
       ;;
+    --cli)
+      LAUNCH_MODE="cli"
+      ;;
+    --app)
+      LAUNCH_MODE="app"
+      ;;
     -h|--help)
-      echo "Usage: $0 [--stage-only]"
-      echo "  --stage-only  Materialize standalone simpletelecom-buyflow workspace without opening IDE."
+      echo "Usage: $0 [--app | --cli | --stage-only]"
+      echo "  --app         Launch isolated Google Antigravity desktop App instance (default)."
+      echo "  --cli         Launch isolated Google Antigravity CLI (agy) interactive session."
+      echo "  --stage-only  Materialize standalone simpletelecom-buyflow workspace without launching UI."
       exit 0
       ;;
     *)
@@ -41,10 +51,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUYFLOW_SRC="${REPO_ROOT}/services/simpletelecom-buyflow"
 
-DEV_WORKSPACE="${AIDLC_DEV_WORKSPACE:-${HOME}/workspaces/simpletelecom-buyflow}"
-PERSONA_CACHE_ROOT="${AIDLC_PERSONA_CACHE_DIR:-${HOME}/.cache/aidlc-personas/devon-patel}"
-USER_DATA_DIR="${PERSONA_CACHE_ROOT}/ide-user-data"
-EXT_DIR="${PERSONA_CACHE_ROOT}/ide-extensions"
+HOST_HOME="${HOME}"
+DEV_WORKSPACE="${AIDLC_DEV_WORKSPACE:-${HOST_HOME}/workspaces/simpletelecom-buyflow}"
+PERSONA_CACHE_ROOT="${AIDLC_PERSONA_CACHE_DIR:-${HOST_HOME}/.cache/aidlc-personas/devon-patel}"
+PERSONA_HOME="${PERSONA_CACHE_ROOT}/home"
+APP_USER_DATA_DIR="${PERSONA_CACHE_ROOT}/app-user-data"
 MCP_SERVER_URL_DEFAULT="https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp"
 MCP_ENDPOINT="${MCP_SERVER_URL:-${MCP_SERVER_URL_DEFAULT}}"
 if [[ "${MCP_ENDPOINT}" != */mcp ]]; then
@@ -97,10 +108,8 @@ cat > "${DEV_WORKSPACE}/.agents/plugins/aidlc-context-steward/mcp_config.json" <
 }
 EOF
 
-PY_INTERPRETER="python3"
 VENV_BIN_DIR=""
 if [[ -x "${REPO_ROOT}/.venv/bin/python" ]]; then
-  PY_INTERPRETER="${REPO_ROOT}/.venv/bin/python"
   VENV_BIN_DIR="${REPO_ROOT}/.venv/bin:"
 fi
 
@@ -157,48 +166,89 @@ if [[ "${STAGE_ONLY}" == "true" ]]; then
   exit 0
 fi
 
-IDE_BIN="/Applications/Antigravity IDE.app/Contents/Resources/app/bin/antigravity-ide"
-if [[ ! -x "${IDE_BIN}" ]]; then
-  echo "ERROR: Expected Google Antigravity CLI binary at ${IDE_BIN}" >&2
+# Prepare isolated Antigravity HOME + userData so personal projects/conversations never appear,
+# while preserving macOS Keychain OAuth (~/Library) and gcloud OIDC (~/.config) access.
+mkdir -p "${PERSONA_HOME}/.gemini/antigravity" "${PERSONA_HOME}/.gemini/config" "${APP_USER_DATA_DIR}"
+chmod 700 "${APP_USER_DATA_DIR}"
+
+if [[ ! -e "${PERSONA_HOME}/Library" ]]; then
+  ln -s "${HOST_HOME}/Library" "${PERSONA_HOME}/Library"
+fi
+if [[ -d "${HOST_HOME}/.config" && ! -e "${PERSONA_HOME}/.config" ]]; then
+  ln -s "${HOST_HOME}/.config" "${PERSONA_HOME}/.config"
+fi
+if [[ -d "${HOST_HOME}/.local" && ! -e "${PERSONA_HOME}/.local" ]]; then
+  ln -s "${HOST_HOME}/.local" "${PERSONA_HOME}/.local"
+fi
+
+# Copy non-secret onboarding completion state so the isolated instance skips first-run NUX wizards
+for state_file in antigravity_state.pbtxt installation_id; do
+  if [[ -f "${HOST_HOME}/.gemini/antigravity/${state_file}" && ! -f "${PERSONA_HOME}/.gemini/antigravity/${state_file}" ]]; then
+    cp "${HOST_HOME}/.gemini/antigravity/${state_file}" "${PERSONA_HOME}/.gemini/antigravity/${state_file}"
+  fi
+done
+if [[ -f "${HOST_HOME}/Library/Application Support/Antigravity/credential-user-scope" && ! -f "${APP_USER_DATA_DIR}/credential-user-scope" ]]; then
+  cp "${HOST_HOME}/Library/Application Support/Antigravity/credential-user-scope" "${APP_USER_DATA_DIR}/credential-user-scope"
+  chmod 600 "${APP_USER_DATA_DIR}/credential-user-scope"
+fi
+
+HOST_HOME_ENV="${HOST_HOME}" APP_USER_DATA_ENV="${APP_USER_DATA_DIR}" DEV_WS_ENV="${DEV_WORKSPACE}" python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+
+host_storage = Path(os.environ["HOST_HOME_ENV"]) / "Library/Application Support/Antigravity/app_storage.json"
+target_storage = Path(os.environ["APP_USER_DATA_ENV"]) / "app_storage.json"
+dev_ws = os.environ["DEV_WS_ENV"]
+
+seed: dict[str, object] = {
+    "ide-install-wizard-shown": "true",
+    "didAskForNotificationPermission": "true",
+    "autoCheckForUpdates": "false",
+    "new-convo-magic-workspace-selected": dev_ws,
+}
+if host_storage.is_file():
+    try:
+        src = json.loads(host_storage.read_text(encoding="utf-8"))
+        for k, v in src.items():
+            if k.startswith("jetski.onboarding.") or k.startswith("jetski-tip-card-dismissed-"):
+                seed[k] = v
+    except Exception:
+        pass
+
+if target_storage.is_file():
+    try:
+        existing = json.loads(target_storage.read_text(encoding="utf-8"))
+        existing.update(seed)
+        seed = existing
+    except Exception:
+        pass
+
+target_storage.write_text(json.dumps(seed, indent=2), encoding="utf-8")
+PY
+
+if [[ "${LAUNCH_MODE}" == "cli" ]]; then
+  AGY_BIN="${AGY_CLI_BIN:-$(command -v agy || echo "${HOST_HOME}/.local/bin/agy")}"
+  if [[ ! -x "${AGY_BIN}" ]]; then
+    echo "ERROR: Expected Google Antigravity CLI binary (agy) at ${AGY_BIN}" >&2
+    exit 1
+  fi
+  echo "Launching isolated Google Antigravity CLI (agy) in ${DEV_WORKSPACE} ..."
+  cd "${DEV_WORKSPACE}"
+  HOME="${PERSONA_HOME}" PATH="${VENV_BIN_DIR}${PATH}" exec "${AGY_BIN}" --new-project
+fi
+
+APP_BIN="/Applications/Antigravity.app/Contents/MacOS/Antigravity"
+if [[ ! -x "${APP_BIN}" ]]; then
+  echo "ERROR: Expected Google Antigravity desktop App at ${APP_BIN}" >&2
   exit 1
 fi
 
-mkdir -p "${USER_DATA_DIR}/User/globalStorage" "${EXT_DIR}"
-sqlite3 "${USER_DATA_DIR}/User/globalStorage/state.vscdb" <<'SQL'
-CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);
-INSERT INTO ItemTable (key, value) VALUES ('antigravityOnboarding', 'true');
-INSERT INTO ItemTable (key, value) VALUES ('antigravityUnifiedStateSync.seenNuxIds', 'CgYKAjQxEgAKBgoCNDISAA==');
-INSERT INTO ItemTable (key, value) VALUES ('antigravityChangelog/lastVersion', '2.10.0');
-INSERT INTO ItemTable (key, value) VALUES ('antigravityChangelog/dismissedVersion', '2.10.0');
-INSERT INTO ItemTable (key, value) VALUES ('antigravity.notification.didAskUserForPermission', 'true');
-INSERT INTO ItemTable (key, value) VALUES ('terminal.integrated.showTerminalConfigPrompt', 'false');
-SQL
+(
+  cd "${DEV_WORKSPACE}"
+  HOME="${PERSONA_HOME}" PATH="${VENV_BIN_DIR}${PATH}" nohup "${APP_BIN}" \
+    "--user-data-dir=${APP_USER_DATA_DIR}" \
+    >/dev/null 2>&1 &
+)
 
-cat > "${USER_DATA_DIR}/User/settings.json" <<EOF
-{
-  "workbench.colorTheme": "Default Dark Modern",
-  "workbench.startupEditor": "none",
-  "security.workspace.trust.enabled": false,
-  "security.workspace.trust.startupPrompt": "never",
-  "window.restoreWindows": "none",
-  "window.newWindowDimensions": "maximized",
-  "window.title": "\${folderName} — \${activeEditorShort}",
-  "editor.fontSize": 13.5,
-  "editor.minimap.enabled": false,
-  "terminal.integrated.fontSize": 13,
-  "terminal.integrated.env.osx": {
-    "PATH": "${VENV_BIN_DIR}\${env:PATH}"
-  },
-  "python.defaultInterpreterPath": "${PY_INTERPRETER}"
-}
-EOF
-
-"${IDE_BIN}" \
-  --user-data-dir "${USER_DATA_DIR}" \
-  --extensions-dir "${EXT_DIR}" \
-  --new-window "${DEV_WORKSPACE}" \
-  -g "${DEV_WORKSPACE}/testdata/output_golden.json:1" \
-  -g "${DEV_WORKSPACE}/.sdd/source_twins/pricing_contract.md:1" \
-  -g "${DEV_WORKSPACE}/README.md:1"
-
-echo "Launched isolated Google Antigravity Developer Persona at ${DEV_WORKSPACE}"
+echo "Launched isolated Google Antigravity App Developer Persona at ${DEV_WORKSPACE} (select folder ${DEV_WORKSPACE} on first open; use --cli for agy TUI)"

@@ -179,6 +179,11 @@ def test_developer_persona_isolated_workspace_and_skills_portability(
     staged_ws = tmp_path / "simpletelecom-buyflow"
     launcher = REPO_ROOT / "scripts" / "launch_developer_persona.sh"
     assert launcher.is_file()
+    launcher_text = launcher.read_text(encoding="utf-8")
+    assert "/Applications/Antigravity.app/Contents/MacOS/Antigravity" in launcher_text
+    assert "--cli" in launcher_text
+    assert "Antigravity IDE.app" not in launcher_text
+    assert "antigravity-ide" not in launcher_text
 
     env = dict(os.environ)
     env["AIDLC_DEV_WORKSPACE"] = str(staged_ws)

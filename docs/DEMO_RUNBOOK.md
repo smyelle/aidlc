@@ -23,7 +23,7 @@ Both browser-facing web apps (`control-tower` and `simpletelecom-buyflow`) are p
 
 ## 2. Pre-Demo Checklist (2 Minutes Before Presenting — Zero Local Proxies!)
 
-### 2.1 Open the 3 Browser Tabs & Launch the Isolated Developer Persona IDE
+### 2.1 Open the 3 Browser Tabs & Launch the Isolated Developer Persona App
 
 1. **Tab 1 — Stage 00 Control Tower v3:** `https://control-tower-<PROJECT_NUMBER>.us-central1.run.app`
    - Confirm Google IAP SSO signs you in automatically and the clean production top bar shows:
@@ -38,7 +38,7 @@ Both browser-facing web apps (`control-tower` and `simpletelecom-buyflow`) are p
 3. **Tab 3 — SimpleTelecom Buyflow:** `https://simpletelecom-buyflow-<PROJECT_NUMBER>.us-central1.run.app` (or click **`Open Active Buyflow ↗`** directly inside Control Tower!)
    - Confirm the customer-facing retail storefront loads cleanly with consumer trust badges (`Symmetrical Fiber`, `No Annual Contract`, `30-Day Money-Back Guarantee`) and the `Included With Every SimpleTelecom Plan` card. Append `?presenter=1` (or press `Shift+D` / click the discreet footer **`Release & QA`** button) whenever you want to inspect the slide-over **Release & QA Diagnostics** drawer (`Buyflow v2`, `Verify: PASS`, `Governed Release: P1-BUYFLOW-001 · CHG-2026-4100 · Promo -$25/mo (24m)`, 1-click customer prefill chips, and live Stage 09 conversion counters).
 4. **Persona 3 Window — Isolated Developer Workspace (`Devon Patel` in Google Antigravity):**
-   - Run `./scripts/launch_developer_persona.sh` from the repository root. This materializes a standalone `~/workspaces/simpletelecom-buyflow` microservice repository (with the developer scope-of-work `README.md`, `.sdd/README.md`, `.sdd/source_twins/`, `testdata/output_golden.json`, `.agents/skills/`, and the auto-discovered `aidlc-context-steward` OIDC MCP plugin) and launches an isolated **Google Antigravity** profile (`--user-data-dir ~/.cache/aidlc-personas/devon-patel/ide-user-data`) with zero personal project history or chat leakage.
+   - Run `./scripts/launch_developer_persona.sh` from the repository root (or `./scripts/launch_developer_persona.sh --cli` for the terminal `agy` TUI). This materializes a standalone `~/workspaces/simpletelecom-buyflow` microservice repository (with the developer scope-of-work `README.md`, `.sdd/README.md`, `.sdd/source_twins/`, `testdata/output_golden.json`, `.agents/skills/`, and the auto-discovered `aidlc-context-steward` OIDC MCP plugin) and launches an isolated **Google Antigravity** desktop App instance (`--user-data-dir ~/.cache/aidlc-personas/devon-patel/app-user-data` + isolated persona `HOME` preserving Keychain OAuth and `gcloud` OIDC) with zero personal project history or chat leakage. *(Note for engineering Q&A: the exact same `.agents/` skills and `aidlc-context-steward` OIDC MCP plugin work identically across the Google Antigravity App, `agy` CLI, and Antigravity IDE extensions in VS Code and JetBrains.)*
 
 ### 2.2 Discreet Presenter Controls (`?presenter=1`, `Shift+D`, or `⚙` Gear Button)
 To keep Stage 00 Control Tower 100% faithful to a production governance console during customer walkthroughs, demo reset and Wi-Fi resilience controls live inside the discreet **Presenter Controls** popover (opened via `?presenter=1`, `Shift+D`, or the subtle `⚙` icon on the far right of the top bar):
@@ -66,7 +66,7 @@ To keep Stage 00 Control Tower 100% faithful to a production governance console 
   - Click **`Open WF-... ↘`** (or **`Jump to 02_DEFINE ↘`**) right inside the green live SSE banner to expand the row, inspect the **10-Stage Status Tile Strip**, and click **`View Markdown Content`** on the `prd` artifact (`sha256:...`).
 
 ### Step 1.2 — Persona 3: Developer in Isolated Google Antigravity Workspace (`.sdd/` Source Twins, Elephant-Goldfish & VDG)
-1. Launch `./scripts/launch_developer_persona.sh` to open the standalone `~/workspaces/simpletelecom-buyflow` microservice repository in an isolated **Google Antigravity** window (pre-staging `README.md` with the developer's exact scope of work alongside `.sdd/source_twins/pricing_contract.md` and `testdata/output_golden.json`, with the `aidlc-context-steward` OIDC MCP plugin auto-discovered).
+1. Launch `./scripts/launch_developer_persona.sh` to open the standalone `~/workspaces/simpletelecom-buyflow` microservice repository in an isolated **Google Antigravity** desktop App instance (or pass `--cli` to launch `agy` in the terminal; pre-staging `README.md` with the developer's exact scope of work alongside `.sdd/source_twins/pricing_contract.md` and `testdata/output_golden.json`, with the `aidlc-context-steward` OIDC MCP plugin auto-discovered across the App, `agy` CLI, and VS Code/JetBrains extensions).
 2. Highlight `/pull-play-spec` (`.agents/skills/pull-play-spec/SKILL.md`):
    - Calls `list_workflow_instances` + `get_latest_artifact` on `aidlc-mcp-server`, verifies SHA-256 integrity, and pins bounded Markdown **Source Twins** under `.sdd/source_twins/` (`intent.md`, `pricing_contract.md`, `manifest.json`).
 3. Highlight `/maker-checker-review` (`.agents/skills/maker-checker-review/SKILL.md`):
