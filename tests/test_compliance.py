@@ -174,6 +174,17 @@ def test_no_deprecated_models_or_banned_product_terms() -> None:
                 re.IGNORECASE,
             ),
         ),
+        (
+            "banned_dark_gemini",
+            re.compile(
+                r"\bdark[- ]*(?:theme\s*)?(?:universal\s*)?(?:Home\s*-\s*)?(?:Google\s+)?Gemini\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "banned_google_gemini_product",
+            re.compile(r"\bGoogle\s+" + r"Gemini\b", re.IGNORECASE),
+        ),
     ]
 
     customer_facing_patterns: list[tuple[str, re.Pattern[str]]] = [
@@ -555,6 +566,17 @@ def test_product_documentation_pdfs_and_readme_links() -> None:
                 r"\bAntigravity\s+(?:Version\s+)?(?:2(?:\.0)?|v2(?:\.0)?|Two(?:-Point-(?:Zero|Oh))?)\b",
                 re.IGNORECASE,
             ),
+        ),
+        (
+            "banned_dark_gemini",
+            re.compile(
+                r"\bdark[- ]*(?:theme\s*)?(?:universal\s*)?(?:Home\s*-\s*)?(?:Google\s+)?Gemini\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "banned_google_gemini_product",
+            re.compile(r"\bGoogle\s+" + r"Gemini\b", re.IGNORECASE),
         ),
         (
             "codename_sobi",

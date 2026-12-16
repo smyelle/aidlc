@@ -16,8 +16,8 @@
 set -euo pipefail
 
 # Launch an isolated SimpleTelecom Developer Persona ("Devon Patel, Staff Engineer")
-# in Google Antigravity IDE with zero personal repositories or conversation history,
-# pre-staged .sdd/source_twins/ and VDG golden files, and live Context Steward MCP.
+# in Google Antigravity with zero personal repositories or conversation history,
+# pre-staged developer README + .sdd/source_twins/ + VDG golden files, and live Context Steward MCP.
 
 STAGE_ONLY="false"
 for arg in "$@"; do
@@ -70,8 +70,9 @@ rsync -a --delete \
 
 cp "${BUYFLOW_SRC}/requirements.txt" "${DEV_WORKSPACE}/requirements.txt"
 cp "${BUYFLOW_SRC}/Dockerfile" "${DEV_WORKSPACE}/Dockerfile"
+cp "${BUYFLOW_SRC}/README.md" "${DEV_WORKSPACE}/README.md"
 
-rsync -a --delete "${REPO_ROOT}/.sdd/source_twins/" "${DEV_WORKSPACE}/.sdd/source_twins/"
+rsync -a --delete "${REPO_ROOT}/.sdd/" "${DEV_WORKSPACE}/.sdd/"
 rsync -a --delete \
   --exclude='__pycache__' \
   --exclude='*.pyc' \
@@ -124,23 +125,6 @@ __pycache__/
 .env
 EOF
 
-cat > "${DEV_WORKSPACE}/README.md" <<'EOF'
-# simpletelecom-buyflow
-
-SimpleTelecom Residential Fiber & Unlimited 5G Checkout Microservice (Buyflow Step 3).
-
-## Service Ownership & Governance
-- **Team:** SimpleTelecom Digital Commerce Engineering
-- **Runtime:** Google Cloud Run (`--iap --no-allow-unauthenticated`, ES256 IAP JWT verification)
-- **Spec Provenance:** Pinned Markdown Source Twins in `.sdd/source_twins/` (`intent.md`, `pricing_contract.md`, `manifest.json`) synchronized via `/pull-play-spec`
-- **Verification Gate:** 15 human-approved VDG pricing vectors (`testdata/input_golden.json` + `testdata/output_golden.json`) enforced by `tests/test_vdg_golden.py` and clean-room `/maker-checker-review`
-
-## Local Verification
-```bash
-AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)" pytest -v tests/
-```
-EOF
-
 # Remove any disallowed top-level directories if left behind by an older run
 for disallowed in services docs product-documentation scripts infra scenarios PLAN.md AGENTS.md; do
   rm -rf "${DEV_WORKSPACE:?}/${disallowed}"
@@ -175,7 +159,7 @@ fi
 
 IDE_BIN="/Applications/Antigravity IDE.app/Contents/Resources/app/bin/antigravity-ide"
 if [[ ! -x "${IDE_BIN}" ]]; then
-  echo "ERROR: Expected Google Antigravity IDE CLI at ${IDE_BIN}" >&2
+  echo "ERROR: Expected Google Antigravity CLI binary at ${IDE_BIN}" >&2
   exit 1
 fi
 
@@ -214,6 +198,7 @@ EOF
   --extensions-dir "${EXT_DIR}" \
   --new-window "${DEV_WORKSPACE}" \
   -g "${DEV_WORKSPACE}/testdata/output_golden.json:1" \
-  -g "${DEV_WORKSPACE}/.sdd/source_twins/pricing_contract.md:1"
+  -g "${DEV_WORKSPACE}/.sdd/source_twins/pricing_contract.md:1" \
+  -g "${DEV_WORKSPACE}/README.md:1"
 
-echo "Launched isolated Google Antigravity IDE Developer Persona at ${DEV_WORKSPACE}"
+echo "Launched isolated Google Antigravity Developer Persona at ${DEV_WORKSPACE}"

@@ -90,7 +90,7 @@ PYTHONPATH=services/aidlc-mcp-server:services/control-tower:services/simpletelec
   tests/test_compliance.py \
   tests/test_persona_authenticity.py
 
-# 5. (Optional) Launch the isolated Developer Persona (Devon Patel) Google Antigravity IDE workspace
+# 5. (Optional) Launch the isolated Developer Persona (Devon Patel) Google Antigravity workspace
 ./scripts/launch_developer_persona.sh
 ```
 

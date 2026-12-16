@@ -128,9 +128,9 @@ Then in the **Google Cloud Console** (`aidlc-517320`):
 4. Name the Data Store `simpletelecom-play1-knowledge` (location `global` or `us`), enable **Layout Parser / Chunking** with **Gemini Embedding** (`gemini-embedding-001`), and click **Create**.
 5. Wait ~2–3 minutes until document indexing status shows **Active (3 documents indexed)**.
 
-### Option B: Direct Attachment Inside the Google Gemini Web App
+### Option B: Direct Attachment Inside Gemini for business
 
-1. Open your **Gemini for business** workspace (`https://enterprise.gemini.google.com/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9/?hl=en_US`), which presents the dark-theme `Google Gemini` home screen (`Big or small, bring it` / `Work with Gemini`) and left sidebar (`New`, `Tasks`, `Scheduled`, `Customize`, `Projects`, `Recents`).
+1. Open your **Gemini for business** workspace (`https://enterprise.gemini.google.com/cid/79efe5aa-8c37-46d8-9ae2-70a39ee2b0d9/?hl=en_US`), which presents the **Gemini** home screen (`Big or small, bring it` / `Work with Gemini`) and left sidebar (`New`, `Tasks`, `Scheduled`, `Customize`, `Projects`, `Recents`).
 2. Inside the **`Work with Gemini`** composer box, click the **`+`** attachment button (bottom-left of the composer) -> **Upload files** (or attach them inside a **Project** via `Projects +` in the left rail).
 3. Select all 3 Markdown files from local `scenarios/docs/`:
    - `simpletelecom_q4_funnel_dropoff.md`

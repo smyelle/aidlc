@@ -899,7 +899,7 @@ def capture_all_scenes_and_build_timeline(
             cursor_pos = armor_pos
 
             # ==============================================================
-            # SCENE 4: 50/50 Split Proof #2 — Antigravity IDE/CLI <-> Control Tower (b14..b17)
+            # SCENE 4: 50/50 Split Proof #2 — Google Antigravity <-> Control Tower (b14..b17)
             # ==============================================================
             tower_pane.reload(wait_until="domcontentloaded", timeout=30000)
             expect(tower_pane.get_by_test_id("sse-status-badge")).to_have_text(
@@ -911,7 +911,7 @@ def capture_all_scenes_and_build_timeline(
             tower_pane.get_by_test_id(f"stage-accordion-{wf_id}-04_ARCHITECT").scroll_into_view_if_needed()
             tower_pane.wait_for_timeout(250)
 
-            # b14: /pull-play-spec in Antigravity IDE
+            # b14: /pull-play-spec in Google Antigravity
             agy_pull_html = render_antigravity_ide_html(
                 tmpl_dir / "agy_pull.html",
                 mode="pull_spec",

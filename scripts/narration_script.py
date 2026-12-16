@@ -359,7 +359,7 @@ NARRATION_BEATS: list[NarrationBeat] = [
         ),
         pause_after_sec=1.05,
     ),
-    # SCENE 4: 50/50 Split Proof #2 — Antigravity IDE/CLI <-> Control Tower (Beats 14-17)
+    # SCENE 4: 50/50 Split Proof #2 — Google Antigravity <-> Control Tower (Beats 14-17)
     NarrationBeat(
         beat_id="b14_split2_pull_spec",
         scene_index=4,

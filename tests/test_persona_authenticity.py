@@ -231,6 +231,11 @@ def test_developer_persona_isolated_workspace_and_skills_portability(
     readme_text = (staged_ws / "README.md").read_text(encoding="utf-8")
     for phrase in BANNED_FOURTH_WALL_PHRASES:
         assert phrase.lower() not in readme_text.lower()
+    assert "Developer Scope of Work" in readme_text
+    assert "/pull-play-spec" in readme_text
+    assert "/maker-checker-review" in readme_text
+    assert "/p0-hotfix-fasttrack" in readme_text
+    assert (staged_ws / ".sdd" / "README.md").is_file()
 
     # Run VDG Golden Provenance suite directly from the standalone workspace root!
     offline_tmp = tmp_path / "offline-vdg"

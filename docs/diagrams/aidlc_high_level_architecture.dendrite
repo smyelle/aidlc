@@ -66,7 +66,7 @@ Zone @GoogleCloudAidlcRoot {
     align: center
     [biz_user: "Gemini agent" | "Stages 01-03 & 08"] { style: @HeroCard, icon: "Gemini" }
     [tower_svc: "Control Tower" | "IAP + 10-Stage UI"] { style: @HeroCard, icon: "CloudRun" }
-    [agy_buyflow: "Antigravity IDE" | "SDD + Buyflow v2"] { style: @HeroCard, icon: "Laptop" }
+    [agy_buyflow: "Google Antigravity" | "SDD + Buyflow v2"] { style: @HeroCard, icon: "Laptop" }
   }
 
   Zone @ContextMcp {
