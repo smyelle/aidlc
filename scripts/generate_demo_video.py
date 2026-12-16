@@ -1123,7 +1123,11 @@ def capture_all_scenes_and_build_timeline(
 
             # b18: Verify -> Build 2-Retry Circuit Breaker -> Trip P1.CB -> Recover cleanly
             tower_full.get_by_test_id(f"stage-accordion-{wf_id}-06_VERIFY").scroll_into_view_if_needed()
-            tower_full.wait_for_timeout(200)
+            tower_full.wait_for_timeout(150)
+            verify_drill_det = tower_full.get_by_test_id(f"sre-drill-verify-{wf_id}")
+            if not verify_drill_det.evaluate("el => el.open"):
+                verify_drill_det.locator("summary").click()
+                tower_full.wait_for_timeout(150)
             vfail_btn = tower_full.get_by_test_id(f"verify-fail-btn-{wf_id}")
             vfail_btn.click()
             expect(tower_full.get_by_test_id("action-banner")).to_contain_text(
@@ -1179,9 +1183,9 @@ def capture_all_scenes_and_build_timeline(
             tower_full.get_by_test_id("eval-runs-select").select_option("5")
             run_eval_btn.click()
             tower_full.wait_for_timeout(500)
-            expect(run_eval_btn).to_be_enabled(timeout=90000)
+            expect(run_eval_btn).to_be_enabled(timeout=210000)
             expect(tower_full.get_by_test_id("eval-progress-step")).to_contain_text(
-                "Batch complete", timeout=90000
+                "Batch complete", timeout=210000
             )
 
             tower_full.get_by_test_id("eval-agent-select").select_option("Offer Modeler")
@@ -1189,9 +1193,9 @@ def capture_all_scenes_and_build_timeline(
             tower_full.get_by_test_id("exec-approver-input").fill("Jordan Rivera, VP Eng")
             run_eval_btn.click()
             tower_full.wait_for_timeout(500)
-            expect(run_eval_btn).to_be_enabled(timeout=90000)
+            expect(run_eval_btn).to_be_enabled(timeout=210000)
             expect(tower_full.get_by_test_id("eval-progress-step")).to_contain_text(
-                "Batch complete", timeout=90000
+                "Batch complete", timeout=210000
             )
             tower_full.wait_for_timeout(300)
 
@@ -1384,6 +1388,10 @@ def capture_all_scenes_and_build_timeline(
             cursor_pos = sub_pos
 
             # b24: Simulate Guardrail Watch Breach (P0 Hotfix) -> Linked Child WF-* Row
+            p0_drill_det = tower_pane.get_by_test_id(f"sre-drill-p0-{wf_id}")
+            if not p0_drill_det.evaluate("el => el.open"):
+                p0_drill_det.locator("summary").click()
+                tower_pane.wait_for_timeout(150)
             tower_pane.get_by_test_id(f"p0-spawn-child-{wf_id}").check()
             p0_btn = tower_pane.get_by_test_id(f"trigger-p0-btn-{wf_id}")
             p0_pos, _ = _norm_split(p0_btn, side="right")
