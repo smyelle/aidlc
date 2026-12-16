@@ -46,6 +46,7 @@ EXCLUDED_DIRS = {
 
 IGNORED_LOCAL_FILES = {
     "PLAN.md",
+    "AGENTS.md",
     ".env",
     ".env.local",
 }
@@ -92,6 +93,8 @@ def _iter_repo_files(*, extensions: set[str] | None = None) -> list[Path]:
         if not path.is_file():
             continue
         rel = path.relative_to(REPO_ROOT)
+        if rel.parts and rel.parts[0] == "docs":
+            continue
         if any(part in EXCLUDED_DIRS for part in rel.parts):
             continue
         if rel.as_posix() in IGNORED_LOCAL_FILES or path.name in IGNORED_LOCAL_FILES:
@@ -388,13 +391,15 @@ def test_git_hygiene_ignored_files_not_tracked_or_staged() -> None:
     )
     status_lines = [line for line in status_proc.stdout.splitlines() if line.strip()]
 
-    forbidden_exact = {"PLAN.md", ".env", ".env.local"}
+    forbidden_exact = {"PLAN.md", "AGENTS.md", ".env", ".env.local"}
+    forbidden_prefixes = ("docs/",)
     forbidden_suffixes = (".png", ".jpg", ".jpeg", ".webp", ".har", ".pem")
 
     bad_tracked = [
         f
         for f in sorted(tracked_files)
         if Path(f).name in forbidden_exact
+        or f.startswith(forbidden_prefixes)
         or f.lower().endswith(forbidden_suffixes)
         or f.endswith(".json.key")
     ]
@@ -405,7 +410,9 @@ def test_git_hygiene_ignored_files_not_tracked_or_staged() -> None:
         index_code = line[0]
         path_str = line[3:].strip().split(" -> ")[-1]
         name = Path(path_str).name
-        if name in forbidden_exact:
+        if index_code == "D":
+            continue
+        if name in forbidden_exact or path_str.startswith(forbidden_prefixes):
             bad_status.append(line)
         elif index_code not in (" ", "?") and path_str.lower().endswith(forbidden_suffixes):
             bad_status.append(line)

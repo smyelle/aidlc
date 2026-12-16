@@ -1,5 +1,7 @@
-# Internal planning & local environment files (never push to external GitHub)
-PLAN.md
+# Internal planning, agent instructions & non-product documentation (never push to external GitHub)
+/PLAN.md
+/AGENTS.md
+/docs/
 .env
 .env.local
 .env.*.local
