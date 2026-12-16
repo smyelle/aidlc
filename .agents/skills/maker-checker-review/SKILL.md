@@ -2,7 +2,7 @@
 name: maker-checker-review
 description: >
   Run an independent Elephant-Goldfish zero-context Maker-Checker PR Review and
-  Security Reviewer pass on services/simpletelecom-buyflow before Cloud Run
+  Security Reviewer pass on simpletelecom-buyflow before Cloud Run
   deployment or Gate approval. Audits strictly against pinned .sdd/source_twins/,
   VDG testdata/output_golden.json fixtures, and git diff—never reusing the
   builder's conversation context. Trigger on: reviewing Buyflow changes prior to
@@ -20,7 +20,7 @@ Enforce strict **Elephant-Goldfish Maker-Checker separation** (4-Layer Secured A
 - **Goldfish (Zero-Context Reviewer Pass):** MUST execute in a **fresh, isolated subagent or clean review session** with **zero prior builder chat history** and zero builder self-reported summaries.
 - **Exclusive Goldfish Inputs (Only 3 Allowed Sources):**
   1. Pinned Markdown **Source Twins**: `.sdd/source_twins/intent.md`, `.sdd/source_twins/pricing_contract.md`, and `.sdd/source_twins/manifest.json` (verify SHA-256 pins first).
-  2. Committed **VDG Golden Fixtures**: `services/simpletelecom-buyflow/testdata/input_golden.json` and `output_golden.json` (plus `tests/test_vdg_golden.py`).
+  2. Committed **VDG Golden Fixtures**: `testdata/input_golden.json` and `testdata/output_golden.json` (plus `tests/test_vdg_golden.py`).
   3. Raw repository diff (`git diff main...HEAD` or staged diff) and live test execution output.
 
 ## Recommended GA/LTS Model Routing
@@ -31,10 +31,9 @@ Enforce strict **Elephant-Goldfish Maker-Checker separation** (4-Layer Secured A
 
 1. **VDG Golden Provenance Rule & Deterministic Offline Test Suite**
    ```bash
-   cd /Users/scottmyelle/dev/aidlc && \
-   PYTHONPATH="services/simpletelecom-buyflow" \
+   PYTHONPATH="." \
    AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)" \
-     .venv/bin/pytest --import-mode=importlib -v services/simpletelecom-buyflow/tests
+     pytest --import-mode=importlib -v tests/
    ```
    - Confirm **`test_vdg_golden.py` passes 100%**:
      - `.sdd/source_twins/manifest.json` SHA-256 pins match on-disk `intent.md` and `pricing_contract.md`.
@@ -44,14 +43,14 @@ Enforce strict **Elephant-Goldfish Maker-Checker separation** (4-Layer Secured A
    - Confirm full unit & adversarial suite (`test_buyflow.py`, `test_buyflow_adversarial.py`) passes 100%, including BigQuery `stage_events` contract alignment and toggleable verify-failure (`GET /api/verify/check`).
 
 2. **Security Reviewer Pass (4-Layer Secured Agentic SDLC Audit)**
-   - **L1 Local Harness (Step 0 Guardrails):** Confirm `tests/test_compliance.py` passes (`PLAN.md` and `.env` untracked, zero hardcoded secrets/NDA terms, 100% Apache-2.0 headers). Remember local hooks are guardrails, not a security sandbox.
+   - **L1 Local Harness (Step 0 Guardrails):** Confirm static security & license header checks pass (`.env` untracked, zero hardcoded secrets or unmasked PII, 100% Apache-2.0 headers). Remember local hooks are guardrails, not a security sandbox.
    - **L2 Web, DOM & CSP Audit:** Confirm ZERO `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, inline `<script>`, `<style>`, `on*=` attributes, or `style=` attributes in `buyflow/static/*`, plus strict `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
    - **L3 Runtime, Data & IAM Defense:** Confirm customer emails are masked before BigQuery `details_json`, BigQuery `SELECT` queries use `ScalarQueryParameter`, Cloud Run deploys with `--no-allow-unauthenticated` and `aidlc-buyflow-sa@aidlc-517320.iam.gserviceaccount.com`, and **Model Armor** (`aidlc-policy-guard`) gates all artifact publications.
    - **L4 Pre-Prod Red Teaming (AVDH):** Flag whether the change requires **AVDH** (Agentic Vulnerability Discovery Harness) autonomous exploit simulation prior to Stage `07 Release` (mandatory for `DEEP` track, `P0_HOTFIX`, or post-circuit-breaker releases).
 
 3. **Compliance & Official Naming Audit**
    - 100% `Copyright 2026 Google LLC` Apache-2.0 license headers on `.py`, `.sh`, `.sql`, `.js`, and `.ts` files.
-   - Zero deprecated models, zero legacy/banned product names, and 100% synthetic `SimpleTelecom` (`simpletelecom.com`) data.
+   - Zero deprecated models, zero legacy/banned product names, and zero unredacted subscriber PII.
 
 4. **Record Structured Goldfish Verdict & Stage 06 Config Handoff**
    - **On PASS:**

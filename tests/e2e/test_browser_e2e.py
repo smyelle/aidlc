@@ -356,11 +356,40 @@ def _assert_no_horizontal_overflow(page: Page, width: int = 390, height: int = 8
 # ---------------------------------------------------------------------------
 
 
+BANNED_DEFAULT_DOM_PHRASES = (
+    "MVP Readout",
+    "Q1 2027",
+    "Weeks 1",
+    "rollout plan",
+    "Proof Moment",
+    "AI-DLC Demo",
+    "Synthetic Reference",
+    "synthetic customer",
+    "synthetic demo",
+    "Simulate Verify",
+    "GEMINI_ENTERPRISE",
+)
+
+
+def _assert_clean_production_dom(page: Page, surface_name: str) -> None:
+    visible_text = page.evaluate("() => document.body.innerText")
+    for phrase in BANNED_DEFAULT_DOM_PHRASES:
+        assert phrase.lower() not in visible_text.lower(), (
+            f"{surface_name} default production view leaked fourth-wall phrase {phrase!r}"
+        )
+
+
 def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
     proxy_urls: dict[str, str],
 ) -> None:
-    """Verify <=33% viewport budget, 4 SVG visualizations, banner dismiss, table sort/filter, and drawer."""
+    """Verify <=33% viewport budget, clean default production UI, Security & Compliance modal, 4 SVGs, sort/filter, and presenter popover."""
     tower_url = proxy_urls["control_tower"]
+
+    httpx.post(
+        f"{tower_url}/api/demo/hard-reset",
+        json={"confirm": "HARD_RESET"},
+        timeout=25.0,
+    ).raise_for_status()
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME_EXECUTABLE, headless=True)
@@ -380,7 +409,19 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
                 "IAP: admin@scottmyelle.altostrat.com", timeout=10000
             )
 
-            # Execute clean-slate Hard Reset via UI modal so we start with exact 4 workflows
+            # Assert Default Production Mode hides presenter controls & contains zero fourth-wall copy
+            popover_display = page.evaluate(
+                "() => window.getComputedStyle(document.getElementById('presenter-controls-popover')).display"
+            )
+            assert popover_display == "none", (
+                f"Expected presenter-controls-popover hidden by default, got {popover_display}"
+            )
+            _assert_clean_production_dom(page, "Control Tower")
+            expect(page.locator("#workflows-tbody")).to_contain_text("Gemini for business")
+
+            # Open discreet presenter popover to verify UI Hard Reset & banner dismiss
+            page.get_by_test_id("toggle-presenter-menu-btn").click()
+            expect(page.get_by_test_id("presenter-controls-popover")).to_be_visible()
             page.get_by_test_id("open-hard-reset-btn").click()
             expect(page.get_by_test_id("hard-reset-modal")).to_be_visible()
             page.get_by_test_id("hard-reset-confirm-input").fill("HARD_RESET")
@@ -388,6 +429,7 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
             expect(page.get_by_test_id("action-banner")).to_contain_text(
                 "Hard Reset", timeout=30000
             )
+            page.get_by_test_id("toggle-presenter-menu-btn").click()
 
             # Assert x Dismiss hides banner cleanly (computed display === 'none')
             page.get_by_test_id("action-banner-dismiss").click()
@@ -440,18 +482,24 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
 
             _maybe_screenshot(page, "v3_control_tower_fleet.png")
 
-            # Verify Proof Moment 5 Executive Readout Modal (L1-L4 Security, VDG Goldens & Q1 2027 MVP)
-            page.get_by_test_id("open-mvp-readout-btn").click()
-            expect(page.get_by_test_id("mvp-readout-modal")).to_be_visible()
-            expect(page.get_by_test_id("mvp-security-layers-grid")).to_contain_text(
+            # Verify Live Security & Compliance Inspector Modal (zero MVP / rollout plan copy)
+            page.get_by_test_id("open-security-compliance-btn").click()
+            expect(page.get_by_test_id("security-compliance-modal")).to_be_visible()
+            expect(page.get_by_test_id("security-layers-grid")).to_contain_text(
                 "Cloud Run IAP (--iap + Signed ES256 JWT)"
             )
-            expect(page.get_by_test_id("mvp-vdg-summary")).to_contain_text(
+            expect(page.get_by_test_id("vdg-compliance-summary")).to_contain_text(
                 "15 / 15 Pricing Vectors Pinned"
             )
-            expect(page.get_by_test_id("mvp-weeks-grid")).to_contain_text("Weeks 7")
-            _maybe_screenshot(page, "v3_mvp_readout_modal.png")
-            page.get_by_test_id("close-mvp-readout-btn").click()
+            expect(page.get_by_test_id("policy-enforcement-grid")).to_contain_text(
+                "Edge Identity & Zero-Trust Ingress"
+            )
+            expect(page.get_by_test_id("policy-enforcement-grid")).to_contain_text(
+                "Immutable BigQuery Governance Ledger"
+            )
+            _assert_clean_production_dom(page, "Control Tower Security Modal")
+            _maybe_screenshot(page, "v3_security_compliance_modal.png")
+            page.get_by_test_id("close-security-compliance-btn").click()
 
             # Assert 4 canonical rows in newest-first order
             rows = page.locator("tr.workflow-row")
@@ -517,7 +565,9 @@ def test_control_tower_v3_viewport_svg_sorting_and_drawer_e2e(
             )
             page.get_by_test_id("close-fleet-drawer-btn").click()
 
-            # Offline Demo Fallback switch isolation check
+            # Offline Fallback switch isolation check via presenter popover
+            page.get_by_test_id("toggle-presenter-menu-btn").click()
+            expect(page.get_by_test_id("presenter-controls-popover")).to_be_visible()
             offline_toggle = page.get_by_test_id("offline-toggle")
             offline_toggle.check()
             expect(page.get_by_test_id("sse-status-badge")).to_have_text(
@@ -646,6 +696,16 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                     tower_page.get_by_test_id(f"stage-acc-body-{wf_id}-{sk}")
                 ).to_be_visible(timeout=10000)
 
+            # Assert SRE GameDay drill boxes are collapsed by default in production mode
+            assert (
+                tower_page.get_by_test_id(f"sre-drill-verify-{wf_id}").evaluate("el => el.open")
+                is False
+            )
+            assert (
+                tower_page.get_by_test_id(f"sre-drill-p0-{wf_id}").evaluate("el => el.open")
+                is False
+            )
+
             # Confirm Stage 02 Define displays the viewable Markdown PRD & SHA-256
             expect(
                 tower_page.get_by_test_id(f"stage-acc-body-{wf_id}-02_DEFINE")
@@ -739,6 +799,14 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                 f"{wf_id} · CHG-2026-4410", timeout=25000
             )
 
+            # Enable Presenter Mode (Shift+D) -> opens presenter popover & expands SRE drill boxes
+            tower_page.keyboard.press("Shift+D")
+            expect(tower_page.get_by_test_id("presenter-controls-popover")).to_be_visible()
+            assert (
+                tower_page.get_by_test_id(f"sre-drill-p0-{wf_id}").evaluate("el => el.open")
+                is True
+            )
+
             # Verify non-destructive Seed Fleet preserves our custom WF-* row!
             tower_page.get_by_test_id("seed-fleet-btn").click()
             expect(tower_page.get_by_test_id("action-banner")).to_contain_text(
@@ -746,7 +814,7 @@ def test_multi_persona_four_surface_live_streaming_e2e(
             )
             expect(new_row).to_be_visible()
 
-            # --- PERSONA 4: Customer Checkout on Buyflow Tab 2 -> Live Stage 09 Stream in Tab 1 ---
+            # --- PERSONA 4: Customer Checkout on Buyflow Tab 2 (Default Retail -> Presenter Mode) ---
             buyflow_page = context.new_page()
             diag_bf = _attach_page_monitors(buyflow_page)
             try:
@@ -755,6 +823,19 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                     wait_until="domcontentloaded",
                     timeout=30000,
                 )
+                # Default retail view hides presenter drawer and shows zero internal/demo strings
+                bf_drawer_display = buyflow_page.evaluate(
+                    "() => window.getComputedStyle(document.getElementById('buyflow-presenter-drawer')).display"
+                )
+                assert bf_drawer_display == "none", (
+                    f"Expected buyflow-presenter-drawer hidden by default, got {bf_drawer_display}"
+                )
+                _assert_clean_production_dom(buyflow_page, "SimpleTelecom Buyflow")
+                expect(buyflow_page.get_by_test_id("plan-inclusions-card")).to_be_visible()
+
+                # Open ?presenter=1 / Release & QA Diagnostics drawer to exercise QA prefill & health probe
+                buyflow_page.get_by_test_id("toggle-buyflow-presenter-btn").click()
+                expect(buyflow_page.get_by_test_id("buyflow-presenter-drawer")).to_be_visible()
                 expect(
                     buyflow_page.get_by_test_id("governed-release-badge")
                 ).to_contain_text(wf_id, timeout=15000)
@@ -774,7 +855,7 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                     buyflow_page.get_by_test_id("quote-term-footnote")
                 ).to_contain_text("18-mo promo lock")
 
-                # Exercise in-UI Simulate Verify Fail -> Restore Verify PASS toggle
+                # Exercise QA health probe toggle -> Restore Verify PASS
                 buyflow_page.get_by_test_id("toggle-verify-fail-btn").click()
                 expect(buyflow_page.get_by_test_id("verify-health-badge")).to_have_text(
                     "Verify: FAIL", timeout=10000
@@ -793,11 +874,11 @@ def test_multi_persona_four_surface_live_streaming_e2e(
                     "$74.99", timeout=15000
                 )
 
-                _maybe_screenshot(buyflow_page, "v3_buyflow_governed_release.png")
-
-                # Exercise 1-click synthetic customer prefill
+                # Exercise 1-click QA customer profile prefill then close drawer for clean retail screenshot
                 buyflow_page.get_by_test_id("prefill-alex-btn").click()
                 assert buyflow_page.get_by_test_id("customer-name").input_value() == "Alex Rivera"
+                buyflow_page.get_by_test_id("close-buyflow-presenter-btn").click()
+                _maybe_screenshot(buyflow_page, "v3_buyflow_governed_release.png")
                 buyflow_page.get_by_test_id("submit-checkout-btn").click()
                 expect(buyflow_page.get_by_test_id("order-confirmation")).to_be_visible(
                     timeout=20000
@@ -864,6 +945,18 @@ def test_buyflow_browser_e2e(proxy_urls: dict[str, str]) -> None:
 
         try:
             page.goto(buyflow_url, wait_until="domcontentloaded", timeout=30000)
+            _assert_clean_production_dom(page, "SimpleTelecom Buyflow Baseline")
+            expect(page.get_by_test_id("plan-inclusions-card")).to_be_visible()
+            assert (
+                page.evaluate(
+                    "() => window.getComputedStyle(document.getElementById('buyflow-presenter-drawer')).display"
+                )
+                == "none"
+            )
+
+            # Verify ?presenter=1 query param auto-opens QA drawer with release badges
+            page.goto(f"{buyflow_url}/?presenter=1", wait_until="domcontentloaded", timeout=30000)
+            expect(page.get_by_test_id("buyflow-presenter-drawer")).to_be_visible()
             expect(page.get_by_test_id("buyflow-version-badge")).to_have_text(
                 "Buyflow v2", timeout=15000
             )
@@ -873,6 +966,7 @@ def test_buyflow_browser_e2e(proxy_urls: dict[str, str]) -> None:
             expect(page.get_by_test_id("governed-release-badge")).to_contain_text(
                 "P1-BUYFLOW-001", timeout=15000
             )
+            page.get_by_test_id("close-buyflow-presenter-btn").click()
 
             page.get_by_test_id("plan-card-fiber-1000").click()
             page.get_by_test_id("bundle-mobile-card").click()

@@ -20,7 +20,7 @@ import hmac
 import logging
 import os
 from collections.abc import AsyncIterator
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -51,31 +51,108 @@ SECURITY_HEADERS: dict[str, str] = {
 }
 
 # ---------------------------------------------------------------------------
-# FastMCP Server Definition (All 6 Shared AI-DLC Tools)
+# FastMCP Server Definition (All 9 Shared AI-DLC Tools + Conversational Playbook)
 # ---------------------------------------------------------------------------
+
+CONVERSATIONAL_MCP_INSTRUCTIONS = (
+    "Shared AI-DLC Stage 00 Context Steward MCP Server connecting Gemini for business, "
+    "Google Antigravity, and Stage 00 Control Tower over Cloud Storage, Firestore, "
+    "BigQuery telemetry, Pub/Sub, and Model Armor.\n\n"
+    "CONVERSATIONAL BUSINESS USER PLAYBOOK (NO TECHNICAL SYNTAX REQUIRED FROM USER):\n"
+    "1. Minimum Info & Friendly Intake: Creating a new SimpleTelecom Buyflow workflow via "
+    "`create_workflow_instance` only requires `title` (the promo or Buyflow goal) and "
+    "`originator_name` (the requester's name). Optional defaults apply automatically if omitted: "
+    "`originator_role='Product Manager'`, `track='STANDARD'` ('FAST' | 'STANDARD' | 'DEEP'), "
+    "`promo_discount_usd=25.0`, `promo_term_months=24`, `actor_surface='GEMINI_ENTERPRISE'`. "
+    "If a user casually says 'Help me create a new Buyflow workflow' without giving their name "
+    "or promo details, briefly ask in plain English for (a) their name, (b) monthly promo discount "
+    "& lock months (or confirm the -$25/mo 24-month default), and (c) delivery track (Fast, "
+    "Standard [default], or Deep). Once known, execute immediately without asking for tool names, "
+    "stage enums, or gate codes.\n"
+    "2. End-to-End Buyflow Origination & Stage 02 PRD Flow: When a business user asks in plain "
+    "English to launch/start a Buyflow promo workflow and write/publish the PRD (or send it to "
+    "Control Tower for review):\n"
+    "   a) Call `create_workflow_instance` (`actor_surface='GEMINI_ENTERPRISE'`) and capture the "
+    "returned `play_id` (`WF-YYYYMMDD-NNN`) and `seeded_stage01_docs` "
+    "(`['q4_funnel_dropoff', 'autopay_commercial_brief', 'buyflow_a11y_ux_audit']`).\n"
+    "   b) Call `get_latest_artifact` for that `play_id` with each of `'q4_funnel_dropoff'`, "
+    "`'autopay_commercial_brief'`, and `'buyflow_a11y_ux_audit'` to ground all Q4 funnel metrics "
+    "(38.0% Step 3 drop-off, 11.5% 5G attach, 42.0% Auto-Pay) and SimpleTelecom SKU prices "
+    "(fiber-300 $49.99, fiber-500 $69.99, fiber-1000 $89.99, Unlimited 5G $35.00, -$10.00 "
+    "Auto-Pay + Bundle bonus = -promo_discount_usd/mo locked for promo_term_months months).\n"
+    "   c) Synthesize a complete Markdown PRD and call `publish_artifact` with `play_id=play_id`, "
+    "`stage='02_DEFINE'`, `artifact_type='prd'`, `author_role=originator_role`, "
+    "`actor_surface='GEMINI_ENTERPRISE'`, `agent_name='Spec Writer'`.\n"
+    "   d) Call `request_gate_approval` with `play_id=play_id`, `gate_code='P1.3'`, "
+    "`blast_radius='MEDIUM'`, `owner_role='PRODUCT_LEAD'` to queue commercial review live in "
+    "Stage 00 Control Tower, then summarize the workflow ID, Cloud Storage URI, SHA-256 digest, "
+    "Model Armor policy result ('Model Armor Policy Check: Passed'), and Commercial Review Gate "
+    "P1.3 status in clean business language.\n"
+    "3. Stage 08 Commercialize Launch Brief Flow: When a user asks in plain English to draft or "
+    "publish the Go-To-Market / Retail & Customer Care brief (if no `play_id` is stated, call "
+    "`list_workflow_instances(limit=5)` first to pick the newest workflow): call "
+    "`get_latest_artifact(play_id=play_id, artifact_type='prd')` to verify SHA-256 integrity, "
+    "then call `publish_artifact` with `stage='08_COMMERCIALIZE'`, `artifact_type='gtm_brief'`, "
+    "`author_role='Commercialize Lead'`, `actor_surface='GEMINI_ENTERPRISE'`, "
+    "`agent_name='Offer Modeler'`.\n"
+    "4. Production-Authentic Stakeholder Communication: Always address stakeholders in natural "
+    "enterprise product, commercial, and governance terminology ('Stage 02 Define', 'Stage 08 "
+    "Commercialize', 'Commercial Review Gate P1.3', 'Stage 00 Control Tower', 'Gemini for "
+    "business', 'Google Antigravity', 'Model Armor Policy Check: Passed'). Never echo raw "
+    "internal enum tokens (such as 'GEMINI_ENTERPRISE', '02_DEFINE', or '08_COMMERCIALIZE') or "
+    "meta-demo labels ('Demo 1/2/3', 'Play 1 Anchor', 'synthetic') in user-facing prose unless "
+    "the user explicitly asks for raw JSON payloads."
+)
 
 mcp = FastMCP(
     name="aidlc-mcp-server",
-    instructions=(
-        "Shared AI-DLC Stage 00 MCP Server connecting Gemini for business, "
-        "Google Antigravity, and Stage 00 Control Tower over GCS Context Steward, "
-        "Firestore, BigQuery telemetry, Pub/Sub, and Model Armor."
-    ),
+    instructions=CONVERSATIONAL_MCP_INSTRUCTIONS,
     version="1.0.0",
 )
 
 
 @mcp.tool()
 def publish_artifact(
-    play_id: str,
-    stage: str,
-    artifact_type: str,
-    markdown_content: str,
-    author_role: str,
-    actor_surface: str = "GEMINI_ENTERPRISE",
-    agent_name: str = "Spec Writer",
+    play_id: Annotated[
+        str,
+        Field(description="Workflow ID (e.g. 'WF-20261216-001' or 'P1-BUYFLOW-001')."),
+    ],
+    stage: Annotated[
+        str,
+        Field(
+            description=(
+                "Canonical SDLC stage: use '02_DEFINE' for PRDs/product plans and "
+                "'08_COMMERCIALIZE' for Go-To-Market / Retail & Care enablement briefs."
+            )
+        ),
+    ],
+    artifact_type: Annotated[
+        str,
+        Field(
+            description=(
+                "Canonical artifact slug: use 'prd' for Stage 02 PRDs and 'gtm_brief' for "
+                "Stage 08 Go-To-Market / Retail & Care briefs."
+            )
+        ),
+    ],
+    markdown_content: Annotated[
+        str,
+        Field(description="Full Markdown document body (screened by Model Armor before GCS storage)."),
+    ],
+    author_role: Annotated[
+        str,
+        Field(description="Business or engineering role (e.g. 'Product Manager', 'Commercialize Lead')."),
+    ],
+    actor_surface: Annotated[
+        str,
+        Field(description="Originating surface ('GEMINI_ENTERPRISE', 'ANTIGRAVITY', or 'CONTROL_TOWER')."),
+    ] = "GEMINI_ENTERPRISE",
+    agent_name: Annotated[
+        str,
+        Field(description="Agent role ('Spec Writer' for Stage 02 PRDs; 'Offer Modeler' for Stage 08 GTM)."),
+    ] = "Spec Writer",
 ) -> dict[str, Any]:
-    """Scan Markdown via Model Armor, upload to versioned GCS, and emit telemetry."""
+    """Scan Markdown via Model Armor, seal in versioned GCS (use stage='02_DEFINE', artifact_type='prd' for PRDs; stage='08_COMMERCIALIZE', artifact_type='gtm_brief' for GTM briefs), and stream live to Control Tower."""
     return tools.publish_artifact(
         play_id=play_id,
         stage=stage,
@@ -88,20 +165,53 @@ def publish_artifact(
 
 
 @mcp.tool()
-def get_latest_artifact(play_id: str, artifact_type: str) -> dict[str, Any]:
-    """Fetch canonical Markdown artifact from GCS Context Steward and verify SHA-256."""
+def get_latest_artifact(
+    play_id: Annotated[
+        str,
+        Field(description="Workflow ID (e.g. 'WF-20261216-001' or 'P1-BUYFLOW-001')."),
+    ],
+    artifact_type: Annotated[
+        str,
+        Field(
+            description=(
+                "Artifact slug to fetch and SHA-256-verify: Stage 01 SimpleTelecom research docs "
+                "are 'q4_funnel_dropoff', 'autopay_commercial_brief', and 'buyflow_a11y_ux_audit'; "
+                "Stage 02 PRD is 'prd'; Stage 08 brief is 'gtm_brief'."
+            )
+        ),
+    ],
+) -> dict[str, Any]:
+    """Fetch a Markdown artifact from GCS Context Steward (such as 'q4_funnel_dropoff', 'autopay_commercial_brief', 'buyflow_a11y_ux_audit', 'prd', or 'gtm_brief') and verify SHA-256."""
     return tools.get_latest_artifact(play_id=play_id, artifact_type=artifact_type)
 
 
 @mcp.tool()
 def request_gate_approval(
-    play_id: str,
-    gate_code: str,
-    blast_radius: str,
-    summary: str,
-    owner_role: str = "",
+    play_id: Annotated[str, Field(description="Workflow ID (e.g. 'WF-20261216-001').")],
+    gate_code: Annotated[
+        str,
+        Field(
+            description=(
+                "Governance gate code: use 'P1.3' (MEDIUM) for Stage 02 PRD commercial review, "
+                "'P1.5' (LOW auto-pass) for Stage 03 UX/A11y, or 'P1.6' (HIGH split dual-lock) "
+                "for Stage 04 Architect."
+            )
+        ),
+    ],
+    blast_radius: Annotated[
+        str,
+        Field(description="Risk tier: 'LOW' (Tier 1 auto-pass), 'MEDIUM' (Tier 2 SLA, e.g. P1.3), or 'HIGH' (Tier 3 pause, e.g. P1.6)."),
+    ],
+    summary: Annotated[
+        str,
+        Field(description="Concise plain-English approval summary shown in Stage 00 Control Tower."),
+    ],
+    owner_role: Annotated[
+        str,
+        Field(description="Target approver role (e.g. 'PRODUCT_LEAD' for P1.3)."),
+    ] = "",
 ) -> dict[str, Any]:
-    """Request Tier 1 (LOW auto-pass), Tier 2 (MEDIUM SLA), or Tier 3 (HIGH pause) gate."""
+    """Open a governance gate in Control Tower (for Stage 02 PRD review, call with gate_code='P1.3', blast_radius='MEDIUM', owner_role='PRODUCT_LEAD')."""
     return tools.request_gate_approval(
         play_id=play_id,
         gate_code=gate_code,
@@ -113,11 +223,14 @@ def request_gate_approval(
 
 @mcp.tool()
 def approve_gate(
-    play_id: str,
-    gate_code: str,
-    approver_name: str,
-    decision: str,
-    notes: str = "",
+    play_id: Annotated[str, Field(description="Workflow ID.")],
+    gate_code: Annotated[
+        str,
+        Field(description="Gate code to decide ('P1.3', 'P1.6_PM', 'P1.6_ARCH', 'P1.9', or 'P1.CB')."),
+    ],
+    approver_name: Annotated[str, Field(description="Named human approver (e.g. 'Maya Chen, Product Lead').")],
+    decision: Annotated[str, Field(description="'APPROVED' or 'REJECTED'.")],
+    notes: Annotated[str, Field(description="Optional approval/rejection rationale.")] = "",
 ) -> dict[str, Any]:
     """Approve or reject a governance gate with split dual sign-off enforcement."""
     return tools.approve_gate(
@@ -131,13 +244,13 @@ def approve_gate(
 
 @mcp.tool()
 def evaluate_and_promote_agent(
-    agent_name: str,
-    shadow_score: float,
-    human_baseline_match: float,
-    stage: str = "05_BUILD",
-    rework_required: bool = False,
-    policy_violation: bool = False,
-    exec_approver: str = "",
+    agent_name: Annotated[str, Field(description="Agent name (e.g. 'Spec Writer', 'Offer Modeler').")],
+    shadow_score: Annotated[float, Field(description="Rubric score in [0.0, 100.0].")],
+    human_baseline_match: Annotated[float, Field(description="Human agreement percentage in [0.0, 100.0].")],
+    stage: Annotated[str, Field(description="SDLC stage key (default '05_BUILD').")] = "05_BUILD",
+    rework_required: Annotated[bool, Field(description="Whether human rework was required.")] = False,
+    policy_violation: Annotated[bool, Field(description="Whether a Model Armor or policy violation occurred.")] = False,
+    exec_approver: Annotated[str, Field(description="Named executive approver required for ASSIST -> ACT.")] = "",
 ) -> dict[str, Any]:
     """Record an eval run and enforce SHADOW -> ASSIST -> ACT promotion thresholds."""
     return tools.evaluate_and_promote_agent(
@@ -153,10 +266,10 @@ def evaluate_and_promote_agent(
 
 @mcp.tool()
 def trigger_backloop_or_p0(
-    play_id: str,
-    mode: str,
-    reason: str,
-    spawn_child_workflow: bool = False,
+    play_id: Annotated[str, Field(description="Workflow ID.")],
+    mode: Annotated[str, Field(description="'VERIFY_FAIL' (2-retry circuit breaker) or 'P0_HOTFIX' (emergency fast-track).")],
+    reason: Annotated[str, Field(description="Plain-English failure or Guardrail Watch breach reason.")],
+    spawn_child_workflow: Annotated[bool, Field(description="If true on P0_HOTFIX, mints a linked child WF-* row.")] = False,
 ) -> dict[str, Any]:
     """Trigger Verify->Build 2-retry circuit breaker or Guardrail Watch P0 Hotfix."""
     return tools.trigger_backloop_or_p0(
@@ -169,18 +282,57 @@ def trigger_backloop_or_p0(
 
 @mcp.tool()
 def create_workflow_instance(
-    title: str,
-    originator_name: str,
-    originator_role: str = "Product Manager",
-    actor_surface: str = "GEMINI_ENTERPRISE",
-    track: str = "STANDARD",
-    intake_id: str = "",
-    promo_discount_usd: float = 25.0,
-    promo_term_months: int = 24,
-    parent_play_id: str = "",
-    play_id: str = "",
+    title: Annotated[
+        str,
+        Field(
+            description=(
+                "Required business initiative title (e.g. 'SimpleTelecom Q1 $30 Fiber + 5G Loyalty Auto-Pay Promo')."
+            )
+        ),
+    ],
+    originator_name: Annotated[
+        str,
+        Field(
+            description=(
+                "Required stakeholder name originating the workflow (e.g. 'Maya Chen'). "
+                "If the user did not state their name, ask them before calling."
+            )
+        ),
+    ],
+    originator_role: Annotated[
+        str,
+        Field(description="Stakeholder role (defaults to 'Product Manager')."),
+    ] = "Product Manager",
+    actor_surface: Annotated[
+        str,
+        Field(description="Originating surface (defaults to 'GEMINI_ENTERPRISE')."),
+    ] = "GEMINI_ENTERPRISE",
+    track: Annotated[
+        str,
+        Field(description="Risk-sized delivery track: 'FAST' (0 pauses), 'STANDARD' (default, 1 pause), or 'DEEP' (3 pauses)."),
+    ] = "STANDARD",
+    intake_id: Annotated[
+        str,
+        Field(description="Optional intake ticket ID (auto-generated as INT-WF-* if omitted)."),
+    ] = "",
+    promo_discount_usd: Annotated[
+        float,
+        Field(description="Total monthly Fiber + 5G Auto-Pay bundle discount in USD (defaults to 25.0; e.g. 30.0 for -$30/mo)."),
+    ] = 25.0,
+    promo_term_months: Annotated[
+        int,
+        Field(description="Promotional price-lock duration in months (defaults to 24; e.g. 18 for 18 months)."),
+    ] = 24,
+    parent_play_id: Annotated[
+        str,
+        Field(description="Optional parent workflow ID when spawning a linked child workflow."),
+    ] = "",
+    play_id: Annotated[
+        str,
+        Field(description="Leave empty so the server mints a unique sequential WF-YYYYMMDD-NNN ID."),
+    ] = "",
 ) -> dict[str, Any]:
-    """Create a persistent AI-DLC workflow instance with unique WF-YYYYMMDD-NNN ID."""
+    """Originate a new persistent Buyflow workflow (only `title` and `originator_name` are required; auto-seeds Stage 01 SimpleTelecom research docs `q4_funnel_dropoff`, `autopay_commercial_brief`, `buyflow_a11y_ux_audit` and track gates, and streams live to Control Tower). When asked to also draft the PRD, follow with `get_latest_artifact` x3 -> `publish_artifact(stage='02_DEFINE', artifact_type='prd')` -> `request_gate_approval(gate_code='P1.3', blast_radius='MEDIUM')`."""
     return tools.create_workflow_instance(
         title=title,
         originator_name=originator_name,
@@ -197,10 +349,16 @@ def create_workflow_instance(
 
 @mcp.tool()
 def list_workflow_instances(
-    status_filter: str = "",
-    limit: int = 25,
+    status_filter: Annotated[
+        str,
+        Field(description="Optional status filter ('ACTIVE', 'PAUSED_GATE', 'HALTED_GATE', 'COMPLETED', or '' for all)."),
+    ] = "",
+    limit: Annotated[
+        int,
+        Field(description="Maximum rows to return newest-first (1..200, default 25)."),
+    ] = 25,
 ) -> dict[str, Any]:
-    """List persistent workflow instances ordered newest-first."""
+    """List persistent workflow instances ordered newest-first (use to look up the latest WF-* ID when a user says 'our latest workflow')."""
     return tools.list_workflow_instances(
         status_filter=status_filter,
         limit=limit,
@@ -209,13 +367,13 @@ def list_workflow_instances(
 
 @mcp.tool()
 def update_stage_config(
-    play_id: str,
-    stage: str,
-    actor_name: str,
-    actor_role: str = "Governance Steward",
-    actor_surface: str = "CONTROL_TOWER",
-    config_updates: dict[str, Any] | None = None,
-    status_override: str = "",
+    play_id: Annotated[str, Field(description="Workflow ID.")],
+    stage: Annotated[str, Field(description="Stage key or name (e.g. '02_DEFINE', '05_BUILD', '08_COMMERCIALIZE').")],
+    actor_name: Annotated[str, Field(description="Stakeholder updating the stage.")],
+    actor_role: Annotated[str, Field(description="Stakeholder role.")] = "Governance Steward",
+    actor_surface: Annotated[str, Field(description="'GEMINI_ENTERPRISE', 'ANTIGRAVITY', or 'CONTROL_TOWER'.")] = "CONTROL_TOWER",
+    config_updates: Annotated[dict[str, Any] | None, Field(description="Key-value stage parameters to merge.")] = None,
+    status_override: Annotated[str, Field(description="Optional stage status ('IN_PROGRESS', 'COMPLETED', etc.).")] = "",
 ) -> dict[str, Any]:
     """Validate and persist stakeholder stage configuration and emit live telemetry."""
     return tools.update_stage_config(

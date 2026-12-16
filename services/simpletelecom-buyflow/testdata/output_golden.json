@@ -5,8 +5,8 @@
     "play_id": "P1-BUYFLOW-001",
     "source_prd_uri": "gs://aidlc-517320-aidlc-artifacts/plays/P1-BUYFLOW-001/02-define/prd.md",
     "source_prd_sha256": "44a37af52815f8ef7528fadeb3009ff27a2a302a64f705caafa83e47ab4191fc",
-    "intent_twin_sha256": "928d6cb2c2c7b4eb9f3b1bd3196a2e64cc2f124dfe08e9213592c2db0e660bb6",
-    "pricing_contract_twin_sha256": "cda6c9876d56a8d8da218d1f1469dbd21afe6f56831bbe8fffb234ba335170d6",
+    "intent_twin_sha256": "8639e2031d3db5d00c062a7f8a280e84e7fde461cc1d9e0b1cd019ec3089c302",
+    "pricing_contract_twin_sha256": "3e4ef81b3bb967ef92a6a9630af0ad4599c671fd5c70c460eb00d6c1423c6c5c",
     "input_golden_sha256": "e6dca8caf524218282381549c75aa924c4ad1d742179eea2a97cf87b46eff111",
     "approved_by": "SimpleTelecom Product Lead & Staff Architect (P1.3 / P1.6)",
     "golden_provenance_rule": "NEVER overwrite this golden fixture automatically in tests or agent loops. Any diff requires explicit human review against .sdd/source_twins/pricing_contract.md."

@@ -1493,6 +1493,91 @@ def test_control_tower_iap_es256_jwt_verification_and_fail_closed(
     assert me["auth_mode"] == "iap_jwt"
 
 
+def test_stage02_gate_rejection_marks_stage_blocked_and_reopen_recovers(
+    client: TestClient,
+) -> None:
+    """Control Tower fleet + detail views report BLOCKED (never COMPLETED) when P1.3 is REJECTED."""
+    wf_res = client.post(
+        "/api/workflows",
+        json={
+            "title": "Stage 02 Rejection Consistency Check",
+            "originator_name": "Maya Chen",
+            "originator_role": "Product Manager",
+            "track": "STANDARD",
+            "promo_discount_usd": 30.0,
+            "promo_term_months": 18,
+        },
+    )
+    assert wf_res.status_code == 200
+    wf_id = wf_res.json()["play_id"]
+
+    # Reject P1.3 -> parent is HALTED_GATE and 02_DEFINE is BLOCKED in both fleet & detail
+    rej = client.post(
+        "/api/gates/decide",
+        json={
+            "play_id": wf_id,
+            "gate_code": "P1.3",
+            "approver_name": "Maya Chen (Product Lead)",
+            "decision": "REJECTED",
+            "notes": "Adjust 18m subsidy cap",
+        },
+    )
+    assert rej.status_code == 200
+    assert rej.json()["play_status"] == "HALTED_GATE"
+
+    detail = client.get(f"/api/workflows/{wf_id}").json()
+    assert detail["play"]["status"] == "HALTED_GATE"
+    assert detail["play"]["stage_statuses"]["02_DEFINE"] == "BLOCKED"
+    s02 = next(s for s in detail["stages"] if s["key"] == "02_DEFINE")
+    assert s02["status"] == "BLOCKED"
+
+    # Re-open P1.3 -> workflow recovers to ACTIVE and 02_DEFINE becomes IN_PROGRESS
+    reopen = client.post(
+        "/api/gates/request",
+        json={
+            "play_id": wf_id,
+            "gate_code": "P1.3",
+            "blast_radius": "MEDIUM",
+            "owner_role": "PRODUCT_LEAD",
+            "summary": "Re-open P1.3 after PRD revision",
+        },
+    )
+    assert reopen.status_code == 200
+    detail2 = client.get(f"/api/workflows/{wf_id}").json()
+    assert detail2["play"]["status"] == "ACTIVE"
+    s02_reopened = next(s for s in detail2["stages"] if s["key"] == "02_DEFINE")
+    assert s02_reopened["status"] == "IN_PROGRESS"
+
+    # Approve P1.3 -> 02_DEFINE transitions to COMPLETED
+    client.post(
+        "/api/gates/decide",
+        json={
+            "play_id": wf_id,
+            "gate_code": "P1.3",
+            "approver_name": "Maya Chen (Product Lead)",
+            "decision": "APPROVED",
+            "notes": "Approved",
+        },
+    )
+    detail3 = client.get(f"/api/workflows/{wf_id}").json()
+    s02_done = next(s for s in detail3["stages"] if s["key"] == "02_DEFINE")
+    assert s02_done["status"] == "COMPLETED"
+
+
+def test_control_tower_production_authenticity_ui_contract(client: TestClient) -> None:
+    resp = client.get("/")
+    assert resp.status_code == 200
+    html = resp.text
+    assert 'data-testid="open-security-compliance-btn"' in html
+    assert 'data-testid="security-compliance-modal"' in html
+    assert 'data-testid="policy-enforcement-grid"' in html
+    assert 'data-testid="toggle-presenter-menu-btn"' in html
+    assert 'data-testid="presenter-controls-popover"' in html
+    for banned in ("MVP Readout", "Q1 2027", "Weeks 1", "rollout plan", "Proof Moment", "Quick Demo"):
+        assert banned not in html
+
+
+
 
 
 

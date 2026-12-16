@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "aidlc-context-steward": {
+      "command": "python3",
+      "args": [
+        ".agents/plugins/aidlc-context-steward/scripts/mcp_oidc_bridge.py"
+      ],
+      "env": {
+        "MCP_SERVER_URL": "https://aidlc-mcp-server-1076501109559.us-central1.run.app/mcp"
+      }
+    }
+  }
+}

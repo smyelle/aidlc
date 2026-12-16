@@ -41,7 +41,11 @@ from buyflow.pricing import BUNDLE_PROMO_ELIGIBILITY_COPY, calculate_quote
 
 BUYFLOW_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = BUYFLOW_ROOT.parent.parent
-TWINS_DIR = REPO_ROOT / ".sdd" / "source_twins"
+TWINS_DIR = (
+    BUYFLOW_ROOT / ".sdd" / "source_twins"
+    if (BUYFLOW_ROOT / ".sdd" / "source_twins").is_dir()
+    else REPO_ROOT / ".sdd" / "source_twins"
+)
 TESTDATA_DIR = BUYFLOW_ROOT / "testdata"
 
 

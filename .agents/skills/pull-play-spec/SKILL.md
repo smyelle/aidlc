@@ -40,7 +40,7 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
      - `.sdd/source_twins/intent.md` (Play 1 business objective, funnel KPIs, Guardrail Watch thresholds)
      - `.sdd/source_twins/pricing_contract.md` (exact SKU catalog, stacking discounts, verbatim eligibility copy, 12-row truth table)
      - `.sdd/source_twins/manifest.json` (exact `source_prd_sha256` plus SHA-256 digests of `intent.md` and `pricing_contract.md`)
-   - Extract verbatim requirements for `services/simpletelecom-buyflow`:
+   - Extract verbatim requirements for `simpletelecom-buyflow` (`buyflow/`):
      - Broadband tiers: `fiber-300` (`$49.99/mo`), `fiber-500` (`$69.99/mo`), `fiber-1000` (`$89.99/mo`)
      - Mobile add-on: `Unlimited 5G Mobile Line` (`$35.00/mo`)
      - Auto-Pay discount: `-$10.00/mo`
@@ -50,9 +50,9 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
 
 4. **Publish Stage Alignment & VDG Hand-Off (Live Control Tower v3 Stream)**
    - Call `update_stage_config(play_id=<resolved_play_id>, stage="05_BUILD", actor_name="Implementation Agent", actor_role="Staff Developer", actor_surface="ANTIGRAVITY", config_updates={"target_service": "simpletelecom-buyflow", "target_version": "v2", "source_twins_sha256": "<manifest_sha256>"}, status_override="IN_PROGRESS")` so Stage `05 Build` streams live inside the open workflow row in Control Tower v3 without page reload.
-   - Reference the exact `sha256`, `.sdd/source_twins/manifest.json` pins, and `services/simpletelecom-buyflow/testdata/output_golden.json` (VDG Golden Provenance Rule) before handing off to an isolated **Elephant-Goldfish** `maker-checker-review` pass.
+   - Reference the exact `sha256`, `.sdd/source_twins/manifest.json` pins, and `testdata/output_golden.json` (VDG Golden Provenance Rule) before handing off to an isolated **Elephant-Goldfish** `maker-checker-review` pass.
 
 ## Guardrails
-- Never mutate `services/simpletelecom-buyflow` before confirming `integrity_verified: true`.
-- Never copy customer NDA terms; accept only synthetic `SimpleTelecom` (`simpletelecom.com`) specifications.
+- Never mutate `buyflow/` before confirming `integrity_verified: true`.
+- Never include unredacted subscriber PII, payment card numbers, or credentials; accept only Model Armor-verified specifications from `Context Steward`.
 - Run local verification strictly with `AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)"`.

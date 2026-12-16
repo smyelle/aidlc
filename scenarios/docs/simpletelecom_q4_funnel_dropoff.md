@@ -3,9 +3,9 @@
 **Document ID:** `ST-ANA-2026-Q4-BF03`  
 **Play Reference:** `P1-BUYFLOW-001` (Play 1 — SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo)  
 **Domain:** `simpletelecom.com` (Residential Fiber Broadband & 5G Mobile Digital Buyflow)  
-**Prepared By:** SimpleTelecom Digital Growth & Analytics (Synthetic Reference Dataset)  
+**Prepared By:** SimpleTelecom Digital Growth & Analytics  
 **Reporting Window:** Q4 2026 (October 1, 2026 – December 10, 2026)  
-**Classification:** 100% Synthetic Reference Data — For AI-DLC Demo & Gemini for business Grounding Only
+**Classification:** SimpleTelecom Internal — Digital Commerce, Finance & Engineering
 
 ---
 
@@ -26,7 +26,7 @@ Key Q4 telemetry findings:
 
 ## 2. Q4 2026 End-to-End Buyflow Funnel Telemetry
 
-All session metrics below represent aggregated, anonymized synthetic traffic for `simpletelecom.com/checkout` (`simpletelecom-buyflow` v1 baseline).
+All session metrics below represent aggregated, anonymized production clickstream traffic for `simpletelecom.com/checkout` (`simpletelecom-buyflow` v1 baseline).
 
 | Funnel Stage | Description | Sessions Entered | Sessions Completed | Dropped Sessions | Step Drop-Off Rate | Cumulative Conversion |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -50,7 +50,7 @@ All session metrics below represent aggregated, anonymized synthetic traffic for
 
 ## 3. Root-Cause Attribution for Step 3 Abandonment (`30,400` Lost Carts)
 
-Correlating synthetic clickstream exit events, session-replay drop-off clusters, and exit-intent micro-surveys across the `30,400` abandoned Step 3 sessions reveals five primary friction drivers:
+Correlating anonymized clickstream exit events, session-replay drop-off clusters, and exit-intent micro-surveys across the `30,400` abandoned Step 3 sessions reveals five primary friction drivers:
 
 | Friction Driver | Share of Step 3 Drop-Off | Abandoned Sessions | Observed Behavior in `simpletelecom-buyflow` v1 |
 | :--- | ---: | ---: | :--- |

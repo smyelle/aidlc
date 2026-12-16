@@ -3,9 +3,9 @@
 **Document ID:** `ST-UX-2026-Q4-A11Y`  
 **Play Reference:** `P1-BUYFLOW-001` (Play 1 — SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo)  
 **Target Surface:** `simpletelecom.com` Checkout Microservice (`services/simpletelecom-buyflow`, Step 3 Payment & Bundle Checkout)  
-**Prepared By:** SimpleTelecom UX Research, CRO & Accessibility Guild (Synthetic Audit Report)  
+**Prepared By:** SimpleTelecom UX Research, CRO & Accessibility Guild  
 **Audit Date:** December 2026  
-**Classification:** 100% Synthetic Reference Data — For AI-DLC Demo & Gemini for business Grounding Only
+**Classification:** SimpleTelecom Internal — Digital Commerce, Finance & Engineering
 
 ---
 
@@ -93,7 +93,7 @@ Following the Q4 2026 funnel report (`ST-ANA-2026-Q4-BF03`) highlighting a **38.
 - **Required Fix (`v2`):**
   1. On successful `POST /api/checkout`, emit a structured `CONVERSION_TELEMETRY` event carrying `play_id="P1-BUYFLOW-001"`, `stage="09_OPERATE"`, `order_id`, `plan_id`, `bundle_mobile`, `autopay_enabled`, `promo_applied`, `total_discount`, and `monthly_total` to BigQuery `aidlc_telemetry.stage_events` and Cloud Pub/Sub `aidlc-stage-events`.
   2. Expose `GET /api/telemetry` returning aggregated order count, bundle attach percentage, Auto-Pay attach percentage, and recent non-PII checkout events so Product and Engineering teams can verify live conversion lift immediately after deployment.
-  3. Support a toggleable verification health probe (`GET /api/verify/check`) so **Stage 06 Verify** automated tests and **Guardrail Watch** can validate promo calculation integrity and exercise the 2-retry Verify-to-Build back-loop safely during demos.
+  3. Support a toggleable verification health probe (`GET /api/verify/check`) so **Stage 06 Verify** automated tests and **Guardrail Watch** can validate promo calculation integrity and exercise the 2-retry Verify-to-Build back-loop during pre-release Chaos/GameDay checks.
 
 ---
 

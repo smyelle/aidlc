@@ -98,13 +98,35 @@
     "06_VERIFY": ["P1.CB"],
   };
 
+  const SURFACE_DISPLAY_LABELS = {
+    GEMINI_ENTERPRISE: "Gemini for business",
+    ANTIGRAVITY: "Google Antigravity",
+    CONTROL_TOWER: "Control Tower",
+  };
+
+  function formatSurfaceLabel(raw) {
+    const key = String(raw || "").trim().toUpperCase();
+    return SURFACE_DISPLAY_LABELS[key] || String(raw || "");
+  }
+
+  function detectInitialPresenterMode() {
+    try {
+      const p = new URLSearchParams(window.location.search).get("presenter");
+      return p === "1" || String(p || "").toLowerCase() === "true";
+    } catch (_err) {
+      return false;
+    }
+  }
+
   const state = {
     offline: false,
+    presenterMode: detectInitialPresenterMode(),
     fleet: null,
     detailsByPlayId: new Map(),
     expandedWorkflowIds: new Set(),
     expandedStagesByWorkflow: new Map(),
     expandedArtifactBodies: new Set(),
+    openSreDrills: new Set(),
     dirtyFields: new Map(),
     sortCol: "created_at",
     sortDir: "desc",
@@ -317,7 +339,15 @@
     if (!overrideOrigin && (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")) {
       base = `${window.location.protocol}//${window.location.hostname}:8082`;
     }
-    return playId ? `${base.replace(/\/$/, "")}/?play_id=${encodeURIComponent(playId)}` : base;
+    const q = new URLSearchParams();
+    if (playId) {
+      q.set("play_id", playId);
+    }
+    if (state.presenterMode) {
+      q.set("presenter", "1");
+    }
+    const qs = q.toString();
+    return qs ? `${base.replace(/\/$/, "")}/?${qs}` : base;
   }
 
   // --- 4 Pure-DOM SVG Fleet Operations Mini-Dashboard Renderers ---
@@ -564,8 +594,8 @@
     });
     strip.replaceChildren(...chips);
 
-    const mvpGrid = document.getElementById("mvp-security-layers-grid");
-    if (mvpGrid) {
+    const secLayersGrid = document.getElementById("security-layers-grid");
+    if (secLayersGrid) {
       const layerCards = layers.map((layer) => {
         const card = el("div", "posture-layer-card");
         const head = el("div", "gate-item-head");
@@ -585,8 +615,62 @@
         card.append(head, desc, badgeRow);
         return card;
       });
-      mvpGrid.replaceChildren(...layerCards);
+      secLayersGrid.replaceChildren(...layerCards);
     }
+  }
+
+  function renderPolicyEnforcementMatrix(fleet) {
+    const grid = document.getElementById("policy-enforcement-grid");
+    if (!grid) {
+      return;
+    }
+    const iap = (fleet && fleet.iap_auth) || {};
+    const mcfg = (fleet && fleet.model_config) || {};
+    const blocks = (fleet && fleet.model_armor_blocks) || [];
+    const sc = (fleet && fleet.fleet_metrics && fleet.fleet_metrics.security_and_commerce) || {};
+    const who = iap.email || (iap.iap_verified ? "Verified Principal" : "Local Workstation");
+    const iapStatus = iap.iap_verified ? "ENFORCED" : "LOCAL_DEV";
+    const blockCount = Number(sc.model_armor_blocks ?? blocks.length ?? 0);
+
+    const matrixItems = [
+      {
+        title: "Edge Identity & Zero-Trust Ingress",
+        status: iapStatus,
+        tone: iap.iap_verified ? "COMPLETED" : "IN_PROGRESS",
+        detail: `Cloud Run Identity-Aware Proxy (--iap --no-allow-unauthenticated) + cryptographic ES256 X-Goog-IAP-JWT-Assertion verification (${who}).`,
+      },
+      {
+        title: "Agent Registry & OIDC Tool Boundary",
+        status: "ENFORCED",
+        tone: "COMPLETED",
+        detail: `IAM-authenticated FastMCP Streamable HTTP + SPIFFE Agent Identity egress policy across ${mcfg.effective_coding_model || "gemini-4-neon"} and ${mcfg.orchestrator_model || "gemini-4-carbon"}.`,
+      },
+      {
+        title: "Model Armor Pre-Storage Guardrail",
+        status: blockCount > 0 ? `${blockCount} BLOCKED` : "ACTIVE",
+        tone: blockCount > 0 ? "PAUSED_GATE" : "COMPLETED",
+        detail: `Synchronous regional sanitizeUserPrompt inspection (template: aidlc-policy-guard) prior to Cloud Storage Context Steward writes (${blockCount} policy blocks recorded).`,
+      },
+      {
+        title: "Immutable BigQuery Governance Ledger",
+        status: "APPEND-ONLY",
+        tone: "COMPLETED",
+        detail: "Dataset aidlc_telemetry enforcing parameterized append-only audit across stage_events, gate_decisions, eval_scores, and dora_metrics.",
+      },
+    ];
+
+    grid.replaceChildren(
+      ...matrixItems.map((item) => {
+        const card = el("div", "enforcement-matrix-card");
+        const head = el("div", "gate-item-head");
+        head.append(
+          el("strong", "", item.title),
+          el("span", statusPillClass(item.tone), item.status)
+        );
+        card.append(head, el("p", "muted-meta", item.detail));
+        return card;
+      })
+    );
   }
 
   // --- Topbar & Drawer Fleet Controls Rendering ---
@@ -757,11 +841,12 @@
     feed.replaceChildren(
       ...filtered.slice(0, 20).map((ev) => {
         const row = el("div", "feed-item");
-        const label = ev.event_type || ev.policy_status || "STAGE_EVENT";
+        const rawLabel = ev.event_type || ev.policy_status || "STAGE_EVENT";
+        const label = rawLabel === "DEMO_RESET" ? "BASELINE_RESTORED" : rawLabel;
         const left = el("div", "");
         left.append(
           el("strong", "", `${label} · ${ev.play_id || ""}`),
-          el("div", "muted-meta", `${ev.stage || ""} · ${ev.agent_name || ev.actor_surface || ""}`)
+          el("div", "muted-meta", `${ev.stage || ""} · ${ev.agent_name || formatSurfaceLabel(ev.actor_surface) || ""}`)
         );
         row.append(left, el("span", "muted-meta", formatShortTs(ev.event_ts).slice(11)));
         return row;
@@ -880,7 +965,7 @@
     const tdOrig = el("td", "");
     tdOrig.append(
       el("div", "", wf.originator_name),
-      el("div", "muted-meta", wf.actor_surface)
+      el("div", "muted-meta", formatSurfaceLabel(wf.actor_surface))
     );
 
     // 7. Created
@@ -1262,7 +1347,9 @@
     if (stageObj.key === "02_DEFINE") {
       const stageArts = stageObj.stage_artifacts || stageObj.artifacts || [];
       const hasPrd = stageArts.some((a) => a.artifact_type === "prd");
-      const hasP13 = (detail.gates || []).some((g) => g.gate_code === "P1.3");
+      const p13Gate = (detail.gates || []).find((g) => g.gate_code === "P1.3");
+      const hasP13 = Boolean(p13Gate);
+      const p13Rejected = Boolean(p13Gate && p13Gate.decision === "REJECTED");
       const defBox = el("div", "action-box");
       defBox.appendChild(el("strong", "", "Business PM Quick Actions (Context Steward)"));
       const discUsd = Number(detail.play.promo_discount_usd ?? 25);
@@ -1271,7 +1358,11 @@
       const synthBtn = el(
         "button",
         "btn btn-primary btn-sm",
-        hasPrd ? "Publish Next PRD Revision + Ensure P1.3" : "Synthesize & Publish Stage 02 PRD (+ Open P1.3)"
+        p13Rejected
+          ? "Publish Revised PRD & Re-Open P1.3"
+          : hasPrd
+            ? "Publish Next PRD Revision + Ensure P1.3"
+            : "Synthesize & Publish Stage 02 PRD (+ Open P1.3)"
       );
       synthBtn.type = "button";
       synthBtn.dataset.testid = `synthesize-prd-btn-${playId}`;
@@ -1295,7 +1386,7 @@
               actor_surface: "GEMINI_ENTERPRISE",
               agent_name: "Spec Writer",
             });
-            if (!hasP13) {
+            if (!hasP13 || p13Rejected) {
               await apiPost("/api/gates/request", {
                 play_id: playId,
                 gate_code: "P1.3",
@@ -1306,7 +1397,9 @@
             }
             await refreshFleetAndDetail(playId);
             showBanner(
-              `Published grounded PRD (sha256:${String(pubRes.sha256 || "").slice(0, 10)}) on ${playId} (${elapsed()}s).`,
+              p13Rejected
+                ? `Published revised PRD (sha256:${String(pubRes.sha256 || "").slice(0, 10)}) and re-opened P1.3 for review on ${playId} (${elapsed()}s).`
+                : `Published grounded PRD (sha256:${String(pubRes.sha256 || "").slice(0, 10)}) on ${playId} (${elapsed()}s).`,
               "success",
               { playId, stageKey: "02_DEFINE", label: "View 02 Define ↘" }
             );
@@ -1389,17 +1482,67 @@
           );
           btnRow.append(appBtn, rejBtn);
           gCard.append(formRow, btnRow);
+        } else if (gate.decision === "REJECTED") {
+          const rejMeta = el(
+            "div",
+            "muted-meta",
+            `Halted by ${gate.decided_by || "Approver"}${gate.notes ? " — " + gate.notes : ""}`
+          );
+          const reopenRow = el("div", "button-row");
+          const reopenBtn = el("button", "btn btn-secondary btn-xs", `Re-Open ${gate.gate_code} for Review`);
+          reopenBtn.type = "button";
+          reopenBtn.dataset.testid = `gate-reopen-${playId}-${gate.gate_code}`;
+          reopenBtn.addEventListener("click", () =>
+            runWithButtonTimer(reopenBtn, "Re-opening", async (elapsed) => {
+              try {
+                const reqCode = gate.gate_code.startsWith("P1.6_") ? "P1.6" : gate.gate_code;
+                const radius = Number(gate.gate_tier || 2) >= 3 ? "HIGH" : Number(gate.gate_tier || 2) === 1 ? "LOW" : "MEDIUM";
+                await apiPost("/api/gates/request", {
+                  play_id: playId,
+                  gate_code: reqCode,
+                  blast_radius: radius,
+                  owner_role: gate.owner_role || "PRODUCT_LEAD",
+                  summary: gate.summary || `Re-opened ${gate.gate_code} after addressing review feedback`,
+                });
+                await refreshFleetAndDetail(playId);
+                showBanner(
+                  `Re-opened ${reqCode} for governance review on ${playId} (${elapsed()}s).`,
+                  "info",
+                  { playId, stageKey: stageObj.key, label: `View ${stageObj.label} ↘` }
+                );
+              } catch (err) {
+                showBanner(err.message, "danger");
+              }
+            })
+          );
+          reopenRow.appendChild(reopenBtn);
+          gCard.append(rejMeta, reopenRow);
         }
         gateBox.appendChild(gCard);
       }
       nodes.push(gateBox);
     }
 
-    // Stage 06 Verify Retry Simulator
+    // Stage 06 Verify SRE & Chaos GameDay Drill
     if (stageObj.key === "06_VERIFY") {
-      const vAct = el("div", "action-box");
-      vAct.appendChild(el("strong", "", "Verify -> Build 2-Retry Circuit Breaker"));
-      const vBtn = el("button", "btn btn-warning btn-sm", `Simulate Verify Failure (Retry ${detail.play.retry_count || 0}/2)`);
+      const drillKey = `${playId}:06_VERIFY`;
+      const vAct = el("details", "action-box sre-drill-box");
+      vAct.dataset.testid = `sre-drill-verify-${playId}`;
+      if (state.presenterMode || state.openSreDrills.has(drillKey)) {
+        vAct.open = true;
+      }
+      vAct.addEventListener("toggle", () => {
+        if (vAct.open) {
+          state.openSreDrills.add(drillKey);
+        } else {
+          state.openSreDrills.delete(drillKey);
+        }
+      });
+      vAct.appendChild(
+        el("summary", "sre-drill-summary", "SRE & Chaos GameDay Drills · Verify -> Build 2-Retry Circuit Breaker")
+      );
+      const vBody = el("div", "sre-drill-body");
+      const vBtn = el("button", "btn btn-warning btn-sm", `Run Verify Failure Drill (Retry ${detail.play.retry_count || 0}/2)`);
       vBtn.type = "button";
       vBtn.dataset.testid = `verify-fail-btn-${playId}`;
       vBtn.addEventListener("click", () =>
@@ -1422,7 +1565,8 @@
           }
         })
       );
-      vAct.appendChild(vBtn);
+      vBody.appendChild(vBtn);
+      vAct.appendChild(vBody);
       nodes.push(vAct);
     }
 
@@ -1540,10 +1684,35 @@
       nodes.push(relBox);
     }
 
-    // Stage 09 Operate: Guardrail Watch P0 Hotfix Trigger + Live Buyflow Link
+    // Stage 09 Operate: Live Buyflow Link + Collapsible SRE GameDay P0 Fast-Track Drill
     if (stageObj.key === "09_OPERATE") {
       const opBox = el("div", "action-box");
-      opBox.appendChild(el("strong", "", "Guardrail Watch SRE Controls"));
+      opBox.appendChild(el("strong", "", "Production Storefront & Guardrail Watch Operations"));
+      const liveRow = el("div", "button-row");
+      const bfLink = el("a", "btn btn-secondary btn-sm", "Open Buyflow Checkout ↗");
+      bfLink.href = resolveBuyflowHref(state.fleet && state.fleet.buyflow_url, playId);
+      bfLink.target = "_blank";
+      bfLink.rel = "noopener noreferrer";
+      liveRow.appendChild(bfLink);
+      opBox.appendChild(liveRow);
+
+      const p0DrillKey = `${playId}:09_OPERATE`;
+      const drillDet = el("details", "sre-drill-box");
+      drillDet.dataset.testid = `sre-drill-p0-${playId}`;
+      if (state.presenterMode || state.openSreDrills.has(p0DrillKey)) {
+        drillDet.open = true;
+      }
+      drillDet.addEventListener("toggle", () => {
+        if (drillDet.open) {
+          state.openSreDrills.add(p0DrillKey);
+        } else {
+          state.openSreDrills.delete(p0DrillKey);
+        }
+      });
+      drillDet.appendChild(
+        el("summary", "sre-drill-summary", "SRE & Chaos GameDay Drills · Guardrail Watch P0 Fast-Track")
+      );
+      const drillBody = el("div", "sre-drill-body");
       const spawnLbl = el("label", "checkbox-field");
       const spawnCb = el("input", "");
       spawnCb.type = "checkbox";
@@ -1551,7 +1720,7 @@
       spawnLbl.append(spawnCb, el("span", "", "Spawn linked child WF-* hotfix row (preserve current row)"));
 
       const bRow = el("div", "button-row");
-      const p0Btn = el("button", "btn btn-danger btn-sm", "Simulate Guardrail Watch Breach (P0 Hotfix)");
+      const p0Btn = el("button", "btn btn-danger btn-sm", "Run Guardrail P0 Fast-Track Drill");
       p0Btn.type = "button";
       p0Btn.dataset.testid = `trigger-p0-btn-${playId}`;
       p0Btn.addEventListener("click", () =>
@@ -1576,13 +1745,10 @@
           }
         })
       );
-
-      const bfLink = el("a", "btn btn-secondary btn-sm", "Open Buyflow Checkout ↗");
-      bfLink.href = resolveBuyflowHref(state.fleet && state.fleet.buyflow_url, playId);
-      bfLink.target = "_blank";
-      bfLink.rel = "noopener noreferrer";
-      bRow.append(p0Btn, bfLink);
-      opBox.append(spawnLbl, bRow);
+      bRow.appendChild(p0Btn);
+      drillBody.append(spawnLbl, bRow);
+      drillDet.appendChild(drillBody);
+      opBox.appendChild(drillDet);
       nodes.push(opBox);
     }
 
@@ -1776,7 +1942,7 @@
           el("span", "expand-chevron", isOpen ? "▾" : "▸"),
           el("span", "acc-stage-title", st.label),
           el("span", statusPillClass(st.status), st.status),
-          el("span", "pill pill-muted pill-xs", st.surface)
+          el("span", "pill pill-muted pill-xs", formatSurfaceLabel(st.surface))
         );
         const hRight = el("div", "acc-head-right");
         hRight.append(
@@ -1922,6 +2088,7 @@
     renderDoraSparkline(fm.dora);
     renderAutonomyGauge(fm.autonomy);
     renderSecurityAndCommerce(fm.security_and_commerce, fleet.security_posture);
+    renderPolicyEnforcementMatrix(fleet);
     renderTopbarAndDrawer(fleet);
     reconcileWorkflowsTable();
   }
@@ -2155,7 +2322,7 @@
         const det = payload.details || {};
         if (et === "WORKFLOW_CREATED") {
           showBanner(
-            `Live workflow originated: ${pid} (${det.title || ""}) via ${payload.actor_surface || "MCP"}.`,
+            `Live workflow originated: ${pid} (${det.title || ""}) via ${formatSurfaceLabel(payload.actor_surface || "MCP")}.`,
             "success",
             pid ? { playId: pid, stageKey: "02_DEFINE", label: `Open ${pid} ↘` } : null
           );
@@ -2204,13 +2371,58 @@
       }
     });
 
-    // Proof Moment 5 Executive Readout Modal (L1-L4 Security, VDG Goldens & Q1 2027 MVP)
-    const mvpModal = document.getElementById("mvp-readout-modal");
-    const openMvp = () => mvpModal?.showModal();
-    document.getElementById("open-mvp-readout-btn")?.addEventListener("click", openMvp);
-    document.getElementById("svg-card-security")?.addEventListener("click", openMvp);
-    document.getElementById("close-mvp-readout-btn")?.addEventListener("click", () => mvpModal?.close());
-    document.getElementById("done-mvp-readout-btn")?.addEventListener("click", () => mvpModal?.close());
+    // Live Security & Compliance Inspector Modal (L1-L4 Security, VDG Provenance & Enforcement Matrix)
+    const secModal = document.getElementById("security-compliance-modal");
+    const openSecModal = () => secModal?.showModal();
+    document.getElementById("open-security-compliance-btn")?.addEventListener("click", openSecModal);
+    document.getElementById("svg-card-security")?.addEventListener("click", openSecModal);
+    document.getElementById("close-security-compliance-btn")?.addEventListener("click", () => secModal?.close());
+    document.getElementById("done-security-compliance-btn")?.addEventListener("click", () => secModal?.close());
+
+    // Discreet Environment & Presenter Controls Popover (?presenter=1 | Shift+D | Gear Icon)
+    const presBtn = document.getElementById("toggle-presenter-menu-btn");
+    const presPopover = document.getElementById("presenter-controls-popover");
+    const applyPresenterVisibility = (openPopover) => {
+      if (presPopover) {
+        presPopover.classList.toggle("hidden", !openPopover);
+      }
+      if (presBtn) {
+        presBtn.setAttribute("aria-expanded", openPopover ? "true" : "false");
+        presBtn.classList.toggle("is-active", state.presenterMode || openPopover);
+      }
+      document.querySelectorAll("details.sre-drill-box").forEach((det) => {
+        det.open = Boolean(state.presenterMode);
+      });
+      const activeBuyflowLink = document.getElementById("open-active-buyflow-link");
+      if (activeBuyflowLink && state.fleet) {
+        activeBuyflowLink.href = resolveBuyflowHref(state.fleet.buyflow_url, "");
+      }
+      if (state.fleet) {
+        reconcileWorkflowsTable();
+      }
+    };
+    if (state.presenterMode) {
+      applyPresenterVisibility(true);
+    }
+    presBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = Boolean(presPopover && presPopover.classList.contains("hidden"));
+      if (willOpen) {
+        state.presenterMode = true;
+      }
+      applyPresenterVisibility(willOpen);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.shiftKey && (e.key === "D" || e.key === "d")) {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target && e.target.isContentEditable)) {
+          return;
+        }
+        e.preventDefault();
+        state.presenterMode = !state.presenterMode;
+        applyPresenterVisibility(state.presenterMode);
+      }
+    });
 
     // Offline Fallback Toggle
     const offlineToggle = document.getElementById("offline-toggle");
@@ -2222,7 +2434,7 @@
       await refreshFleetAndDetail();
       showBanner(
         state.offline
-          ? "Switched UI session to isolated Offline Demo Fallback."
+          ? "Switched UI session to isolated Offline Fallback channel."
           : "Switched UI session back to Live Google Cloud execution.",
         state.offline ? "warning" : "success"
       );

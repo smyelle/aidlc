@@ -3,9 +3,9 @@
 - **Play ID:** `P1-BUYFLOW-001`
 - **Twin Role:** Bounded Pricing & Eligibility Contract (VDG Artifact 2 of 5)
 - **Canonical Upstream Source:** `gs://aidlc-517320-aidlc-artifacts/plays/P1-BUYFLOW-001/02-define/prd.md`
-- **Enforcement:** Verified deterministically by `services/simpletelecom-buyflow/tests/test_vdg_golden.py` against `testdata/input_golden.json` and `testdata/output_golden.json`.
+- **Enforcement:** Verified deterministically by `tests/test_vdg_golden.py` against `testdata/input_golden.json` and `testdata/output_golden.json`.
 
-## 1. Authoritative SKU Catalog (Synthetic `SimpleTelecom`)
+## 1. Authoritative SKU Catalog (`SimpleTelecom` Residential)
 | SKU ID | Display Name | Speed | Monthly Price |
 | :--- | :--- | :--- | :--- |
 | `fiber-300` | Fiber 300 Mbps | 300 Mbps symmetrical | `$49.99` |

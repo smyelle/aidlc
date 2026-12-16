@@ -31,24 +31,23 @@ Use this **Google Antigravity** skill when **Guardrail Watch** (`09 Operate`) de
    - This automatically records post-hoc audit entries in Firestore (`incidents`), BigQuery (`dora_metrics` with `p0_fasttrack=true`, `stage_events`), and Pub/Sub (`aidlc-incident-events`), updating the **Stage 00 Control Tower** live via `PubSubPullBridge -> SSE`.
 
 2. **Triage & Reproduce Safely**
-   - Inspect the **`Verify: PASS / FAIL`** header badge (and `Simulate Verify Fail` / `Restore Verify PASS` toggle) in IAP-protected **SimpleTelecom Buyflow** (`https://simpletelecom-buyflow-1076501109559.us-central1.run.app`), or inspect `/api/verify/status` and `/api/verify/check` against a local replica.
+   - Open the **`Release & QA Diagnostics`** drawer (`?presenter=1` or `Shift+D`) in IAP-protected **SimpleTelecom Buyflow** (`https://simpletelecom-buyflow-1076501109559.us-central1.run.app`) to inspect **`Verify: PASS / FAIL`** (`Trigger Verify Probe Failure` / `Restore Verify PASS`), or inspect `/api/verify/status` and `/api/verify/check` against a local replica.
    - Check if `BUYFLOW_FORCE_VERIFY_FAIL=true` or runtime toggle `verify_fail_mode` is active, or if a pricing/telemetry regression broke checkout.
    - Use **Gemini 4 Hydrogen** (`gemini-4-hydrogen`) for rapid root-cause triage and **Gemini 4 Neon** (`gemini-4-neon`) for surgical code remediation.
 
 3. **Apply Surgical Fix & Verify Locally**
-   - Apply the minimal remediation to `services/simpletelecom-buyflow/buyflow/`.
+   - Apply the minimal remediation to `buyflow/`.
    - Run the full Buyflow test suite in isolated offline mode:
      ```bash
-     cd /Users/scottmyelle/dev/aidlc && \
-     PYTHONPATH="services/simpletelecom-buyflow" \
+     PYTHONPATH="." \
      AIDLC_OFFLINE=true AIDLC_OFFLINE_DIR="$(mktemp -d)" \
-       .venv/bin/pytest --import-mode=importlib -v services/simpletelecom-buyflow/tests
+       pytest --import-mode=importlib -v tests/
      ```
    - Never skip security checks (strict CSP, zero `innerHTML`, Apache-2.0 headers, parameterized BigQuery SQL, ES256 IAP JWT check) during a P0 hotfix.
 
 4. **Redeploy & Confirm Recovery**
-   - Redeploy `simpletelecom-buyflow` to Cloud Run preserving Direct Cloud Run IAP (`./infra/04_enable_cloud_run_iap.sh`, or `--no-allow-unauthenticated --iap --min-instances=1 --max-instances=1` with `IAP_ENFORCE_JWT=true`), or click **`Restore Verify PASS`** in the Buyflow header UI (`POST /api/verify/toggle-failure {"enabled": false}`).
-   - Verify the Buyflow header pill reports **`Verify: PASS`** (`GET /api/verify/check` returns HTTP `200 {"status": "VERIFY_PASS"}`).
+   - Redeploy `simpletelecom-buyflow` to Cloud Run preserving Direct Cloud Run IAP (`--no-allow-unauthenticated --iap --min-instances=1 --max-instances=1` with `IAP_ENFORCE_JWT=true`), or click **`Restore Verify PASS`** in the Buyflow `Release & QA` diagnostics drawer (`POST /api/verify/toggle-failure {"simulate_failure": false}`).
+   - Verify `/api/verify/check` returns HTTP `200 {"status": "VERIFY_PASS"}`.
 
 5. **Post-Hoc Audit Artifact**
    - Publish a concise incident post-hoc audit summary via `publish_artifact(play_id="P1-BUYFLOW-001", stage="09_OPERATE", artifact_type="p0_postmortem", ...)` so **Model Armor** validates the report and **Context Steward** archives it in GCS.

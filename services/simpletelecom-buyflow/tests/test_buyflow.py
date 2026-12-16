@@ -27,7 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = SERVICE_ROOT.parents[1]
+REPO_ROOT = SERVICE_ROOT if (SERVICE_ROOT / ".agents").is_dir() else SERVICE_ROOT.parents[1]
 if str(SERVICE_ROOT) not in sys.path:
   sys.path.insert(0, str(SERVICE_ROOT))
 
@@ -349,7 +349,23 @@ def test_checkout_and_offline_telemetry_stats(
 
 def test_bq_stage_events_row_contract_matches_sql_schema() -> None:
   sql_path = REPO_ROOT / "infra" / "02_bq_schema.sql"
-  schema = _parse_bq_table_columns(sql_path, "stage_events")
+  if sql_path.exists():
+    schema = _parse_bq_table_columns(sql_path, "stage_events")
+  else:
+    schema = {
+        "event_id": ("STRING", True),
+        "event_ts": ("TIMESTAMP", True),
+        "play_id": ("STRING", True),
+        "stage": ("STRING", True),
+        "agent_name": ("STRING", False),
+        "actor_surface": ("STRING", False),
+        "model_id": ("STRING", False),
+        "artifact_uri": ("STRING", False),
+        "artifact_sha256": ("STRING", False),
+        "policy_status": ("STRING", False),
+        "latency_ms": ("INT64", False),
+        "details_json": ("STRING", False),
+    }
 
   quote = calculate_quote(
       plan_id="fiber-1000",

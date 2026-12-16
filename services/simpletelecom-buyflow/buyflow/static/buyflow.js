@@ -129,7 +129,7 @@
       toggleBtn.classList.toggle("is-fail-active", state.verifyFailMode);
       toggleBtn.textContent = state.verifyFailMode
         ? "Restore Verify PASS"
-        : "Simulate Verify Fail";
+        : "Trigger Verify Probe Failure";
     }
   }
 
@@ -371,14 +371,22 @@
       (quote.promo_code ? " (" + quote.promo_code + ")" : "");
 
     const telemetryBadge = getEl("confirmation-telemetry-badge");
-    telemetryBadge.textContent =
-      "CONVERSION_TELEMETRY emitted to " +
-      (result.play_id || state.playId) +
-      " · 09_OPERATE · Event ID: " +
-      (result.telemetry_event_id || "recorded") +
-      " (" +
-      String(result.telemetry_mode || "live").toUpperCase() +
-      ")";
+    if (telemetryBadge) {
+      telemetryBadge.textContent =
+        "Promotional rate & Paperless Auto-Pay enrollment confirmed";
+    }
+    const presenterTel = getEl("presenter-last-telemetry");
+    if (presenterTel) {
+      presenterTel.textContent =
+        "Event recorded on " +
+        (result.play_id || state.playId) +
+        " · 09_OPERATE · ID: " +
+        (result.telemetry_event_id || "recorded") +
+        " (" +
+        String(result.telemetry_mode || "live").toUpperCase() +
+        ")";
+      presenterTel.classList.remove("is-hidden");
+    }
 
     card.classList.remove("is-hidden");
     card.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -467,7 +475,7 @@
         emailInput.setAttribute("aria-invalid", "true");
         emailInput.classList.add("user-invalid-fallback");
       }
-      showFormError("Please enter a valid synthetic customer name and email address.");
+      showFormError("Please enter your full name and a valid email address.");
       if (!nameValid) {
         nameInput.focus();
       } else {
@@ -625,6 +633,47 @@
         refreshQuote();
       });
     }
+
+    const presenterDrawer = getEl("buyflow-presenter-drawer");
+    const presenterToggleBtn = getEl("toggle-buyflow-presenter-btn");
+    const presenterCloseBtn = getEl("close-buyflow-presenter-btn");
+    const setPresenterDrawerOpen = (open) => {
+      if (!presenterDrawer) return;
+      presenterDrawer.classList.toggle("is-hidden", !open);
+      if (presenterToggleBtn) {
+        presenterToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+    };
+    try {
+      const pVal = new URLSearchParams(window.location.search || "").get("presenter");
+      if (pVal === "1" || String(pVal || "").toLowerCase() === "true") {
+        setPresenterDrawerOpen(true);
+      }
+    } catch (_err) {
+      // ignore query parse errors
+    }
+    if (presenterToggleBtn) {
+      presenterToggleBtn.addEventListener("click", () => {
+        const willOpen = Boolean(presenterDrawer && presenterDrawer.classList.contains("is-hidden"));
+        setPresenterDrawerOpen(willOpen);
+      });
+    }
+    if (presenterCloseBtn) {
+      presenterCloseBtn.addEventListener("click", () => {
+        setPresenterDrawerOpen(false);
+      });
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.shiftKey && (event.key === "D" || event.key === "d")) {
+        const tag = (event.target && event.target.tagName) ? event.target.tagName.toUpperCase() : "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (event.target && event.target.isContentEditable)) {
+          return;
+        }
+        event.preventDefault();
+        const willOpen = Boolean(presenterDrawer && presenterDrawer.classList.contains("is-hidden"));
+        setPresenterDrawerOpen(willOpen);
+      }
+    });
   }
 
   async function loadReleaseContext() {

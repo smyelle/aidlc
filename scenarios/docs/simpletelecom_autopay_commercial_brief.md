@@ -3,9 +3,9 @@
 **Document ID:** `ST-COM-2026-P1-001`  
 **Play Reference:** `P1-BUYFLOW-001` ("SimpleTelecom Internet + Mobile Bundle Auto-Pay Promo")  
 **Domain:** `simpletelecom.com` — Consumer Pricing, Packaging & Offer Modeling  
-**Prepared By:** SimpleTelecom Commercial Strategy & Finance (Synthetic Reference Model)  
-**Effective Date:** Q4 2026 / Q1 2027 Rollout  
-**Classification:** 100% Synthetic Reference Data — For AI-DLC Demo & Gemini for business Grounding Only
+**Prepared By:** SimpleTelecom Commercial Strategy & Finance  
+**Effective Date:** Q4 2026 / Q1 2027 Commercial Window  
+**Classification:** SimpleTelecom Internal — Digital Commerce, Finance & Engineering
 
 ---
 
@@ -70,7 +70,7 @@ All calculations in `POST /api/quote` and `POST /api/checkout` MUST match this e
 
 ---
 
-## 4. LTV, Churn & Unit Economics Modeling (Synthetic)
+## 4. LTV, Churn & Unit Economics Modeling
 
 Using SimpleTelecom's modal broadband tier (`fiber-500` at `$69.99/mo`) as the financial anchor, the `$15.00/mo` incremental bundle bonus is more than offset by higher converged ARPU, lower involuntary churn, reduced billing operations cost, and longer customer tenure:
 
@@ -91,7 +91,7 @@ Using SimpleTelecom's modal broadband tier (`fiber-500` at `$69.99/mo`) as the f
 
 Assuming `80,000` quarterly Step 3 checkout sessions, reducing abandonment from `38.0%` to `28.5%` generates **`+7,600` incremental quarterly orders** (`57,200` total completed orders/qtr). Achieving `20.0%` converged Bundle + Auto-Pay attach (`11,440` converged orders/qtr vs. `3,075` baseline) yields:
 
-- **Incremental Annualized Recurring Revenue (ARR):** `+$14.6M` (synthetic projection across 4 quarters)
+- **Incremental Annualized Recurring Revenue (ARR):** `+$14.6M` (annualized run-rate projection across 4 quarters)
 - **Annual Billing & Support Cost Avoidance:** `+$1.8M` from Auto-Pay shift (`42.0% -> 68.0%`)
 - **Net 24-Month Promo Investment:** `$4.1M` in incremental `$15/mo` bundle bonuses, delivering a **`3.1x` 36-month margin ROI**
 

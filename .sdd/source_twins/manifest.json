@@ -7,11 +7,11 @@
   "source_twins": {
     "intent.md": {
       "path": ".sdd/source_twins/intent.md",
-      "sha256": "928d6cb2c2c7b4eb9f3b1bd3196a2e64cc2f124dfe08e9213592c2db0e660bb6"
+      "sha256": "8639e2031d3db5d00c062a7f8a280e84e7fde461cc1d9e0b1cd019ec3089c302"
     },
     "pricing_contract.md": {
       "path": ".sdd/source_twins/pricing_contract.md",
-      "sha256": "cda6c9876d56a8d8da218d1f1469dbd21afe6f56831bbe8fffb234ba335170d6"
+      "sha256": "3e4ef81b3bb967ef92a6a9630af0ad4599c671fd5c70c460eb00d6c1423c6c5c"
     }
   }
 }
