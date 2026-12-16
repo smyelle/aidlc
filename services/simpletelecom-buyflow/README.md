@@ -8,7 +8,8 @@ SimpleTelecom Residential Fiber & Unlimited 5G Checkout Microservice (`Step 3: C
 
 - **Engineering Owner:** SimpleTelecom Digital Commerce Checkout Squad (`Devon Patel, Staff Engineer`)
 - **Cloud Run Service:** `simpletelecom-buyflow` (`--iap --no-allow-unauthenticated` + in-container ES256 `X-Goog-IAP-JWT-Assertion` verification)
-- **Shared Context & Governance Bus:** `.agents/plugins/aidlc-context-steward` (OIDC Streamable HTTP MCP bridge to `aidlc-mcp-server`, Cloud Storage `Context Steward`, Firestore `runtime_config/active_release`, Cloud Pub/Sub, and BigQuery `aidlc_telemetry`)
+- **Shared Context, Spec Inbox & Live Watcher:** `.agents/plugins/aidlc-context-steward` (OIDC MCP bridge `aidlc-context-steward_mcp` to `aidlc-mcp-server`, interactive **Buyflow Spec Inbox** MCP App `ui://context-steward/inbox.html` + Auxiliary Pane sidecar `sidecar://aidlc-context-steward/buyflow_inbox/`, and 5-second Stage `02 Define` PRD watcher that automatically opens `Incoming Spec: WF-...` conversations in **Google Antigravity**)
+
 - **Pinned Specification & Golden Contracts:**
   - `.sdd/source_twins/intent.md` — Funnel KPIs, WCAG 2.1 AA acceptance criteria, and Stage 09 Guardrail Watch thresholds
   - `.sdd/source_twins/pricing_contract.md` — Authoritative residential Fiber + 5G SKU catalog, stacking discount math, and 12-row truth table
@@ -21,9 +22,9 @@ SimpleTelecom Residential Fiber & Unlimited 5G Checkout Microservice (`Step 3: C
 
 When Product Management originates a new Buyflow initiative in **Gemini for business** via **Gemini agent** (for example, `WF-YYYYMMDD-NNN` introducing a Q1 `-$30.00/mo`, 18-month Fiber + Unlimited 5G Loyalty Auto-Pay bundle promotion) and seals the Stage `02 Define` PRD through **Model Armor**, execute the four steps below inside **Google Antigravity**:
 
-### Step 1 — Pull & Verify the Sealed Business Specification (`/pull-play-spec`)
-Invoke `/pull-play-spec` in the **Google Antigravity** Agent pane before editing any code:
-1. Resolves the newest active `WF-YYYYMMDD-NNN` workflow (or baseline `P1-BUYFLOW-001`) via `list_workflow_instances`.
+### Step 1 — Receive or Pull the Sealed Business Specification (`Buyflow Spec Inbox` + `/pull-play-spec`)
+When Product seals a new Stage `02 Define` PRD in `Context Steward`, the `aidlc-context-steward/buyflow_inbox` background watcher automatically opens an **`Incoming Spec: WF-YYYYMMDD-NNN`** conversation in **Google Antigravity** (and highlights `NEW INCOMING` inside the **Buyflow Spec Inbox** Auxiliary Pane / MCP App). Invoke `/pull-play-spec` in the Agent pane before editing any code:
+1. Resolves the newest active `WF-YYYYMMDD-NNN` workflow (or baseline `P1-BUYFLOW-001`) via `open_buyflow_inbox` / `list_workflow_instances`.
 2. Calls `get_latest_artifact(play_id, artifact_type="prd")` and verifies `integrity_verified == true` against the 64-character Cloud Storage SHA-256 digest (failing closed on any byte mismatch).
 3. Pins updated bounded contracts in `.sdd/source_twins/` (`intent.md`, `pricing_contract.md`, `manifest.json`) and updates Stage `05 Build` (`IN_PROGRESS`) live in Stage 00 Control Tower.
 

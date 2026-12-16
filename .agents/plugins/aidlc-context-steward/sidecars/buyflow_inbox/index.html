@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buyflow Spec Inbox</title>
+  <link rel="stylesheet" href="/inbox.css">
+</head>
+<body>
+  <header class="hdr">
+    <div>
+      <div class="hdr-title-row">
+        <span class="pulse-dot"></span>
+        <h1>Buyflow Spec Inbox &amp; Live Watcher</h1>
+      </div>
+      <p class="hdr-sub" id="hdr-sub">Connecting to Context Steward over IAM OIDC...</p>
+    </div>
+    <div class="hdr-actions">
+      <span class="pin-badge" id="pin-badge">Local .sdd/ Pin</span>
+      <button type="button" class="btn btn-sec" id="refresh-btn">Refresh</button>
+    </div>
+  </header>
+
+  <div class="watcher-strip" id="watcher-strip">
+    Event-driven watcher active: new Stage 02 PRDs from Gemini for business automatically spawn a conversation in AGY.
+  </div>
+
+  <main class="list-wrap" id="list-wrap"></main>
+
+  <script src="/inbox.js"></script>
+</body>
+</html>

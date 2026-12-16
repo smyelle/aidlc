@@ -18,10 +18,10 @@ Use this **Google Antigravity** skill at Stage `04 Architect` / `05 Build` to pu
 ## Workflow
 
 1. **Resolve Target Workflow Instance & Artifact**
-   - Call `list_workflow_instances(limit=10)` on `aidlc-mcp-server` to inspect newest-first persistent workflow rows (`WF-YYYYMMDD-NNN` or baseline `P1-BUYFLOW-001`) if the operator has not named a specific `play_id`.
+   - Inspect the live **Buyflow Spec Inbox** ([Buyflow Spec Inbox](sidecar://aidlc-context-steward/buyflow_inbox/) or MCP tool `open_buyflow_inbox`) or call `list_workflow_instances(limit=10)` on `aidlc-context-steward` (`aidlc-mcp-server`) to inspect newest-first persistent workflow rows (`WF-YYYYMMDD-NNN` or baseline `P1-BUYFLOW-001`) if the operator has not named a specific `play_id` (or if running inside an auto-opened `Incoming Spec: WF-...` conversation).
    - Default `play_id`: newest active `WF-*` instance or `P1-BUYFLOW-001`
    - Default `artifact_type`: `prd` (also supports `architecture`, `ux_audit`, `release_notes`)
-   - Endpoint: IAM-authenticated `aidlc-mcp-server` (`${MCP_SERVER_URL}`), called via MCP tool `get_latest_artifact` (or OIDC-authenticated `POST ${MCP_SERVER_URL}/api/tools/get_latest_artifact`).
+   - Endpoint: IAM-authenticated `aidlc-mcp-server` (`${MCP_SERVER_URL}`), called via MCP tool `get_latest_artifact` on server `aidlc-context-steward_mcp` (or OIDC-authenticated `POST ${MCP_SERVER_URL}/api/tools/get_latest_artifact`).
 
 2. **Invoke `get_latest_artifact`**
    ```json

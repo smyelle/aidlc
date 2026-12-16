@@ -1,0 +1,25 @@
+{
+  "display_name": "Buyflow Spec Inbox",
+  "description": "Watches Context Steward for newly sealed Stage 02 Define Buyflow PRDs from Gemini for business, automatically opens incoming WF-* conversations in Google Antigravity, and serves the live Buyflow Spec Inbox in the Auxiliary Pane.",
+  "command": "python3",
+  "args": [
+    "sidecar.py"
+  ],
+  "restart_policy": "always",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "Buyflow Spec Inbox",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Buyflow Spec Inbox"
+      },
+      {
+        "path": "/?mode=full",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_FULL_PANE",
+        "title": "Buyflow Spec Inbox (Full)"
+      }
+    ]
+  }
+}

@@ -217,18 +217,32 @@ def test_developer_persona_isolated_workspace_and_skills_portability(
         f"Unexpected files in standalone developer workspace: {top_entries ^ expected_entries}"
     )
 
-    mcp_cfg_raw = (
-        staged_ws
-        / ".agents"
-        / "plugins"
-        / "aidlc-context-steward"
-        / "mcp_config.json"
-    ).read_text(encoding="utf-8")
+    plugin_dir = staged_ws / ".agents" / "plugins" / "aidlc-context-steward"
+    mcp_cfg_raw = (plugin_dir / "mcp_config.json").read_text(encoding="utf-8")
     assert "/Users/" not in mcp_cfg_raw, "mcp_config.json leaked host /Users/ path"
     assert "demo-workspaces" not in mcp_cfg_raw
     mcp_cfg = json.loads(mcp_cfg_raw)
-    bridge_arg = mcp_cfg["mcpServers"]["aidlc-context-steward"]["args"][0]
-    assert (staged_ws / bridge_arg).is_file()
+    bridge_arg = mcp_cfg["mcpServers"]["mcp"]["args"][0].replace("${PLUGIN_ROOT}/", "")
+    assert (plugin_dir / bridge_arg).is_file()
+
+    # Verify MCP App bundle + Buyflow Spec Inbox Sidecar watcher ship cleanly with zero host leaks
+    assert (plugin_dir / "assets" / "inbox_mcp_app.html.gz").is_file()
+    assert (plugin_dir / "assets" / "logo.svg").is_file()
+    bridge_py = (plugin_dir / "scripts" / "mcp_oidc_bridge.py").read_text(encoding="utf-8")
+    assert "open_buyflow_inbox" in bridge_py
+    assert "ui://context-steward/inbox.html" in bridge_py
+    assert "/Users/" not in bridge_py
+
+    sidecar_dir = plugin_dir / "sidecars" / "buyflow_inbox"
+    for sc_file in ("sidecar.json", "sidecar.py", "index.html", "inbox.css", "inbox.js"):
+        sc_path = sidecar_dir / sc_file
+        assert sc_path.is_file(), f"Missing Buyflow Spec Inbox sidecar file: {sc_file}"
+        sc_text = sc_path.read_text(encoding="utf-8")
+        assert "/Users/" not in sc_text, f"{sc_file} leaked host /Users/ path"
+        for phrase in BANNED_FOURTH_WALL_PHRASES:
+            assert phrase.lower() not in sc_text.lower(), (
+                f"{sc_file} leaked fourth-wall phrase: {phrase!r}"
+            )
 
     vscode_settings = (staged_ws / ".vscode" / "settings.json").read_text(encoding="utf-8")
     assert "/Users/" not in vscode_settings, ".vscode/settings.json leaked host /Users/ path"

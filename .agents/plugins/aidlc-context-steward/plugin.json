@@ -1,4 +1,13 @@
 {
   "name": "aidlc-context-steward",
-  "author": "SimpleTelecom Platform Engineering"
+  "version": "3.1.0",
+  "displayName": "SimpleTelecom Context Steward & Buyflow Inbox",
+  "description": "OIDC MCP bridge, live Buyflow Spec Inbox MCP App, and real-time Stage 02 PRD arrival watcher for SimpleTelecom Buyflow engineering.",
+  "author": "SimpleTelecom Platform Engineering",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Buyflow Spec Inbox to view active and incoming Stage 02 PRDs",
+    "/pull-play-spec Sync and verify the newest Buyflow PRD into .sdd/source_twins/",
+    "/maker-checker-review Run an isolated clean-slate Gemini 4 Neon review"
+  ]
 }

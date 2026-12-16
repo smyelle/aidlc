@@ -261,9 +261,15 @@ def test_no_deprecated_models_or_banned_product_terms() -> None:
 
 def test_secure_web_controls_in_static_assets() -> None:
     """Enforce zero unsafe DOM APIs, zero inline scripts/styles/handlers, zero external CDN/fonts."""
-    static_html = sorted(REPO_ROOT.glob("services/**/static/**/*.html"))
-    static_js = sorted(REPO_ROOT.glob("services/**/static/**/*.js"))
-    static_css = sorted(REPO_ROOT.glob("services/**/static/**/*.css"))
+    static_html = sorted(REPO_ROOT.glob("services/**/static/**/*.html")) + sorted(
+        REPO_ROOT.glob(".agents/plugins/**/sidecars/**/*.html")
+    )
+    static_js = sorted(REPO_ROOT.glob("services/**/static/**/*.js")) + sorted(
+        REPO_ROOT.glob(".agents/plugins/**/sidecars/**/*.js")
+    )
+    static_css = sorted(REPO_ROOT.glob("services/**/static/**/*.css")) + sorted(
+        REPO_ROOT.glob(".agents/plugins/**/sidecars/**/*.css")
+    )
 
     assert len(static_html) >= 2, f"Expected >= 2 static HTML files, found {len(static_html)}"
     assert len(static_js) >= 2, f"Expected >= 2 static JS files, found {len(static_js)}"
