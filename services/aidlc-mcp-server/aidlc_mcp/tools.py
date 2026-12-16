@@ -35,6 +35,8 @@ from aidlc_mcp.config import (
     agent_slug,
     default_stage_config,
     normalize_actor_surface,
+    normalize_artifact_type,
+    normalize_gate_code,
     normalize_stage,
     parse_utc_iso,
     stage_to_slug,
@@ -58,6 +60,105 @@ BLAST_RADIUS_TO_TIER: dict[str, int] = {
     "MEDIUM": 2,
     "HIGH": 3,
 }
+
+GATE_TO_STAGE_MAP: dict[str, str] = {
+    "P1.3": "02_DEFINE",
+    "P1.5": "03_DESIGN",
+    "P1.6": "04_ARCHITECT",
+    "P1.6_PM": "04_ARCHITECT",
+    "P1.6_ARCH": "04_ARCHITECT",
+    "P1.9": "04_ARCHITECT",
+    "P1.CB": "06_VERIFY",
+}
+
+
+def _stage_for_gate(gate_code: str) -> str | None:
+    """Return the canonical SDLC stage key owning a governance gate code."""
+    code = str(gate_code or "").strip().upper()
+    if code in GATE_TO_STAGE_MAP:
+        return GATE_TO_STAGE_MAP[code]
+    if code.startswith("P1.6"):
+        return "04_ARCHITECT"
+    return None
+
+
+def _sync_stage_statuses_with_gates(
+    store: StorageBackend,
+    safe_play: str,
+    play_doc: dict[str, Any],
+    now_iso: str,
+    *,
+    touched_stage: str | None = None,
+) -> None:
+    """Keep per-stage statuses strictly consistent with their governance gate decisions."""
+    stages_map = play_doc.setdefault("stages", {})
+    play_gates = [
+        g for g in store.list_docs("gates") if str(g.get("play_id") or "") == safe_play
+    ]
+    by_stage: dict[str, list[dict[str, Any]]] = {}
+    for g in play_gates:
+        st_key = _stage_for_gate(str(g.get("gate_code") or ""))
+        if st_key:
+            by_stage.setdefault(st_key, []).append(g)
+
+    play_status = str(play_doc.get("status") or "ACTIVE").upper()
+
+    for st_key, g_list in by_stage.items():
+        st_entry = dict(stages_map.get(st_key) or {})
+        cur_st = str(st_entry.get("status") or "PENDING").upper()
+        if cur_st == "SKIPPED_P0":
+            continue
+
+        decisions = [str(g.get("decision") or "PENDING").upper() for g in g_list]
+        new_st = cur_st
+
+        if any(d == "REJECTED" for d in decisions):
+            new_st = "BLOCKED"
+        elif any(d == "PENDING" for d in decisions):
+            if st_key == "06_VERIFY":
+                new_st = "BLOCKED"
+            elif st_key == "04_ARCHITECT":
+                has_partial_approval = any(d == "APPROVED" for d in decisions)
+                if play_status == "PAUSED_GATE" and (
+                    has_partial_approval or touched_stage == "04_ARCHITECT" or cur_st != "PENDING"
+                ):
+                    new_st = "PAUSED_GATE"
+                elif cur_st in {"COMPLETED", "BLOCKED"}:
+                    new_st = "PAUSED_GATE" if play_status == "PAUSED_GATE" else "IN_PROGRESS"
+            elif st_key == "02_DEFINE":
+                if cur_st in {"COMPLETED", "BLOCKED", "PENDING"} and (
+                    touched_stage == "02_DEFINE" or cur_st != "PENDING"
+                ):
+                    new_st = "IN_PROGRESS"
+            else:
+                if cur_st in {"COMPLETED", "BLOCKED"}:
+                    new_st = "IN_PROGRESS"
+        elif all(d in {"APPROVED", "AUTO_PASSED"} for d in decisions):
+            if touched_stage == st_key or cur_st == "BLOCKED":
+                new_st = "IN_PROGRESS" if st_key == "06_VERIFY" else "COMPLETED"
+
+        if new_st != cur_st or touched_stage == st_key:
+            st_entry["status"] = new_st
+            if new_st != cur_st:
+                st_entry["updated_at"] = now_iso
+            stages_map[st_key] = st_entry
+
+    # When 02_DEFINE completes (P1.3 approved) and 03_DESIGN auto-passed P1.5, advance cleanly
+    if touched_stage == "02_DEFINE":
+        s02 = str((stages_map.get("02_DEFINE") or {}).get("status") or "")
+        s03_entry = dict(stages_map.get("03_DESIGN") or {})
+        s03_gates = by_stage.get("03_DESIGN", [])
+        if (
+            s02 == "COMPLETED"
+            and str(s03_entry.get("status") or "PENDING") == "PENDING"
+            and s03_gates
+            and all(str(g.get("decision") or "").upper() in {"APPROVED", "AUTO_PASSED"} for g in s03_gates)
+        ):
+            s03_entry["status"] = "COMPLETED"
+            s03_entry["updated_at"] = now_iso
+            stages_map["03_DESIGN"] = s03_entry
+            if play_doc.get("current_stage") in {"02_DEFINE", "03_DESIGN"}:
+                play_doc["current_stage"] = "04_ARCHITECT"
 
 # Eval Sentinel thresholds
 SHADOW_TO_ASSIST_MIN_RUNS = 20
@@ -267,7 +368,7 @@ def publish_artifact(
     """Scan Markdown via Model Armor, upload to versioned GCS, and emit telemetry."""
     start = time.perf_counter()
     safe_play = validate_identifier(play_id, "play_id")
-    safe_type = validate_identifier(artifact_type, "artifact_type")
+    safe_type = normalize_artifact_type(artifact_type)
     stage_norm = normalize_stage(stage)
     stage_slug = stage_to_slug(stage_norm)
     surface_norm = normalize_actor_surface(actor_surface)
@@ -413,6 +514,9 @@ def publish_artifact(
         }
     )
     stages_map[stage_norm] = prev_stage
+    _sync_stage_statuses_with_gates(
+        store, safe_play, play_doc, now, touched_stage=stage_norm
+    )
     store.set_doc("plays", safe_play, play_doc)
 
     latency_ms = int((time.perf_counter() - start) * 1000)
@@ -491,7 +595,7 @@ def get_latest_artifact(
 ) -> dict[str, Any]:
     """Fetch canonical Markdown artifact from GCS and verify SHA-256 integrity."""
     safe_play = validate_identifier(play_id, "play_id")
-    safe_type = validate_identifier(artifact_type, "artifact_type")
+    safe_type = normalize_artifact_type(artifact_type)
     store = backend or get_backend()
 
     doc_id = f"{safe_play}_{safe_type}"
@@ -541,7 +645,7 @@ def request_gate_approval(
 ) -> dict[str, Any]:
     """Open a Tier 1 (Auto), Tier 2 (Async SLA), or Tier 3 (Hard Pause) gate."""
     safe_play = validate_identifier(play_id, "play_id")
-    safe_gate = validate_identifier(gate_code, "gate_code")
+    safe_gate = normalize_gate_code(gate_code)
     if not isinstance(summary, str) or not summary.strip():
         raise ValueError("summary must be a non-empty string")
 
@@ -601,6 +705,13 @@ def _request_gate_approval_locked(
             "wait_seconds": 0,
         }
         store.set_doc("gates", doc_id, gate_doc)
+        _sync_stage_statuses_with_gates(
+            store,
+            safe_play,
+            play_doc,
+            now,
+            touched_stage=_stage_for_gate(safe_gate),
+        )
         store.set_doc("plays", safe_play, play_doc)
 
         decision_id = str(uuid.uuid4())
@@ -670,6 +781,29 @@ def _request_gate_approval_locked(
             "wait_seconds": 0,
         }
         store.set_doc("gates", doc_id, gate_doc)
+        if play_doc.get("status") == "HALTED_GATE":
+            all_gates = [
+                g for g in store.list_docs("gates") if g.get("play_id") == safe_play
+            ]
+            if not any(str(g.get("decision") or "").upper() == "REJECTED" for g in all_gates):
+                if bool(play_doc.get("circuit_breaker_open", False)):
+                    play_doc["status"] = "ESCALATED_HUMAN"
+                else:
+                    t3_gates = [g for g in all_gates if int(g.get("gate_tier", 0)) >= 3]
+                    has_partial_t3 = any(
+                        str(g.get("decision") or "").upper() == "APPROVED" for g in t3_gates
+                    ) and any(
+                        str(g.get("decision") or "").upper() == "PENDING" for g in t3_gates
+                    )
+                    play_doc["status"] = "PAUSED_GATE" if has_partial_t3 else "ACTIVE"
+        play_doc["updated_at"] = now
+        _sync_stage_statuses_with_gates(
+            store,
+            safe_play,
+            play_doc,
+            now,
+            touched_stage=_stage_for_gate(safe_gate),
+        )
         store.set_doc("plays", safe_play, play_doc)
 
         decision_id = str(uuid.uuid4())
@@ -852,6 +986,15 @@ def _request_gate_approval_locked(
         )
         created_gates.append(gate_doc)
 
+    _sync_stage_statuses_with_gates(
+        store,
+        safe_play,
+        play_doc,
+        now,
+        touched_stage=_stage_for_gate(safe_gate),
+    )
+    store.set_doc("plays", safe_play, play_doc)
+
     return {
         "status": play_doc["status"],
         "play_id": safe_play,
@@ -879,7 +1022,7 @@ def approve_gate(
 ) -> dict[str, Any]:
     """Approve or reject a gate with dual sign-off & idempotency enforcement."""
     safe_play = validate_identifier(play_id, "play_id")
-    safe_gate = validate_identifier(gate_code, "gate_code")
+    safe_gate = normalize_gate_code(gate_code)
     if not isinstance(approver_name, str) or not approver_name.strip():
         raise ValueError("approver_name must be a non-empty string")
     dec_norm = str(decision).strip().upper()
@@ -966,9 +1109,15 @@ def _approve_gate_locked(
     )
 
     if dec_norm == "REJECTED":
+        owning_stage = _stage_for_gate(safe_gate)
         play_doc["status"] = "HALTED_GATE"
+        if owning_stage:
+            play_doc["current_stage"] = owning_stage
         play_doc["last_gate_notes"] = notes_clean
         play_doc["updated_at"] = now_iso
+        _sync_stage_statuses_with_gates(
+            store, safe_play, play_doc, now_iso, touched_stage=owning_stage
+        )
         store.set_doc("plays", safe_play, play_doc)
         store.publish_event(
             "gate",
@@ -1017,8 +1166,12 @@ def _approve_gate_locked(
 
         # Rejected sibling guard: NEVER overwrite HALTED_GATE back to PAUSED_GATE/ACTIVE
         if any(state == "REJECTED" for state in sibling_states.values()):
+            owning_stage = _stage_for_gate(safe_gate)
             play_doc["status"] = "HALTED_GATE"
             play_doc["updated_at"] = now_iso
+            _sync_stage_statuses_with_gates(
+                store, safe_play, play_doc, now_iso, touched_stage=owning_stage
+            )
             store.set_doc("plays", safe_play, play_doc)
             store.publish_event(
                 "gate",
@@ -1065,6 +1218,13 @@ def _approve_gate_locked(
             )
             play_doc["status"] = next_status
             play_doc["updated_at"] = now_iso
+            _sync_stage_statuses_with_gates(
+                store,
+                safe_play,
+                play_doc,
+                now_iso,
+                touched_stage=_stage_for_gate(safe_gate),
+            )
             store.set_doc("plays", safe_play, play_doc)
             released = next_status == "ACTIVE"
 
@@ -1110,6 +1270,13 @@ def _approve_gate_locked(
         # 1 of 2 approved; sibling still PENDING -> keep PAUSED_GATE
         play_doc["status"] = "PAUSED_GATE"
         play_doc["updated_at"] = now_iso
+        _sync_stage_statuses_with_gates(
+            store,
+            safe_play,
+            play_doc,
+            now_iso,
+            touched_stage=_stage_for_gate(safe_gate),
+        )
         store.set_doc("plays", safe_play, play_doc)
         store.publish_event(
             "gate",
@@ -1169,6 +1336,13 @@ def _approve_gate_locked(
             "ESCALATED_HUMAN",
         }
     play_doc["updated_at"] = now_iso
+    _sync_stage_statuses_with_gates(
+        store,
+        safe_play,
+        play_doc,
+        now_iso,
+        touched_stage=_stage_for_gate(safe_gate),
+    )
     store.set_doc("plays", safe_play, play_doc)
 
     store.publish_event(

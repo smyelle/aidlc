@@ -245,14 +245,61 @@ def render_gemini_enterprise_html(
     artifact_uri: str,
     sha256_hex: str,
 ) -> Path:
-    """Render Gemini for business PM surface (1280x1392 @1.5x -> 1920x2088)."""
+    """Render Gemini for business / Gemini agent surface (1280x1392 @1.5x -> 1920x2088)."""
     short_sha = sha256_hex[:16] if sha256_hex else "pending..."
+    gem_star_svg = (
+        '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
+        '<defs><linearGradient id="gstar" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">'
+        '<stop offset="0%" stop-color="#4285F4"/><stop offset="42%" stop-color="#9B72CB"/>'
+        '<stop offset="76%" stop-color="#D96570"/><stop offset="100%" stop-color="#34A853"/>'
+        '</linearGradient></defs>'
+        '<path d="M12 2C12.3 7.4 16.6 11.7 22 12C16.6 12.3 12.3 16.6 12 22C11.7 16.6 7.4 12.3 2 12C7.4 11.7 11.7 7.4 12 2Z" fill="url(#gstar)"/>'
+        "</svg>"
+    )
+    shield_svg = (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA0A6" stroke-width="1.9" '
+        'style="vertical-align:-3px;margin-right:8px;">'
+        '<path d="M12 3l7 3v6c0 4.8-3 8.4-7 9.8C8 20.4 5 16.8 5 12V6l7-3z"/>'
+        '<path d="M9.5 12.2l1.8 1.8 3.5-3.6"/></svg>'
+    )
 
-    trace_html = ""
-    response_html = ""
+    is_home = phase == "prompt_staged"
+    nav_new_cls = "nav-item active" if is_home else "nav-item"
+    nav_tasks_cls = "nav-item" if is_home else "nav-item active"
+    recents_html = (
+        '<div class="recent-empty">No recent tasks</div>'
+        if is_home
+        else '<div class="recent-pill current">SimpleTelecom Q1 $30 Promo Plan</div>'
+    )
 
-    if phase in ("mcp_publish", "gate_opened"):
-        gate_line = (
+    if is_home:
+        main_html = f"""
+        <div class="top-right-new">&#9998;</div>
+        <div class="home-center">
+          <div class="persona-pill">SimpleTelecom Digital Commerce &middot; Gemini for business</div>
+          <h1 class="hero-title">Big or small, bring it</h1>
+          <div class="composer-card" id="ge-staged-box">
+            <div class="comp-header">{shield_svg}<span>Work with Gemini &middot; Shared Context Steward Connected (9 Tools)</span></div>
+            <div class="comp-prompt">
+              Based on our three Q4 SimpleTelecom customer research reports in Cloud Storage, launch a Standard-track initiative for the <strong>SimpleTelecom Q1 -$30/mo Fiber + 5G Loyalty Bundle (18 months)</strong>, screen and publish the Stage 02 product plan with a digital fingerprint, and queue commercial sign-off in Control Tower.
+            </div>
+            <div class="comp-toolbar">
+              <span class="plus-btn">+</span>
+              <div class="right-controls">
+                <span class="auto-pill">Auto &nbsp;&#8964;</span>
+                <span class="up-btn up-ready" id="ge-send-btn">&#8593;</span>
+              </div>
+            </div>
+          </div>
+          <div class="suggestions">
+            <div class="sug-head">Grounded SimpleTelecom Knowledge Sources (Cloud Storage)</div>
+            <div class="sug-item"><strong>01_q4_funnel_dropoff_report.md</strong><span>38.0% Step 3 checkout drop-off &middot; 11.5% 5G mobile attach baseline</span></div>
+            <div class="sug-item"><strong>02_autopay_commercial_brief.md</strong><span>-$30.00/mo 18-month loyalty offer (-$10 Auto-Pay + -$20 5G Bundle bonus)</span></div>
+            <div class="sug-item"><strong>03_buyflow_cro_a11y_audit.md</strong><span>WCAG 2.1 AA customer accessibility &amp; sub-400ms quote breakdown</span></div>
+          </div>
+        </div>"""
+    else:
+        gate_row = (
             f"""<div class="tool-step tool-ok">
               <span class="tool-badge">QUEUED</span>
               <div>
@@ -269,57 +316,68 @@ def render_gemini_enterprise_html(
               </div>
             </div>"""
         )
-        trace_html = f"""
-        <div class="agent-card" id="ge-mcp-trace">
-          <div class="agent-header">
-            <span class="sparkle">&#10024;</span>
-            <strong>Gemini agent &middot; Grounded Business Plan Execution</strong>
-            <span class="pill-green">Model Armor: PASSED</span>
+        summary_block = (
+            f"""
+            <div class="prd-summary" id="ge-prd-summary">
+              <h3>Approved Stage 02 Product Plan Published &amp; Streamed Live</h3>
+              <table>
+                <tr><th>Business Dimension</th><th>Shared Project Memory Value</th></tr>
+                <tr><td>Initiative ID</td><td class="mono"><strong style="color:#8AB4F8;">{_esc(wf_id)}</strong> (Live in Stage 00 Control Tower)</td></tr>
+                <tr><td>Customer Offer</td><td><strong>-$30.00/mo for 18 months</strong> ($10 Auto-Pay + $20 5G Bundle Bonus)</td></tr>
+                <tr><td>Customer Opportunity</td><td>Fixes 38.0% Step 3 Checkout Drop-Off &middot; Lifts 11.5% Mobile Attach</td></tr>
+                <tr><td>Tamper-Proof Record</td><td class="mono">{_esc(artifact_uri)}<br>Digital Fingerprint: <strong style="color:#81C995;">{_esc(short_sha)}...</strong> (Model Armor: PASSED)</td></tr>
+                <tr><td>Next Governance Step</td><td><strong>Commercial Scope Sign-Off</strong> &rarr; Ready for Maya Chen (Product Lead)</td></tr>
+              </table>
+            </div>"""
+            if phase == "gate_opened"
+            else ""
+        )
+        main_html = f"""
+        <div class="task-wrap">
+          <div class="task-topbar">
+            <span class="task-title">Task &middot; SimpleTelecom Q1 $30 Fiber + 5G Loyalty Bundle</span>
+            <span class="task-sub">Maya Chen &middot; Shared Context Steward Connected</span>
           </div>
-          <div class="tool-list">
-            <div class="tool-step tool-ok">
-              <span class="tool-badge">ANALYZED 3</span>
-              <div>
-                <strong>SimpleTelecom Customer &amp; Funnel Research (Cloud Storage)</strong>
-                <div class="mono">01_q4_funnel_dropoff_report.md &middot; 02_autopay_commercial_brief.md &middot; 03_buyflow_cro_a11y_audit.md</div>
-              </div>
-            </div>
-            <div class="tool-step tool-ok">
-              <span class="tool-badge">CREATED</span>
-              <div>
-                <strong>Launch Governed Release Initiative (Standard Track)</strong>
-                <div class="mono">workflow="{_esc(wf_id)}" &middot; offer=-$30.00/mo locked for 18 months</div>
-              </div>
-            </div>
-            <div class="tool-step tool-ok">
-              <span class="tool-badge">SEALED</span>
-              <div>
-                <strong>Publish Approved Product Plan &amp; Digital Fingerprint</strong>
-                <div class="mono">uri={_esc(artifact_uri)}<br>fingerprint (SHA-256)={_esc(sha256_hex[:36])}...</div>
-              </div>
-            </div>
-            {gate_line}
+          <div class="user-bubble">
+            <div class="user-meta">Maya Chen &middot; SimpleTelecom Product Manager &middot; Stage 01 &rarr; 02 Define</div>
+            Based on our three Q4 SimpleTelecom research briefs, launch a Standard-track initiative for the <strong>SimpleTelecom Q1 $30 Fiber + 5G Loyalty Bundle (18 months)</strong>, publish the approved Stage 02 product and pricing plan to our shared project memory, and queue commercial sign-off in Control Tower.
           </div>
-        </div>"""
-
-    if phase == "gate_opened":
-        response_html = f"""
-        <div class="prd-summary" id="ge-prd-summary">
-          <h3>Approved Stage 02 Product Plan Published &amp; Streamed Live</h3>
-          <table>
-            <tr><th>Business Dimension</th><th>Shared Project Memory Value</th></tr>
-            <tr><td>Initiative ID</td><td class="mono"><strong>{_esc(wf_id)}</strong> (Live in Stage 00 Control Tower)</td></tr>
-            <tr><td>Customer Offer</td><td><strong>-$30.00/mo for 18 months</strong> ($10 Auto-Pay + $20 5G Bundle Bonus)</td></tr>
-            <tr><td>Customer Opportunity</td><td>Fixes 38.0% Step 3 Checkout Drop-Off &middot; Lifts 11.5% Mobile Attach</td></tr>
-            <tr><td>Tamper-Proof Record</td><td class="mono">{_esc(artifact_uri)}<br>Digital Fingerprint: <strong>{_esc(short_sha)}...</strong> (Model Armor: PASSED)</td></tr>
-            <tr><td>Next Governance Step</td><td><strong>Commercial Scope Sign-Off</strong> &rarr; Ready for Maya Chen (Product Lead)</td></tr>
-          </table>
-        </div>"""
-    elif phase == "prompt_staged":
-        response_html = """
-        <div class="staged-notice" id="ge-staged-box">
-          <strong>One-Step Handoff From Customer Insight to Governed Plan:</strong>
-          <p>Gemini agent will analyze the three SimpleTelecom customer research reports, draft the complete <strong>-$30/mo 18-month loyalty bundle</strong> plan, screen it through Model Armor, seal it in Cloud Storage with a tamper-proof digital fingerprint, and stream it live into Stage 00 Control Tower with zero copy-paste.</p>
+          <div class="gem-head">{gem_star_svg}<span>Gemini</span></div>
+          <div class="agent-card" id="ge-mcp-trace">
+            <div class="agent-header">
+              <span>&#10003; Used Shared Context Steward &middot; Grounded Business Plan Execution</span>
+              <span class="pill-green">Model Armor: PASSED</span>
+            </div>
+            <div class="tool-list">
+              <div class="tool-step tool-ok">
+                <span class="tool-badge">ANALYZED 3</span>
+                <div>
+                  <strong>SimpleTelecom Customer &amp; Funnel Research (Cloud Storage)</strong>
+                  <div class="mono">01_q4_funnel_dropoff_report.md &middot; 02_autopay_commercial_brief.md &middot; 03_buyflow_cro_a11y_audit.md</div>
+                </div>
+              </div>
+              <div class="tool-step tool-ok">
+                <span class="tool-badge">CREATED</span>
+                <div>
+                  <strong>Launch Governed Release Initiative (Standard Track)</strong>
+                  <div class="mono">workflow="{_esc(wf_id)}" &middot; offer=-$30.00/mo locked for 18 months</div>
+                </div>
+              </div>
+              <div class="tool-step tool-ok">
+                <span class="tool-badge">SEALED</span>
+                <div>
+                  <strong>Publish Approved Product Plan &amp; Digital Fingerprint</strong>
+                  <div class="mono">uri={_esc(artifact_uri)}<br>fingerprint={_esc(sha256_hex[:36])}...</div>
+                </div>
+              </div>
+              {gate_row}
+            </div>
+          </div>
+          {summary_block}
+          <div class="bottom-composer">
+            <div class="bc-left"><span style="font-size:20px;color:#C4C7C5;">+</span> &nbsp;{shield_svg}<span>Work with Gemini</span></div>
+            <div class="bc-right"><span>Auto &nbsp;&#8964;</span><span class="up-btn up-ready" id="ge-send-btn">&#8593;</span></div>
+          </div>
         </div>"""
 
     doc = f"""<!doctype html>
@@ -331,149 +389,169 @@ def render_gemini_enterprise_html(
   body {{
     width: 1280px; height: 1392px; overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #F8FAFC; color: #0F172A;
-    display: flex; flex-direction: column;
+    background: #08090C; color: #E3E3E3;
+    display: flex; flex-direction: row;
   }}
-  .ge-topbar {{
-    height: 64px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0;
-    display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
+  .sidebar {{
+    width: 242px; flex-shrink: 0; background: #16171A; border-right: 1px solid #24262B;
+    display: flex; flex-direction: column; padding: 18px 12px 14px 12px;
   }}
-  .ge-brand {{ display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; color: #0F172A; }}
-  .ge-diamond {{
-    width: 30px; height: 30px; border-radius: 8px;
-    background: linear-gradient(135deg, #4285F4, #9334E6);
-    color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 16px;
+  .sb-top {{
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 8px 20px 8px;
   }}
-  .ge-badges {{ display: flex; gap: 10px; align-items: center; }}
-  .badge {{
-    padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
-    background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;
+  .sb-brand {{ display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; color: #E8EAED; }}
+  .sb-collapse {{ color: #9AA0A6; font-size: 15px; }}
+  .nav-list {{ display: flex; flex-direction: column; gap: 4px; }}
+  .nav-item {{
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    border-radius: 999px; font-size: 14.5px; color: #C4C7C5;
   }}
-  .badge-mcp {{ background: #ECFDF5; color: #047857; border-color: #A7F3D0; }}
-  .ge-body {{ display: flex; flex: 1; overflow: hidden; }}
-  .ge-sidebar {{
-    width: 300px; background: #FFFFFF; border-right: 1px solid #E2E8F0;
-    padding: 20px 16px; display: flex; flex-direction: column; gap: 16px;
+  .nav-item.active {{ background: #282A2F; color: #F1F3F4; font-weight: 600; }}
+  .nav-ico {{ width: 18px; text-align: center; color: #9AA0A6; }}
+  .sb-sec {{
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 10px 8px 10px; font-size: 13px; color: #9AA0A6; font-weight: 600;
   }}
-  .side-title {{ font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; color: #64748B; text-transform: uppercase; }}
-  .doc-chip {{
-    padding: 11px 12px; border-radius: 10px; background: #F8FAFC; border: 1px solid #E2E8F0;
-    font-size: 13px; line-height: 1.4;
+  .recent-empty {{ padding: 4px 10px; font-size: 13px; color: #75797E; }}
+  .recent-pill {{
+    padding: 9px 12px; border-radius: 10px; font-size: 13px; color: #E8EAED;
+    background: #22252B; font-weight: 500;
   }}
-  .doc-chip strong {{ display: block; color: #0F172A; font-size: 13.5px; margin-bottom: 3px; }}
-  .doc-chip span {{ color: #475569; font-size: 12px; }}
-  .mcp-box {{
-    padding: 12px; border-radius: 10px; background: #F0FDF4; border: 1px solid #BBF7D0;
-    font-size: 12.5px; color: #166534; line-height: 1.45;
+  .sb-footer {{
+    margin-top: auto; padding: 12px 8px 4px 8px; display: flex; align-items: center; gap: 10px;
+    border-top: 1px solid #23252B;
   }}
-  .ge-chat {{
-    flex: 1; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px;
+  .avatar {{
+    width: 32px; height: 32px; border-radius: 999px; background: #1B6EF3;
+    color: #FFFFFF; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }}
+  .acct-lines {{ flex: 1; min-width: 0; line-height: 1.3; }}
+  .acct-email {{ font-size: 12.5px; color: #E3E3E3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .acct-dom {{ font-size: 11.5px; color: #8E918F; }}
+  .canvas {{
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    background:
+      radial-gradient(ellipse 720px 440px at 50% 44%, rgba(35, 68, 175, 0.44), rgba(18, 30, 82, 0.18) 54%, rgba(8, 9, 12, 0) 78%),
+      #08090C;
+  }}
+  .top-right-new {{ position: absolute; top: 18px; right: 24px; color: #9AA0A6; font-size: 18px; }}
+  .home-center {{
+    margin: auto; width: 860px; display: flex; flex-direction: column; align-items: center;
+    padding: 0 24px;
+  }}
+  .persona-pill {{
+    margin-bottom: 18px; padding: 6px 16px; border-radius: 999px;
+    background: rgba(138, 180, 248, 0.14); border: 1px solid rgba(138, 180, 248, 0.35);
+    color: #A8C7FA; font-size: 13px; font-weight: 600;
+  }}
+  .hero-title {{ font-size: 42px; font-weight: 400; color: #ECEFF1; margin-bottom: 30px; letter-spacing: -0.01em; }}
+  .composer-card {{
+    width: 820px; background: #1E1F23; border: 1.5px solid #353841;
+    border-radius: 24px; padding: 22px 24px 18px 24px;
+    display: flex; flex-direction: column; gap: 18px;
+    box-shadow: 0 20px 52px rgba(0, 0, 0, 0.56);
+  }}
+  .comp-header {{ font-size: 14px; color: #9AA0A6; font-weight: 500; }}
+  .comp-prompt {{ font-size: 16.5px; line-height: 1.55; color: #F1F3F4; }}
+  .comp-toolbar {{ display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }}
+  .plus-btn {{ font-size: 24px; color: #C4C7C5; padding: 0 6px; }}
+  .right-controls {{ display: flex; align-items: center; gap: 14px; }}
+  .auto-pill {{ font-size: 14.5px; color: #C4C7C5; font-weight: 500; }}
+  .up-btn {{
+    width: 38px; height: 38px; border-radius: 999px; background: #8AB4F8; color: #08090C;
+    display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800;
+  }}
+  .suggestions {{ width: 800px; margin-top: 34px; display: flex; flex-direction: column; gap: 16px; }}
+  .sug-head {{ font-size: 13.5px; font-weight: 600; color: #E3E3E3; }}
+  .sug-item {{
+    padding: 12px 16px; border-radius: 12px; background: rgba(30, 31, 35, 0.72);
+    border: 1px solid #262932; line-height: 1.42;
+  }}
+  .sug-item strong {{ display: block; font-size: 14px; color: #D2E3FC; margin-bottom: 2px; }}
+  .sug-item span {{ font-size: 13px; color: #9AA0A6; }}
+  .task-wrap {{
+    flex: 1; display: flex; flex-direction: column; padding: 26px 30px 22px 30px; gap: 18px;
+  }}
+  .task-topbar {{
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 12px; border-bottom: 1px solid #1F2229;
+  }}
+  .task-title {{ font-size: 16px; font-weight: 600; color: #E8EAED; }}
+  .task-sub {{ font-size: 12.5px; color: #8AB4F8; font-weight: 600; }}
   .user-bubble {{
-    align-self: flex-end; max-width: 880px;
-    background: #0F172A; color: #F8FAFC;
-    border-radius: 18px 18px 4px 18px; padding: 18px 22px;
-    font-size: 15px; line-height: 1.52;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+    align-self: flex-end; max-width: 880px; background: #26282E; color: #F1F3F4;
+    border: 1px solid #353842; border-radius: 20px 20px 6px 20px;
+    padding: 16px 20px; font-size: 15px; line-height: 1.5;
   }}
-  .user-meta {{ font-size: 12px; color: #93C5FD; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }}
+  .user-meta {{ font-size: 11.5px; color: #8AB4F8; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }}
+  .gem-head {{ display: flex; align-items: center; gap: 10px; font-size: 15.5px; font-weight: 600; color: #E8EAED; }}
   .agent-card {{
-    background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 16px;
-    padding: 18px 20px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+    background: #14161B; border: 1.5px solid #2A2E39; border-radius: 16px; padding: 16px 18px;
   }}
   .agent-header {{
-    display: flex; align-items: center; gap: 10px; font-size: 15.5px; margin-bottom: 14px;
-    padding-bottom: 11px; border-bottom: 1px solid #E2E8F0;
+    display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 600;
+    color: #A8C7FA; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #232730;
   }}
   .pill-green {{
-    margin-left: auto; background: #DCFCE7; color: #166534;
-    padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    margin-left: auto; background: rgba(30, 142, 62, 0.22); color: #81C995;
+    border: 1px solid rgba(129, 201, 149, 0.35); padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
   }}
-  .tool-list {{ display: flex; flex-direction: column; gap: 10px; }}
+  .tool-list {{ display: flex; flex-direction: column; gap: 9px; }}
   .tool-step {{
-    display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px;
-    border-radius: 10px; background: #F8FAFC; border: 1px solid #E2E8F0; font-size: 13.5px;
+    display: flex; align-items: flex-start; gap: 12px; padding: 10px 13px;
+    border-radius: 10px; background: #1B1E25; border: 1px solid #282C36; font-size: 13.5px; color: #E8EAED;
   }}
-  .tool-ok {{ border-left: 4px solid #16A34A; }}
-  .tool-run {{ border-left: 4px solid #2563EB; background: #EFF6FF; }}
+  .tool-ok {{ border-left: 4px solid #34A853; }}
+  .tool-run {{ border-left: 4px solid #60A5FA; background: #172033; }}
   .tool-badge {{
-    background: #DCFCE7; color: #15803D; font-weight: 800; font-size: 11px;
+    background: rgba(52, 168, 83, 0.18); color: #81C995; font-weight: 800; font-size: 11px;
     padding: 4px 9px; border-radius: 6px; white-space: nowrap; margin-top: 2px;
   }}
-  .badge-blue {{ background: #DBEAFE; color: #1D4ED8; }}
-  .mono {{ font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: #334155; margin-top: 4px; word-break: break-all; }}
+  .badge-blue {{ background: rgba(96, 165, 250, 0.2); color: #93C5FD; }}
+  .mono {{ font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: #9AA0A6; margin-top: 4px; word-break: break-all; }}
   .prd-summary {{
-    background: #FFFFFF; border: 1.5px solid #BFDBFE; border-radius: 16px; padding: 18px 22px;
+    background: #14161B; border: 1.5px solid #2A2E39; border-radius: 16px; padding: 16px 20px;
   }}
-  .prd-summary h3 {{ font-size: 17px; color: #1E3A8A; margin-bottom: 12px; }}
+  .prd-summary h3 {{ font-size: 16.5px; color: #E8EAED; margin-bottom: 10px; }}
   table {{ width: 100%; border-collapse: collapse; font-size: 13.5px; }}
-  th, td {{ text-align: left; padding: 9px 11px; border-bottom: 1px solid #E2E8F0; vertical-align: top; }}
-  th {{ background: #F1F5F9; color: #334155; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; width: 220px; }}
-  .staged-notice {{
-    background: #EFF6FF; border: 1.5px dashed #60A5FA; border-radius: 14px; padding: 20px 22px;
-    color: #1E3A8A; font-size: 15px; line-height: 1.55;
+  th, td {{ text-align: left; padding: 8px 11px; border-bottom: 1px solid #232730; color: #D2D5D9; vertical-align: top; }}
+  th {{ background: #191C23; color: #9AA0A6; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; width: 215px; }}
+  .bottom-composer {{
+    margin-top: auto; background: #1E1F23; border: 1px solid #303238; border-radius: 22px;
+    padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;
   }}
-  .staged-notice p {{ margin-top: 8px; color: #1E40AF; }}
-  .composer {{
-    margin-top: auto; background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 999px;
-    padding: 13px 20px; display: flex; align-items: center; justify-content: space-between;
-    color: #64748B; font-size: 14px;
-  }}
-  .send-btn {{
-    background: #1A73E8; color: #FFFFFF; font-weight: 700; font-size: 13px;
-    padding: 8px 18px; border-radius: 999px;
-  }}
+  .bc-left {{ display: flex; align-items: center; gap: 10px; color: #9AA0A6; font-size: 14.5px; }}
+  .bc-right {{ display: flex; align-items: center; gap: 12px; color: #C4C7C5; font-size: 13.5px; }}
 </style>
 </head>
 <body>
-  <header class="ge-topbar">
-    <div class="ge-brand">
-      <div class="ge-diamond">&#10022;</div>
-      <span>Gemini for business</span>
-      <span style="color:#64748B;font-weight:500;font-size:15px;">&middot; SimpleTelecom Product Studio</span>
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="sb-brand">{gem_star_svg}<span>Gemini</span></div>
+      <div class="sb-collapse">&#9707;</div>
     </div>
-    <div class="ge-badges">
-      <span class="badge">Persona 1: Maya Chen (Product Manager)</span>
-      <span class="badge badge-mcp">Shared Project Memory: Connected</span>
+    <div class="nav-list">
+      <div class="{nav_new_cls}"><span class="nav-ico">&#9998;</span><span>New</span></div>
+      <div class="{nav_tasks_cls}"><span class="nav-ico">&#9745;</span><span>Tasks</span></div>
+      <div class="nav-item"><span class="nav-ico">&#9719;</span><span>Scheduled</span></div>
+      <div class="nav-item"><span class="nav-ico">&#9881;</span><span>Customize</span></div>
+      <div class="nav-item"><span class="nav-ico">&bull;&bull;&bull;</span><span>1 more</span></div>
     </div>
-  </header>
-  <div class="ge-body">
-    <aside class="ge-sidebar">
-      <div class="side-title">Customer Research Briefs</div>
-      <div class="doc-chip">
-        <strong>01_q4_funnel_dropoff_report.md</strong>
-        <span>Step 3 Checkout Drop-Off: 38.0% &middot; Mobile Attach: 11.5%</span>
+    <div class="sb-sec"><span>Projects &nbsp;&rsaquo;</span><span style="font-size:16px;">+</span></div>
+    <div class="sb-sec"><span>Recents</span><span>&#9096;</span></div>
+    {recents_html}
+    <div class="sb-footer">
+      <div class="avatar">M</div>
+      <div class="acct-lines">
+        <div class="acct-email">maya.chen@simpletelec...</div>
+        <div class="acct-dom">simpletelecom.com</div>
       </div>
-      <div class="doc-chip">
-        <strong>02_autopay_commercial_brief.md</strong>
-        <span>Q1 Loyalty Offer: -$30/mo ($10 Auto-Pay + $20 5G Bonus, 18m)</span>
-      </div>
-      <div class="doc-chip">
-        <strong>03_buyflow_cro_a11y_audit.md</strong>
-        <span>WCAG 2.1 AA Accessibility &middot; Quote Response &lt;400ms</span>
-      </div>
-      <div class="side-title" style="margin-top:8px;">Connected Lifecycle Actions</div>
-      <div class="mcp-box">
-        <strong>Shared Context Steward</strong><br>
-        &bull; Launch Release Initiative<br>
-        &bull; Seal Plan + Digital Fingerprint<br>
-        &bull; Queue Commercial Sign-Off<br>
-        &bull; Sync Live to Control Tower
-      </div>
-    </aside>
-    <main class="ge-chat">
-      <div class="user-bubble">
-        <div class="user-meta">Maya Chen &middot; SimpleTelecom Product Manager &middot; Stage 01 &rarr; 02 Define</div>
-        Based on our three Q4 SimpleTelecom research briefs, launch a Standard-track initiative for the <strong>SimpleTelecom Q1 $30 Fiber + 5G Loyalty Bundle (18 months)</strong>, publish the approved Stage 02 product and pricing plan to our shared project memory, and queue commercial sign-off in Control Tower.
-      </div>
-      {trace_html}
-      {response_html}
-      <div class="composer" id="ge-composer">
-        <span>Ask Gemini agent to analyze customer data or publish governed plans...</span>
-        <span class="send-btn" id="ge-send-btn">Publish Governed Plan &#8599;</span>
-      </div>
-    </main>
-  </div>
+    </div>
+  </aside>
+  <main class="canvas">
+    {main_html}
+  </main>
 </body>
 </html>"""
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -507,17 +585,17 @@ def render_antigravity_ide_html(
 | Unlimited 5G Mobile Line     | $35.00/mo    | Unlocks -$20.00 Monthly Bonus       |
 
 ## 2. Enterprise Safety & Pricing Guardrails
-- Strict web security & WCAG 2.1 AA customer accessibility standards.
+- Follow `README.md` Developer Scope of Work & WCAG 2.1 AA checkout standards.
 - Coding AI is strictly locked out from modifying `testdata/output_golden.json`."""
         term_body = f"""$ agy skill run pull-play-spec --play-id {_esc(wf_id)}
 [Shared Project Memory] Fetching approved Stage 02 Product Plan for {_esc(wf_id)}...
 [Digital Fingerprint]   Cloud Storage : {_esc(prd_sha256[:44])}...
 [Digital Fingerprint]   Local Workspace: {_esc(prd_sha256[:44])}...  [EXACT MATCH]
 [Synced Rules]          .sdd/source_twins/intent.md & .sdd/source_twins/pricing_contract.md
-[Ready]                 Workspace aligned with Product — ready for Build & Independent Audit."""
+[Scope of Work]         README.md -> 1. /pull-play-spec  2. buyflow/  3. pytest  4. /maker-checker-review"""
 
     elif mode == "build_sse":
-        tab_title = "services/simpletelecom-buyflow/buyflow/pricing.py — Governed Storefront Pricing"
+        tab_title = "buyflow/pricing.py — Governed Storefront Pricing"
         editor_body = f"""def calculate_bundle_quote(
     plan_id: str,
     include_mobile: bool,
@@ -574,7 +652,7 @@ INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
 [BigQuery Audit]    Logged independent review scorecard to aidlc_telemetry"""
 
     else:  # vdg_pytest
-        tab_title = "services/simpletelecom-buyflow/testdata/output_golden.json — Human-Locked Pricing Answer Key"
+        tab_title = "testdata/output_golden.json — Human-Locked Pricing Answer Key"
         editor_body = """{
   "schema_version": "vdg-1.0",
   "provenance": {
@@ -595,7 +673,7 @@ INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
   }
 }"""
         term_body = pytest_output.strip() or (
-            "$ .venv/bin/pytest -v services/simpletelecom-buyflow/tests/test_vdg_golden.py\n"
+            "$ pytest -v tests/test_vdg_golden.py\n"
             "======================== 15 passed in 0.42s ========================"
         )
 
@@ -674,29 +752,31 @@ INDEPENDENT AUDIT VERDICT: APPROVED_FOR_PRICING_VERIFICATION"""
       <span style="color:#64748B;font-size:14px;font-weight:500;">&middot; simpletelecom-buyflow</span>
     </div>
     <div class="ide-pills">
-      <span class="ipill">Persona 3: Devon Patel (Staff Engineer)</span>
+      <span class="ipill">devon.patel@simpletelecom.com</span>
       <span class="ipill">Gemini 4 Neon</span>
       <span class="ipill ipill-green">Safety &amp; Pricing Answer Key Locked</span>
     </div>
   </header>
   <div class="ide-main">
     <aside class="explorer">
-      <div class="exp-head">Workspace Explorer</div>
+      <div class="exp-head">Explorer &middot; simpletelecom-buyflow</div>
+      <div class="f-item f-active">README.md</div>
+      <div class="f-item">.sdd/README.md</div>
       <div class="f-item f-active">.sdd/source_twins/intent.md</div>
       <div class="f-item f-active">.sdd/source_twins/pricing_contract.md</div>
+      <div class="f-item">.agents/plugins/aidlc-context-steward/</div>
       <div class="f-item">.agents/skills/pull-play-spec/</div>
       <div class="f-item">.agents/skills/maker-checker-review/</div>
       <div class="f-item">.agents/skills/p0-hotfix-fasttrack/</div>
-      <div class="f-item">services/simpletelecom-buyflow/</div>
-      <div class="f-item">&nbsp;&nbsp;buyflow/app.py</div>
-      <div class="f-item">&nbsp;&nbsp;buyflow/pricing.py</div>
-      <div class="f-item f-active">&nbsp;&nbsp;testdata/input_golden.json</div>
-      <div class="f-item f-active">&nbsp;&nbsp;testdata/output_golden.json</div>
-      <div class="f-item">&nbsp;&nbsp;tests/test_vdg_golden.py</div>
+      <div class="f-item">buyflow/app.py</div>
+      <div class="f-item">buyflow/pricing.py</div>
+      <div class="f-item f-active">testdata/input_golden.json</div>
+      <div class="f-item f-active">testdata/output_golden.json</div>
+      <div class="f-item">tests/test_vdg_golden.py</div>
     </aside>
     <section class="workbench">
       <div class="editor-pane" id="agy-editor">
-        <div class="tab-bar">{_esc(tab_title)}</div>
+        <div class="tab-bar"><span style="color:#64748B;margin-right:16px;">README.md</span><span>{_esc(tab_title)}</span></div>
         <pre class="code-box">{_esc(editor_body)}</pre>
       </div>
       <div class="term-pane" id="agy-terminal">

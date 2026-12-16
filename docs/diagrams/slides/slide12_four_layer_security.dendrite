@@ -1,0 +1,152 @@
+theme: "gcp-pro"
+renderOrder: nodes-first
+direction: right
+spacing: 24
+
+const GcpBlue = "#1a73e8"
+const GcpGreen = "#1e8e3e"
+const GcpCoral = "#d93025"
+const GcpAmber = "#e37400"
+const GcpPurple = "#9334e6"
+const GcpCyan = "#00838f"
+const DarkSlate = "#202124"
+const SubText = "#5f6368"
+const CardBorder = "#dadce0"
+
+Style @RootFrame {
+  fill: "#f8fafd", strokeColor: "#c2d7f5", strokeWidth: 1.5, borderRadius: 14,
+  fontColor: $DarkSlate, fontSize: 18, labelWeight: bold, padding: 16, gap: 18
+}
+Style @BlueZone {
+  fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#174ea6", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @GreenZone {
+  fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#137333", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @PurpleZone {
+  fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#6b21a8", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @AmberZone {
+  fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#b06000", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @RedZone {
+  fill: "#fce8e6", strokeColor: "#f6aea9", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#a50e0e", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @CyanZone {
+  fill: "#e0f7fa", strokeColor: "#4dd0e1", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#006064", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @ProductCard {
+  width: 264, height: 92,
+  fill: "#ffffff", strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
+  fontColor: $DarkSlate, subFontColor: $SubText,
+  fontSize: 15.5, subFontSize: 12.5, labelWeight: bold,
+  textAlign: "left", textVAlign: "middle",
+  iconPosition: "left", iconSize: 26, padding: 8, shadow: true
+}
+Style @HeroBlue {
+  base: @ProductCard,
+  strokeColor: $GcpBlue, strokeWidth: 2
+}
+Style @HeroGreen {
+  base: @ProductCard,
+  strokeColor: $GcpGreen, strokeWidth: 2
+}
+Style @HeroPurple {
+  base: @ProductCard,
+  strokeColor: $GcpPurple, strokeWidth: 2
+}
+Style @HeroRed {
+  base: @ProductCard,
+  strokeColor: $GcpCoral, strokeWidth: 2
+}
+Style @HeroAmber {
+  base: @ProductCard,
+  strokeColor: $GcpAmber, strokeWidth: 2
+}
+Style @HeroCyan {
+  base: @ProductCard,
+  strokeColor: $GcpCyan, strokeWidth: 2
+}
+
+Zone @GoogleCloudRoot {
+  style: @RootFrame
+  title: "Google Cloud"
+  subtitle: "Local Hooks Are Hygiene, Not a Sandbox: 4 Server-Verified Agentic Security Layers"
+  icon: "GoogleCloud"
+  layout: matrix, cols: 3
+  areas: ["l1_zone l2_zone l3_armor_z", "l3_edge_z l4_zone posture_z"]
+  columnGap: 68, rowGap: 24
+
+  Zone @Layer1 {
+    style: @BlueZone, area: "l1_zone"
+    title: "L1: Step 0 Harness"
+    subtitle: "Repo Hygiene & SDD Twins"
+    layout: column, gap: 20
+    [l1_comp: "Compliance Suite" | ".gitignore, SPDX & Zero NDA"] { style: @HeroBlue, icon: "DeveloperTools" }
+    [l1_sdd: "SHA-256 Source Twins" | ".sdd/ manifest + 15 VDG"] { style: @ProductCard, icon: "FolderGit" }
+  }
+
+  Zone @Layer2 {
+    style: @PurpleZone, area: "l2_zone"
+    title: "L2: Goldfish PR Audit"
+    subtitle: "Zero Confirmation Bias"
+    layout: column, gap: 20
+    [l2_ele: "Elephant Builder" | "Full Workspace Context"] { style: @ProductCard, icon: "ADK" }
+    [l2_gold: "Goldfish Reviewer" | "Gemini 4 Neon Clean Diff"] { style: @HeroPurple, icon: "Gemini" }
+  }
+
+  Zone @Layer3Armor {
+    style: @RedZone, area: "l3_armor_z"
+    title: "L3a: CI & Content Guard"
+    subtitle: "CodeMender & Model Armor"
+    layout: column, gap: 20
+    [l3_cm: "CodeMender CI Remediation" | "Auto-Patches Vulns"] { style: @HeroRed, icon: "SecurityCommandCenter" }
+    [l3_ma: "Model Armor Pre-Scan" | "Blocks PI & SSN Pre-GCS"] { style: @HeroRed, icon: "ModelArmor" }
+  }
+
+  Zone @Layer3Edge {
+    style: @RedZone, area: "l3_edge_z"
+    title: "L3b: Zero-Trust Runtime"
+    subtitle: "IAP, OIDC & SPIFFE CEL"
+    layout: column, gap: 20
+    [l3_iap: "Direct Cloud Run IAP" | "--iap + ES256 JWT + CSP"] { style: @HeroRed, icon: "IdentityAwareProxy" }
+    [l3_mcp: "IAM OIDC & 7 CEL Rules" | "Zero Anonymous Access"] { style: @ProductCard, icon: "IAM" }
+  }
+
+  Zone @Layer4 {
+    style: @GreenZone, area: "l4_zone"
+    title: "L4: AVDH Red Teaming"
+    subtitle: "Autonomous Exploit Sim"
+    layout: column, gap: 20
+    [l4_avdh: "AVDH Exploit Harness" | "Pre-Prod Sim (DEEP Gate)"] { style: @HeroGreen, icon: "SecurityCommandCenter" }
+    [l4_retest: "Mandatory Retest Trigger" | "Armed on P0 or CB Trip"] { style: @ProductCard, icon: "ShieldAlert" }
+  }
+
+  Zone @PostureZ {
+    style: @AmberZone, area: "posture_z"
+    title: "Continuous Posture"
+    subtitle: "Stage 00 & Audit Ledger"
+    layout: column, gap: 20
+    [p_strip: "Control Tower L1-L4 Bar" | "Live Block & Gate Counts"] { style: @HeroBlue, icon: "CloudRun" }
+    [p_bq: "BigQuery Security Audit" | "Immutable Block Events"] { style: @HeroAmber, icon: "BigQuery" }
+  }
+}
+
+[l1_comp] --> [l1_sdd] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, label: "1. Pin SHA" }
+[l1_comp] --> [l2_ele] { sourceAnchor: "right", targetAnchor: "left", color: $GcpPurple, label: "2. Build" }
+[l2_ele] --> [l2_gold] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "3. Clean PR" }
+[l2_ele] --> [l3_cm] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCoral, label: "4. CI Patch" }
+[l3_cm] --> [l3_ma] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "5. Pre-Scan" }
+[l1_sdd] --> [l3_iap] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "6. Enforce" }
+[l3_iap] --> [l3_mcp] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "OIDC + CEL" }
+[l3_iap] --> [l4_avdh] { sourceAnchor: "right", targetAnchor: "left", color: $GcpGreen, label: "7. Red Team" }
+[l4_avdh] --> [l4_retest] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "P0 Retest" }
+[l4_avdh] --> [p_strip] { sourceAnchor: "right", targetAnchor: "left", color: $GcpBlue, label: "8. Posture" }
+[p_strip] --> [p_bq] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "Audit Row" }
+

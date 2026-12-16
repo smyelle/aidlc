@@ -1,0 +1,152 @@
+theme: "gcp-pro"
+renderOrder: nodes-first
+direction: right
+spacing: 24
+
+const GcpBlue = "#1a73e8"
+const GcpGreen = "#1e8e3e"
+const GcpCoral = "#d93025"
+const GcpAmber = "#e37400"
+const GcpPurple = "#9334e6"
+const GcpCyan = "#00838f"
+const DarkSlate = "#202124"
+const SubText = "#5f6368"
+const CardBorder = "#dadce0"
+
+Style @RootFrame {
+  fill: "#f8fafd", strokeColor: "#c2d7f5", strokeWidth: 1.5, borderRadius: 14,
+  fontColor: $DarkSlate, fontSize: 18, labelWeight: bold, padding: 16, gap: 18
+}
+Style @BlueZone {
+  fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#174ea6", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @GreenZone {
+  fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#137333", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @PurpleZone {
+  fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#6b21a8", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @AmberZone {
+  fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#b06000", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @RedZone {
+  fill: "#fce8e6", strokeColor: "#f6aea9", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#a50e0e", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @CyanZone {
+  fill: "#e0f7fa", strokeColor: "#4dd0e1", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#006064", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @ProductCard {
+  width: 264, height: 92,
+  fill: "#ffffff", strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
+  fontColor: $DarkSlate, subFontColor: $SubText,
+  fontSize: 15.5, subFontSize: 12.5, labelWeight: bold,
+  textAlign: "left", textVAlign: "middle",
+  iconPosition: "left", iconSize: 26, padding: 8, shadow: true
+}
+Style @HeroBlue {
+  base: @ProductCard,
+  strokeColor: $GcpBlue, strokeWidth: 2
+}
+Style @HeroGreen {
+  base: @ProductCard,
+  strokeColor: $GcpGreen, strokeWidth: 2
+}
+Style @HeroPurple {
+  base: @ProductCard,
+  strokeColor: $GcpPurple, strokeWidth: 2
+}
+Style @HeroRed {
+  base: @ProductCard,
+  strokeColor: $GcpCoral, strokeWidth: 2
+}
+Style @HeroAmber {
+  base: @ProductCard,
+  strokeColor: $GcpAmber, strokeWidth: 2
+}
+Style @HeroCyan {
+  base: @ProductCard,
+  strokeColor: $GcpCyan, strokeWidth: 2
+}
+
+Zone @GoogleCloudRoot {
+  style: @RootFrame
+  title: "Google Cloud"
+  subtitle: "Zero Anonymous Endpoints (--no-allow-unauthenticated) + Sub-Second Async REST Pull"
+  icon: "GoogleCloud"
+  layout: matrix, cols: 3
+  areas: ["b_iap b_egress b_oidc", "pubsub_bus sse_bridge posture"]
+  columnGap: 68, rowGap: 24
+
+  Zone @BoundaryA {
+    style: @BlueZone, area: "b_iap"
+    title: "Boundary A: Browser IAP"
+    subtitle: "Control Tower & Buyflow v2"
+    layout: column, gap: 20
+    [iap_edge: "Direct Cloud Run IAP" | "--iap OAuth SSO (302)"] { style: @HeroBlue, icon: "IdentityAwareProxy" }
+    [es256_jwt: "ES256 JWT Verifier" | "iap_auth.py Fail-Closed"] { style: @ProductCard, icon: "ShieldCheck" }
+  }
+
+  Zone @BoundaryC {
+    style: @PurpleZone, area: "b_egress"
+    title: "Boundary C: Agent Egress"
+    subtitle: "Gemini agent -> Registry MCP"
+    layout: column, gap: 20
+    [spiffe_cel: "SPIFFE + 7 CEL Rules" | "agent-egress-policy"] { style: @HeroPurple, icon: "AgentRegistry" }
+    [sec_bearer: "Secret Manager Token" | "hmac.compare_digest"] { style: @ProductCard, icon: "SecretManager" }
+  }
+
+  Zone @BoundaryB {
+    style: @GreenZone, area: "b_oidc"
+    title: "Boundary B: Service Mesh"
+    subtitle: "Tower SA & Antigravity CLI"
+    layout: column, gap: 20
+    [iam_oidc: "Cloud Run IAM OIDC" | "Signed Identity Tokens"] { style: @HeroGreen, icon: "IAM" }
+    [mcp_core: "aidlc-mcp-server" | "Shared Python Handlers"] { style: @HeroGreen, icon: "MCPTools" }
+  }
+
+  Zone @PubSubZone {
+    style: @AmberZone, area: "pubsub_bus"
+    title: "Event Backbone (4 Topics)"
+    subtitle: "Stage, Gate, Eval & Incident"
+    layout: column, gap: 20
+    [ps_topics: "4 Cloud Pub/Sub Topics" | "Domain Event Fan-Out"] { style: @HeroAmber, icon: "PubSub" }
+    [ps_subs: "4 Pull Subscriptions" | "30s Ack + ephem-* Tests"] { style: @ProductCard, icon: "PubSub" }
+  }
+
+  Zone @SseBridge {
+    style: @CyanZone, area: "sse_bridge"
+    title: "Outbound Async Pull -> SSE"
+    subtitle: "Avoids Inbound IAP 302 Block"
+    layout: column, gap: 20
+    [sse_dedup: "SSEBroadcaster" | "deque(500) + 200 Replay"] { style: @ProductCard, icon: "Activity" }
+    [pull_bridge: "PubSubPullBridge" | "Pure-Async HTTPS REST"] { style: @HeroCyan, icon: "CloudRun" }
+  }
+
+  Zone @WebPosture {
+    style: @RedZone, area: "posture"
+    title: "Hardened BFF Controls"
+    subtitle: "Verified by Live IAP Job"
+    layout: column, gap: 20
+    [live_verif: "Live IAP Verifier Job" | "Proves 302/401/403 Gates"] { style: @ProductCard, icon: "SecurityCommandCenter" }
+    [strict_csp: "Strict Self-Only CSP" | "Zero Inline JS/CSS/DOM"] { style: @HeroRed, icon: "Lock" }
+  }
+}
+
+[iap_edge] --> [es256_jwt] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, label: "1. Verify JWT" }
+[spiffe_cel] --> [sec_bearer] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "2. CEL Allow" }
+[sec_bearer] --> [mcp_core] { sourceAnchor: "right", targetAnchor: "left", color: $GcpPurple, label: "Bearer MCP" }
+[iam_oidc] --> [mcp_core] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "3. OIDC Token" }
+[es256_jwt] --> [ps_topics] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, dashed: true, label: "Via OIDC" }
+[mcp_core] --> [live_verif] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, dashed: true, label: "403 Anon" }
+[ps_topics] --> [ps_subs] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "4. Buffer" }
+[ps_subs] --> [pull_bridge] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCyan, label: "5. HTTPS Pull" }
+[pull_bridge] --> [sse_dedup] { sourceAnchor: "top", targetAnchor: "bottom", color: $GcpCyan, label: "6. Dedupe ID" }
+[pull_bridge] --> [strict_csp] { sourceAnchor: "right", targetAnchor: "left", color: $GcpBlue, label: "7. Live DOM" }
+[live_verif] --> [strict_csp] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "Audit CSP" }
+

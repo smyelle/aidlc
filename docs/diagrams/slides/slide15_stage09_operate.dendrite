@@ -1,0 +1,152 @@
+theme: "gcp-pro"
+renderOrder: nodes-first
+direction: right
+spacing: 24
+
+const GcpBlue = "#1a73e8"
+const GcpGreen = "#1e8e3e"
+const GcpCoral = "#d93025"
+const GcpAmber = "#e37400"
+const GcpPurple = "#9334e6"
+const GcpCyan = "#00838f"
+const DarkSlate = "#202124"
+const SubText = "#5f6368"
+const CardBorder = "#dadce0"
+
+Style @RootFrame {
+  fill: "#f8fafd", strokeColor: "#c2d7f5", strokeWidth: 1.5, borderRadius: 14,
+  fontColor: $DarkSlate, fontSize: 18, labelWeight: bold, padding: 16, gap: 18
+}
+Style @BlueZone {
+  fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#174ea6", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @GreenZone {
+  fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#137333", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @PurpleZone {
+  fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#6b21a8", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @AmberZone {
+  fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#b06000", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @RedZone {
+  fill: "#fce8e6", strokeColor: "#f6aea9", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#a50e0e", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @CyanZone {
+  fill: "#e0f7fa", strokeColor: "#4dd0e1", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#006064", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @ProductCard {
+  width: 264, height: 92,
+  fill: "#ffffff", strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
+  fontColor: $DarkSlate, subFontColor: $SubText,
+  fontSize: 15.5, subFontSize: 12.5, labelWeight: bold,
+  textAlign: "left", textVAlign: "middle",
+  iconPosition: "left", iconSize: 26, padding: 8, shadow: true
+}
+Style @HeroBlue {
+  base: @ProductCard,
+  strokeColor: $GcpBlue, strokeWidth: 2
+}
+Style @HeroGreen {
+  base: @ProductCard,
+  strokeColor: $GcpGreen, strokeWidth: 2
+}
+Style @HeroPurple {
+  base: @ProductCard,
+  strokeColor: $GcpPurple, strokeWidth: 2
+}
+Style @HeroRed {
+  base: @ProductCard,
+  strokeColor: $GcpCoral, strokeWidth: 2
+}
+Style @HeroAmber {
+  base: @ProductCard,
+  strokeColor: $GcpAmber, strokeWidth: 2
+}
+Style @HeroCyan {
+  base: @ProductCard,
+  strokeColor: $GcpCyan, strokeWidth: 2
+}
+
+Zone @GoogleCloudRoot {
+  style: @RootFrame
+  title: "Google Cloud"
+  subtitle: "Stage 09 Masked Revenue Streaming + Guardrail Watch P0_HOTFIX Fast-Track"
+  icon: "GoogleCloud"
+  layout: matrix, cols: 3
+  areas: ["store_iap mask_ingest live_rev", "guard_watch p0_fast post_retest"]
+  columnGap: 68, rowGap: 24
+
+  Zone @StoreZone {
+    style: @GreenZone, area: "store_iap"
+    title: "1. Governed Checkout"
+    subtitle: "simpletelecom-buyflow (IAP)"
+    layout: column, gap: 20
+    [bf_iap: "Buyflow Step 3 Storefront" | "--iap + ES256 JWT Auth"] { style: @HeroGreen, icon: "IdentityAwareProxy" }
+    [quote_api: "/api/quote & /checkout" | "Fiber 500 + 5G + Auto-Pay"] { style: @ProductCard, icon: "CloudRun" }
+  }
+
+  Zone @MaskZone {
+    style: @BlueZone, area: "mask_ingest"
+    title: "2. Privacy-Safe Telemetry"
+    subtitle: "Zero Raw PII in Analytics"
+    layout: column, gap: 20
+    [rfc_mask: "RFC Email Validation" | "Masks a***@simpletelecom"] { style: @HeroBlue, icon: "ShieldCheck" }
+    [bq_orders: "BigQuery & Pub/Sub" | "Order ST-* ($74.99/mo)"] { style: @HeroAmber, icon: "BigQuery" }
+  }
+
+  Zone @RevZone {
+    style: @CyanZone, area: "live_rev"
+    title: "3. Live Stage 09 Feed"
+    subtitle: "Sub-Second Revenue Loop"
+    layout: column, gap: 20
+    [sse_ord: "PubSubPullBridge -> SSE" | "Zero-Reload Order Toast"] { style: @HeroCyan, icon: "PubSub" }
+    [ct_s09: "Control Tower Stage 09" | "Correlates Promo -> ARPU"] { style: @HeroBlue, icon: "BarChart3" }
+  }
+
+  Zone @WatchZone {
+    style: @RedZone, area: "guard_watch"
+    title: "4. Guardrail Watch Triage"
+    subtitle: "High-QPS Threshold Monitor"
+    layout: column, gap: 20
+    [gw_lite: "Guardrail Watch Role" | "Gemini 3.5 Flash-Lite"] { style: @HeroRed, icon: "Gemini" }
+    [drop_det: "Conversion Drop > 15%" | "Triggers P0_HOTFIX"] { style: @HeroRed, icon: "ShieldAlert" }
+  }
+
+  Zone @P0Zone {
+    style: @PurpleZone, area: "p0_fast"
+    title: "5. P0 Hotfix Fast-Track"
+    subtitle: "trigger_backloop_or_p0"
+    layout: column, gap: 20
+    [child_wf: "Spawns Linked Child WF-*" | "Stages 01-04 SKIPPED_P0"] { style: @HeroPurple, icon: "Rocket" }
+    [jump_05: "Jumps Straight to 05_BUILD" | "p0-hotfix-fasttrack Skill"] { style: @ProductCard, icon: "DeveloperTools" }
+  }
+
+  Zone @PostRetest {
+    style: @AmberZone, area: "post_retest"
+    title: "6. Post-Hoc Safety & MTTR"
+    subtitle: "Speed With Accountability"
+    layout: column, gap: 20
+    [avdh_req: "L4 AVDH Posture Flip" | "RETEST_REQUIRED Enforced"] { style: @HeroRed, icon: "SecurityCommandCenter" }
+    [mttr_bq: "BigQuery dora_metrics" | "mttr_minutes = 12.5"] { style: @HeroAmber, icon: "BigQuery" }
+  }
+}
+
+[bf_iap] --> [quote_api] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "1. Checkout" }
+[bf_iap] --> [rfc_mask] { sourceAnchor: "right", targetAnchor: "left", color: $GcpBlue, label: "2. Mask PII" }
+[rfc_mask] --> [bq_orders] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "3. Emit Order" }
+[rfc_mask] --> [sse_ord] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCyan, label: "4. Pull Bus" }
+[sse_ord] --> [ct_s09] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, label: "Live Revenue" }
+[quote_api] --> [gw_lite] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: "5. Watch Rate" }
+[gw_lite] --> [drop_det] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, label: ">15% Breach" }
+[gw_lite] --> [child_wf] { sourceAnchor: "right", targetAnchor: "left", color: $GcpPurple, label: "6. P0 Bypass" }
+[child_wf] --> [jump_05] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpPurple, label: "Direct Build" }
+[child_wf] --> [avdh_req] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCoral, label: "7. Arm Retest" }
+[avdh_req] --> [mttr_bq] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpAmber, label: "8. Log 12.5m" }
+

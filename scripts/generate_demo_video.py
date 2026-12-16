@@ -254,9 +254,10 @@ def _make_highlight(
 
 
 def _run_real_vdg_pytest() -> str:
+    buyflow_dir = REPO_ROOT / "services" / "simpletelecom-buyflow"
     with tempfile.TemporaryDirectory(prefix="aidlc_vdg_vid_") as tmp_dir:
         env = dict(os.environ)
-        env["PYTHONPATH"] = str(REPO_ROOT / "services" / "simpletelecom-buyflow")
+        env["PYTHONPATH"] = str(buyflow_dir)
         env["AIDLC_OFFLINE"] = "true"
         env["AIDLC_OFFLINE_DIR"] = tmp_dir
         proc = subprocess.run(
@@ -265,9 +266,9 @@ def _run_real_vdg_pytest() -> str:
                 "-m",
                 "pytest",
                 "-v",
-                str(REPO_ROOT / "services" / "simpletelecom-buyflow" / "tests" / "test_vdg_golden.py"),
+                "tests/test_vdg_golden.py",
             ],
-            cwd=REPO_ROOT,
+            cwd=buyflow_dir,
             env=env,
             check=True,
             capture_output=True,
@@ -275,7 +276,7 @@ def _run_real_vdg_pytest() -> str:
             timeout=45,
         )
     lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
-    header = "$ .venv/bin/pytest -v services/simpletelecom-buyflow/tests/test_vdg_golden.py"
+    header = "$ pytest -v tests/test_vdg_golden.py"
     # Keep last 18 test/summary lines so all 15 vectors + '15 passed' fit cleanly in terminal pane
     selected = [ln for ln in lines if "::" in ln or "passed" in ln]
     return "\n".join([header, *selected[-16:]])
@@ -554,17 +555,17 @@ def capture_all_scenes_and_build_timeline(
             }
             cursor_pos = filt_pos
 
-            # b05: Open L1-L4 Security Readout Modal
-            mvp_btn_pos, _ = _norm_full(tower_full.get_by_test_id("open-mvp-readout-btn"))
-            tower_full.get_by_test_id("open-mvp-readout-btn").click()
-            expect(tower_full.get_by_test_id("mvp-readout-modal")).to_be_visible()
+            # b05: Open L1-L4 Runtime Security Posture & VDG Provenance Modal
+            mvp_btn_pos, _ = _norm_full(tower_full.get_by_test_id("open-security-compliance-btn"))
+            tower_full.get_by_test_id("open-security-compliance-btn").click()
+            expect(tower_full.get_by_test_id("security-compliance-modal")).to_be_visible()
             tower_full.wait_for_timeout(250)
             b05_modal_png = frames_dir / "b05_l1_l4_modal.png"
             tower_full.screenshot(path=str(b05_modal_png))
             _, sec_grid_rect = _norm_full(
-                tower_full.get_by_test_id("mvp-security-layers-grid"), pad_px=8.0
+                tower_full.get_by_test_id("security-layers-grid"), pad_px=8.0
             )
-            tower_full.get_by_test_id("close-mvp-readout-btn").click()
+            tower_full.get_by_test_id("close-security-compliance-btn").click()
             tower_full.wait_for_timeout(200)
             visual_specs["b05_tower_four_layer"] = {
                 "before": b04_all_png,
@@ -1284,8 +1285,8 @@ def capture_all_scenes_and_build_timeline(
             tower_pane.wait_for_timeout(250)
 
             buyflow_pane.goto(f"{buyflow_url}/?play_id={wf_id}", wait_until="domcontentloaded", timeout=30000)
-            expect(buyflow_pane.get_by_test_id("governed-release-badge")).to_contain_text(
-                "Promo -$30/mo (18m)", timeout=15000
+            expect(buyflow_pane.get_by_test_id("addons-savings-tag")).to_contain_text(
+                "Save up to $30/mo", timeout=15000
             )
             buyflow_pane.wait_for_timeout(200)
 
@@ -1332,8 +1333,9 @@ def capture_all_scenes_and_build_timeline(
             }
             cursor_pos = ap_pos
 
-            # b23: Prefill Alex Rivera & Submit Order -> Live ST-* order in Stage 09 via SSE
-            buyflow_pane.get_by_test_id("prefill-alex-btn").click()
+            # b23: Fill customer details & Submit Order -> Live ST-* order in Stage 09 via SSE
+            buyflow_pane.get_by_test_id("customer-name").fill("Alex Rivera")
+            buyflow_pane.get_by_test_id("customer-email").fill("alex.rivera@simpletelecom.com")
             buyflow_pane.wait_for_timeout(150)
             b23_left_prefill = frames_dir / "b23_bf_prefill.png"
             buyflow_pane.screenshot(path=str(b23_left_prefill))
@@ -1415,18 +1417,19 @@ def capture_all_scenes_and_build_timeline(
             cursor_pos = p0_pos
 
             # ==============================================================
-            # SCENE 7: Q1 MVP Readout -> 4-Column Architecture -> Closing Bookend (b25, b26)
+            # SCENE 7: Security Enforcement Matrix -> 4-Column Architecture -> Closing Bookend (b25, b26)
             # ==============================================================
             tower_full.reload(wait_until="domcontentloaded", timeout=30000)
             expect(tower_full.get_by_test_id("sse-status-badge")).to_have_text(
                 "SSE: Live Connected", timeout=20000
             )
-            tower_full.get_by_test_id("open-mvp-readout-btn").click()
-            expect(tower_full.get_by_test_id("mvp-readout-modal")).to_be_visible()
-            tower_full.get_by_test_id("mvp-weeks-grid").scroll_into_view_if_needed()
+            tower_full.get_by_test_id("open-security-compliance-btn").click()
+            expect(tower_full.get_by_test_id("security-compliance-modal")).to_be_visible()
+            tower_full.get_by_test_id("policy-enforcement-grid").scroll_into_view_if_needed()
             tower_full.wait_for_timeout(250)
-            b25_mvp_png = frames_dir / "b25_q1_mvp_modal.png"
+            b25_mvp_png = frames_dir / "b25_security_enforcement_modal.png"
             tower_full.screenshot(path=str(b25_mvp_png))
+            tower_full.get_by_test_id("close-security-compliance-btn").click()
 
             arch_html = render_architecture_swimlane_html(tmpl_dir / "arch_swimlane.html")
             b25_arch_png, arch_rect = _shot_html_full(

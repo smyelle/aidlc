@@ -1,0 +1,133 @@
+theme: "gcp-pro"
+renderOrder: nodes-first
+direction: right
+spacing: 24
+
+const GcpBlue = "#1a73e8"
+const GcpGreen = "#1e8e3e"
+const GcpCoral = "#d93025"
+const GcpAmber = "#e37400"
+const GcpPurple = "#9334e6"
+const GcpCyan = "#00838f"
+const DarkSlate = "#202124"
+const SubText = "#5f6368"
+const CardBorder = "#dadce0"
+
+Style @RootFrame {
+  fill: "#f8fafd", strokeColor: "#c2d7f5", strokeWidth: 1.5, borderRadius: 14,
+  fontColor: $DarkSlate, fontSize: 18, labelWeight: bold, padding: 16, gap: 18
+}
+Style @BlueZone {
+  fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#174ea6", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @GreenZone {
+  fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#137333", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @PurpleZone {
+  fill: "#f3e8fd", strokeColor: "#c084fc", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#6b21a8", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @AmberZone {
+  fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#b06000", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @RedZone {
+  fill: "#fce8e6", strokeColor: "#f6aea9", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#a50e0e", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @CyanZone {
+  fill: "#e0f7fa", strokeColor: "#4dd0e1", strokeWidth: 1.5, borderRadius: 12,
+  fontColor: "#006064", fontSize: 15, labelWeight: bold, padding: 14, gap: 14
+}
+Style @ProductCard {
+  width: 264, height: 92,
+  fill: "#ffffff", strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
+  fontColor: $DarkSlate, subFontColor: $SubText,
+  fontSize: 15.5, subFontSize: 12.5, labelWeight: bold,
+  textAlign: "left", textVAlign: "middle",
+  iconPosition: "left", iconSize: 26, padding: 8, shadow: true
+}
+Style @HeroBlue {
+  base: @ProductCard,
+  strokeColor: $GcpBlue, strokeWidth: 2
+}
+Style @HeroGreen {
+  base: @ProductCard,
+  strokeColor: $GcpGreen, strokeWidth: 2
+}
+Style @HeroPurple {
+  base: @ProductCard,
+  strokeColor: $GcpPurple, strokeWidth: 2
+}
+Style @HeroRed {
+  base: @ProductCard,
+  strokeColor: $GcpCoral, strokeWidth: 2
+}
+Style @HeroAmber {
+  base: @ProductCard,
+  strokeColor: $GcpAmber, strokeWidth: 2
+}
+Style @HeroCyan {
+  base: @ProductCard,
+  strokeColor: $GcpCyan, strokeWidth: 2
+}
+
+Zone @GoogleCloudRoot {
+  style: @RootFrame
+  title: "Google Cloud"
+  subtitle: "Eliminating Cross-Surface Context Drift & 41-Gate Queue Starvation"
+  icon: "GoogleCloud"
+  layout: matrix, cols: 3
+  areas: ["origin legacy aidlc", "origin outcomes outcomes"]
+  columnGap: 28, rowGap: 22
+
+  Zone @OriginCol {
+    style: @BlueZone, area: "origin"
+    title: "1. Enterprise Demand"
+    subtitle: "Product, UX & Dev Teams"
+    layout: column, gap: 22
+    [pm_intent: "Product & UX Intent" | "PRDs, Pricing & WCAG"] { style: @HeroBlue, icon: "Users" }
+    [dev_inner: "Inner-Loop Coding" | "+30-50% Faster Typing"] { style: @ProductCard, icon: "DeveloperTools" }
+    [sec_audit: "Security & Risk" | "CISO, Arch & Release"] { style: @ProductCard, icon: "ShieldCheck" }
+  }
+
+  Zone @LegacyPath {
+    style: @RedZone, area: "legacy"
+    title: "Path A: Stitched Silos"
+    subtitle: "Manual Drift & 41 Sync Gates"
+    layout: column, gap: 20
+    [silo_drift: "Copy-Paste Handoffs" | "Broken Spec Provenance"] { style: @HeroRed, icon: "ShieldAlert" }
+    [silo_gates: "41 Sequential Gates" | "Weeks of Ticket Starvation"] { style: @HeroRed, icon: "Clock" }
+  }
+
+  Zone @AidlcPath {
+    style: @GreenZone, area: "aidlc"
+    title: "Path B: Gemini platform AI-DLC"
+    subtitle: "Event-Driven & Risk-Sized"
+    layout: column, gap: 20
+    [mcp_backbone: "Shared Context MCP" | "SHA-256 + Model Armor"] { style: @HeroGreen, icon: "MCPTools" }
+    [risk_tracks: "1 / 4 / 7 Risk Gates" | "FAST, STANDARD & DEEP"] { style: @HeroGreen, icon: "GitMerge" }
+  }
+
+  Zone @OutcomesBand {
+    style: @AmberZone, area: "outcomes"
+    title: "Platform Outcomes"
+    subtitle: "Sub-Second Sync, Clean-Room Verification & Open Model Choice"
+    layout: row, gap: 22, align: center
+    [out_sync: "Zero-Retype Sync" | "<1s Pub/Sub Pull -> SSE"] { style: @HeroAmber, icon: "PubSub" }
+    [out_defense: "4-Layer Cloud Defense" | "Goldfish, VDG & AVDH"] { style: @HeroGreen, icon: "ModelArmor" }
+  }
+}
+
+[pm_intent] --> [dev_inner] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, label: "1. Specs" }
+[dev_inner] --> [sec_audit] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpBlue, label: "2. Diffs" }
+[pm_intent] --> [silo_drift] { sourceAnchor: "right", targetAnchor: "left", color: $GcpCoral, dashed: true, label: "Manual Copy" }
+[silo_drift] --> [silo_gates] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, dashed: true, label: "41 Queues" }
+[silo_gates] --> [mcp_backbone] { sourceAnchor: "right", targetAnchor: "left", color: $GcpGreen, label: "3. Replace" }
+[mcp_backbone] --> [risk_tracks] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "4. Right-Size" }
+[silo_gates] --> [out_sync] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpCoral, dashed: true, label: "Eliminates" }
+[risk_tracks] --> [out_defense] { sourceAnchor: "bottom", targetAnchor: "top", color: $GcpGreen, label: "5. Enforce" }
+[out_sync] --> [out_defense] { sourceAnchor: "right", targetAnchor: "left", color: $GcpAmber, label: "6. BigQuery" }
+

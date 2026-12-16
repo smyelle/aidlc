@@ -865,11 +865,69 @@ def get_offline_store(offline_dir: str | None = None) -> OfflineStateStore:
 # --- Domain Operations (Unified for Offline & Live Local Execution) ---
 
 
+_CT_GATE_TO_STAGE: dict[str, str] = {
+    "P1.3": "02_DEFINE",
+    "P1.5": "03_DESIGN",
+    "P1.6": "04_ARCHITECT",
+    "P1.6_PM": "04_ARCHITECT",
+    "P1.6_ARCH": "04_ARCHITECT",
+    "P1.9": "04_ARCHITECT",
+    "P1.CB": "06_VERIFY",
+}
+
+
+def _ct_stage_for_gate(gate_code: str) -> str | None:
+    code = str(gate_code or "").strip().upper()
+    if code in _CT_GATE_TO_STAGE:
+        return _CT_GATE_TO_STAGE[code]
+    if code.startswith("P1.6"):
+        return "04_ARCHITECT"
+    return None
+
+
+def _derive_effective_stage_status(
+    stage_key: str,
+    stored_status: str,
+    play_status: str,
+    play_gates: list[dict[str, Any]] | None,
+) -> str:
+    """Reconcile a stage's stored status with its live governance gate decisions."""
+    cur = str(stored_status or "PENDING").upper()
+    if cur == "SKIPPED_P0" or not play_gates:
+        return cur
+    stage_gates = [
+        g for g in play_gates if _ct_stage_for_gate(str(g.get("gate_code") or "")) == stage_key
+    ]
+    if not stage_gates:
+        return cur
+    decisions = [str(g.get("decision") or "PENDING").upper() for g in stage_gates]
+    p_status = str(play_status or "ACTIVE").upper()
+
+    if any(d == "REJECTED" for d in decisions):
+        return "BLOCKED"
+    if any(d == "PENDING" for d in decisions):
+        if stage_key == "06_VERIFY":
+            return "BLOCKED"
+        if stage_key == "04_ARCHITECT":
+            has_partial = any(d == "APPROVED" for d in decisions)
+            if p_status == "PAUSED_GATE" and (has_partial or cur != "PENDING"):
+                return "PAUSED_GATE"
+            if cur in {"COMPLETED", "BLOCKED"}:
+                return "PAUSED_GATE" if p_status == "PAUSED_GATE" else "IN_PROGRESS"
+            return cur
+        if stage_key == "02_DEFINE" and cur in {"COMPLETED", "BLOCKED"}:
+            return "IN_PROGRESS"
+        if cur in {"COMPLETED", "BLOCKED"}:
+            return "IN_PROGRESS"
+    return cur
+
+
 def _assemble_stages(
     play_doc: dict[str, Any],
     artifacts: list[dict[str, Any]],
     model_config: dict[str, Any],
     *,
+    gates: list[dict[str, Any]] | None = None,
     include_artifact_content: bool = False,
     offline: bool = False,
     offline_dir: str | None = None,
@@ -937,7 +995,12 @@ def _assemble_stages(
                 "surface": meta["surface"],
                 "default_agent": meta["default_agent"],
                 "model_id": model_id,
-                "status": st_state.get("status", "PENDING"),
+                "status": _derive_effective_stage_status(
+                    key,
+                    str(st_state.get("status") or "PENDING"),
+                    str(play_doc.get("status") or "ACTIVE"),
+                    gates,
+                ),
                 "updated_at": st_state.get("updated_at"),
                 "updated_by": st_state.get("updated_by"),
                 "updated_role": st_state.get("updated_role"),
@@ -1083,7 +1146,7 @@ def get_dashboard_state(
         item["blocking_reasons"] = reasons
         enriched_agents.append(item)
 
-    stages = _assemble_stages(play_doc, artifacts, model_config)
+    stages = _assemble_stages(play_doc, artifacts, model_config, gates=gates)
     track_key = str(play_doc.get("track") or DEFAULT_TRACK).upper()
     if track_key not in RIGHT_SIZED_TRACKS:
         track_key = DEFAULT_TRACK
@@ -1745,12 +1808,30 @@ def request_gate_approval_local(
                     "stages": {},
                 },
             )
-            if tier == 3:
-                play_doc["status"] = "PAUSED_GATE"
-            play_doc["updated_at"] = now
-            play_status = play_doc["status"]
             for g in created_gates:
                 data["gates"][g["doc_id"]] = g
+            if tier == 3:
+                play_doc["status"] = "PAUSED_GATE"
+            elif play_doc.get("status") == "HALTED_GATE":
+                play_gates_now = [
+                    gx for gx in data["gates"].values() if gx.get("play_id") == safe_play
+                ]
+                if not any(str(gx.get("decision") or "").upper() == "REJECTED" for gx in play_gates_now):
+                    play_doc["status"] = "ACTIVE"
+            owning_st = _ct_stage_for_gate(safe_gate)
+            if owning_st:
+                st_map = play_doc.setdefault("stages", {})
+                st_obj = dict(st_map.get(owning_st) or {})
+                if str(st_obj.get("status") or "") != "SKIPPED_P0":
+                    st_obj["status"] = (
+                        "COMPLETED"
+                        if tier == 1
+                        else ("PAUSED_GATE" if tier == 3 else "IN_PROGRESS")
+                    )
+                    st_obj["updated_at"] = now
+                    st_map[owning_st] = st_obj
+            play_doc["updated_at"] = now
+            play_status = play_doc["status"]
             for row in bq_rows:
                 data["bq"]["gate_decisions"].append(row)
             for ev in events:
@@ -1855,9 +1936,18 @@ def approve_gate_local(
             gate_released = False
             event_type = "GATE_APPROVED"
 
+            owning_st = _ct_stage_for_gate(safe_gate)
+            st_map = play_doc.setdefault("stages", {})
             if norm_decision == "REJECTED":
                 play_doc["status"] = "HALTED_GATE"
                 play_doc["last_gate_notes"] = notes
+                if owning_st:
+                    play_doc["current_stage"] = owning_st
+                    st_obj = dict(st_map.get(owning_st) or {})
+                    if str(st_obj.get("status") or "") != "SKIPPED_P0":
+                        st_obj["status"] = "BLOCKED"
+                        st_obj["updated_at"] = now
+                        st_map[owning_st] = st_obj
                 event_type = "GATE_REJECTED"
                 gate_released = False
             elif required_pair:
@@ -1868,10 +1958,21 @@ def approve_gate_local(
                 if any(s.get("decision") == "REJECTED" for s in sibling_docs):
                     play_doc["status"] = "HALTED_GATE"
                     gate_released = False
+                    if owning_st:
+                        st_obj = dict(st_map.get(owning_st) or {})
+                        if str(st_obj.get("status") or "") != "SKIPPED_P0":
+                            st_obj["status"] = "BLOCKED"
+                            st_map[owning_st] = st_obj
                 elif all(s.get("decision") == "APPROVED" for s in sibling_docs):
                     play_doc["status"] = "ACTIVE"
                     gate_released = True
                     event_type = "GATE_PAIR_RELEASED"
+                    if owning_st:
+                        st_obj = dict(st_map.get(owning_st) or {})
+                        if str(st_obj.get("status") or "") != "SKIPPED_P0":
+                            st_obj["status"] = "COMPLETED"
+                            st_obj["updated_at"] = now
+                            st_map[owning_st] = st_obj
                 else:
                     play_doc["status"] = "PAUSED_GATE"
                     pending_siblings = [
@@ -1880,6 +1981,12 @@ def approve_gate_local(
                         if s.get("decision") != "APPROVED"
                     ]
                     gate_released = False
+                    if owning_st:
+                        st_obj = dict(st_map.get(owning_st) or {})
+                        if str(st_obj.get("status") or "") != "SKIPPED_P0":
+                            st_obj["status"] = "PAUSED_GATE"
+                            st_obj["updated_at"] = now
+                            st_map[owning_st] = st_obj
             else:
                 other_play_gates = [
                     g
@@ -1896,6 +2003,12 @@ def approve_gate_local(
                     play_doc["circuit_breaker_open"] = False
                     play_doc["retry_count"] = 0
                 play_doc["status"] = new_status
+                if owning_st:
+                    st_obj = dict(st_map.get(owning_st) or {})
+                    if str(st_obj.get("status") or "") != "SKIPPED_P0":
+                        st_obj["status"] = "IN_PROGRESS" if owning_st == "06_VERIFY" else "COMPLETED"
+                        st_obj["updated_at"] = now
+                        st_map[owning_st] = st_obj
 
             play_doc["updated_at"] = now
             decision_id = str(uuid.uuid4())
@@ -3298,12 +3411,14 @@ def _summarize_workflow_doc(
     rel_cfg = validate_and_merge_stage_config(
         "07_RELEASE", (stages.get("07_RELEASE") or {}).get("config"), None
     )
+    play_status_norm = str(raw.get("status") or "ACTIVE").upper()
     stage_statuses: dict[str, str] = {}
     for meta in SDLC_STAGES:
         s_key = meta["key"]
-        stage_statuses[s_key] = str(
-            (stages.get(s_key) or {}).get("status") or "PENDING"
-        ).upper()
+        raw_st = str((stages.get(s_key) or {}).get("status") or "PENDING").upper()
+        stage_statuses[s_key] = _derive_effective_stage_status(
+            s_key, raw_st, play_status_norm, play_gates
+        )
 
     pending_gates = [
         g["gate_code"]
@@ -3733,6 +3848,7 @@ def get_workflow_detail(
         play_doc,
         artifacts,
         model_config,
+        gates=gates,
         include_artifact_content=True,
         offline=offline,
         offline_dir=offline_dir,

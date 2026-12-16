@@ -1067,3 +1067,184 @@ def test_model_router_bounded_timeouts_and_retries(
     assert captured_gemini["project"] == "aidlc-517320"
     assert captured_gemini["location"] == "global"
     assert captured_gemini["http_options"].timeout == 15000
+
+
+def test_conversational_aliases_and_mcp_schema_guidance(
+    client: TestClient,
+) -> None:
+    """Conversational stage, artifact_type, and gate_code aliases resolve cleanly; /mcp exposes rich guidance."""
+    wf = client.post(
+        "/api/tools/create_workflow_instance",
+        json={"title": "Conversational Loyalty Promo", "originator_name": "Maya Chen"},
+    ).json()
+    wf_id = wf["play_id"]
+    assert wf["track"] == "STANDARD"
+
+    # Fetch Stage 01 doc via conversational filename alias
+    doc1 = client.post(
+        "/api/tools/get_latest_artifact",
+        json={"play_id": wf_id, "artifact_type": "01_q4_funnel_dropoff_report.md"},
+    ).json()
+    assert doc1["status"] == "OK"
+    assert doc1["artifact_type"] == "q4_funnel_dropoff"
+
+    # Publish Stage 02 PRD via plain-English stage & artifact_type aliases
+    pub_prd = client.post(
+        "/api/tools/publish_artifact",
+        json={
+            "play_id": wf_id,
+            "stage": "Stage 2",
+            "artifact_type": "Product Plan",
+            "markdown_content": "# Conversational PRD\nSave $30/mo for 18 months.",
+            "author_role": "Product Manager",
+        },
+    ).json()
+    assert pub_prd["status"] == "PUBLISHED"
+    assert pub_prd["stage"] == "02_DEFINE"
+    assert pub_prd["artifact_type"] == "prd"
+
+    # Open Stage 02 gate via plain-English gate alias
+    gate_res = client.post(
+        "/api/tools/request_gate_approval",
+        json={
+            "play_id": wf_id,
+            "gate_code": "commercial_review",
+            "blast_radius": "MEDIUM",
+            "summary": "Review Q1 loyalty promo",
+        },
+    ).json()
+    assert gate_res["gate_code"] == "P1.3"
+    assert gate_res["status"] == "PENDING"
+
+    # Publish Stage 08 GTM brief via plain-English aliases
+    pub_gtm = client.post(
+        "/api/tools/publish_artifact",
+        json={
+            "play_id": wf_id,
+            "stage": "Stage 8",
+            "artifact_type": "Enablement Brief",
+            "markdown_content": "# Retail & Care Enablement\n$74.99/mo Fiber 500 + 5G.",
+            "author_role": "Commercialize Lead",
+        },
+    ).json()
+    assert pub_gtm["status"] == "PUBLISHED"
+    assert pub_gtm["stage"] == "08_COMMERCIALIZE"
+    assert pub_gtm["artifact_type"] == "gtm_brief"
+
+    # Verify /mcp initialize + tools/list include conversational playbook & parameter descriptions
+    init_rpc = client.post(
+        "/mcp",
+        headers={"Accept": "application/json, text/event-stream"},
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "pytest", "version": "1.0"},
+            },
+        },
+    ).json()
+    assert "CONVERSATIONAL BUSINESS USER PLAYBOOK" in init_rpc["result"]["instructions"]
+
+    list_rpc = client.post(
+        "/mcp",
+        headers={"Accept": "application/json, text/event-stream"},
+        json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+    ).json()
+    by_name = {t["name"]: t for t in list_rpc["result"]["tools"]}
+    assert "originator_name" in by_name["create_workflow_instance"]["inputSchema"]["required"]
+    assert (
+        "ask them before calling"
+        in by_name["create_workflow_instance"]["inputSchema"]["properties"]["originator_name"]["description"]
+    )
+    assert (
+        "02_DEFINE"
+        in by_name["publish_artifact"]["inputSchema"]["properties"]["stage"]["description"]
+    )
+
+
+def test_gate_rejection_marks_owning_stage_blocked_and_reopen_recovers(
+    client: TestClient, isolated_env: OfflineBackend
+) -> None:
+    """Rejecting P1.3 marks 02_DEFINE BLOCKED (never COMPLETED); re-opening recovers cleanly."""
+    wf = client.post(
+        "/api/tools/create_workflow_instance",
+        json={"title": "Q1 Loyalty Rejection UX Test", "originator_name": "Maya Chen"},
+    ).json()
+    wf_id = wf["play_id"]
+
+    # 1. Publishing PRD while P1.3 is PENDING keeps 02_DEFINE IN_PROGRESS (not prematurely COMPLETED)
+    client.post(
+        "/api/tools/publish_artifact",
+        json={
+            "play_id": wf_id,
+            "stage": "02_DEFINE",
+            "artifact_type": "prd",
+            "markdown_content": "# Draft v1\nPromo -$30/mo.",
+            "author_role": "Product Manager",
+        },
+    )
+    play_after_pub = isolated_env.get_doc("plays", wf_id)
+    assert play_after_pub["stages"]["02_DEFINE"]["status"] == "IN_PROGRESS"
+
+    # 2. Rejecting P1.3 sets play to HALTED_GATE AND 02_DEFINE stage to BLOCKED
+    rej = client.post(
+        "/api/tools/approve_gate",
+        json={
+            "play_id": wf_id,
+            "gate_code": "P1.3",
+            "approver_name": "Maya Chen (Product Lead)",
+            "decision": "REJECTED",
+            "notes": "Revise 18-month subsidy cap",
+        },
+    ).json()
+    assert rej["play_status"] == "HALTED_GATE"
+    play_after_rej = isolated_env.get_doc("plays", wf_id)
+    assert play_after_rej["status"] == "HALTED_GATE"
+    assert play_after_rej["stages"]["02_DEFINE"]["status"] == "BLOCKED"
+
+    # 3. Publishing PRD v2 BEFORE re-opening P1.3 keeps 02_DEFINE BLOCKED
+    client.post(
+        "/api/tools/publish_artifact",
+        json={
+            "play_id": wf_id,
+            "stage": "02_DEFINE",
+            "artifact_type": "prd",
+            "markdown_content": "# Draft v2\nUpdated subsidy cap.",
+            "author_role": "Product Manager",
+        },
+    )
+    assert isolated_env.get_doc("plays", wf_id)["stages"]["02_DEFINE"]["status"] == "BLOCKED"
+
+    # 4. Re-opening P1.3 restores play to ACTIVE and 02_DEFINE to IN_PROGRESS
+    reopen = client.post(
+        "/api/tools/request_gate_approval",
+        json={
+            "play_id": wf_id,
+            "gate_code": "P1.3",
+            "blast_radius": "MEDIUM",
+            "summary": "Re-review revised PRD v2",
+        },
+    ).json()
+    assert reopen["status"] == "PENDING"
+    play_reopened = isolated_env.get_doc("plays", wf_id)
+    assert play_reopened["status"] == "ACTIVE"
+    assert play_reopened["stages"]["02_DEFINE"]["status"] == "IN_PROGRESS"
+
+    # 5. Approving P1.3 marks 02_DEFINE (and auto-passed 03_DESIGN) COMPLETED
+    app_res = client.post(
+        "/api/tools/approve_gate",
+        json={
+            "play_id": wf_id,
+            "gate_code": "P1.3",
+            "approver_name": "Maya Chen (Product Lead)",
+            "decision": "APPROVED",
+            "notes": "Approved v2",
+        },
+    ).json()
+    assert app_res["status"] == "APPROVED"
+    play_approved = isolated_env.get_doc("plays", wf_id)
+    assert play_approved["stages"]["02_DEFINE"]["status"] == "COMPLETED"
+    assert play_approved["stages"]["03_DESIGN"]["status"] == "COMPLETED"

@@ -138,6 +138,7 @@ _STAGE_ALIAS_MAP: dict[str, str] = {}
 for _s in STAGES:
     _key = _s["key"]
     _short = _key.split("_", 1)[1]
+    _num = str(int(_s["order"]))
     for _alias in (
         _key,
         _s["slug"],
@@ -146,8 +147,78 @@ for _s in STAGES:
         f"{_s['order']} {_short}",
         f"{_s['order']}_{_short}",
         f"{_s['order']}-{_short}",
+        f"{_num} {_short}",
+        f"stage {_s['order']}",
+        f"stage {_num}",
+        f"stage {_s['order']} {_short}",
+        f"stage {_num} {_short}",
     ):
         _STAGE_ALIAS_MAP[re.sub(r"[^a-z0-9]+", "_", _alias.lower()).strip("_")] = _key
+
+_ARTIFACT_TYPE_ALIASES: dict[str, str] = {
+    "prd": "prd",
+    "product_plan": "prd",
+    "product_spec": "prd",
+    "product_specification": "prd",
+    "product_requirements": "prd",
+    "product_requirements_doc": "prd",
+    "product_requirements_document": "prd",
+    "stage_02_prd": "prd",
+    "stage_2_prd": "prd",
+    "stage2_prd": "prd",
+    "buyflow_prd": "prd",
+    "gtm_brief": "gtm_brief",
+    "gtm": "gtm_brief",
+    "gtm_plan": "gtm_brief",
+    "launch_brief": "gtm_brief",
+    "enablement_brief": "gtm_brief",
+    "retail_care_brief": "gtm_brief",
+    "care_brief": "gtm_brief",
+    "commercialize_brief": "gtm_brief",
+    "go_to_market_brief": "gtm_brief",
+    "q4_funnel_dropoff": "q4_funnel_dropoff",
+    "01_q4_funnel_dropoff_report": "q4_funnel_dropoff",
+    "simpletelecom_q4_funnel_dropoff": "q4_funnel_dropoff",
+    "funnel_dropoff": "q4_funnel_dropoff",
+    "autopay_commercial_brief": "autopay_commercial_brief",
+    "02_autopay_commercial_brief": "autopay_commercial_brief",
+    "simpletelecom_autopay_commercial_brief": "autopay_commercial_brief",
+    "commercial_brief": "autopay_commercial_brief",
+    "buyflow_a11y_ux_audit": "buyflow_a11y_ux_audit",
+    "03_buyflow_cro_a11y_audit": "buyflow_a11y_ux_audit",
+    "simpletelecom_buyflow_a11y_ux_audit": "buyflow_a11y_ux_audit",
+    "a11y_audit": "buyflow_a11y_ux_audit",
+    "ux_audit": "buyflow_a11y_ux_audit",
+}
+
+_GATE_CODE_ALIASES: dict[str, str] = {
+    "p1_3": "P1.3",
+    "stage_02": "P1.3",
+    "stage_2": "P1.3",
+    "commercial": "P1.3",
+    "commercial_scope": "P1.3",
+    "commercial_review": "P1.3",
+    "prd_approval": "P1.3",
+    "prd_review": "P1.3",
+    "product_lead": "P1.3",
+    "p1_5": "P1.5",
+    "stage_03": "P1.5",
+    "stage_3": "P1.5",
+    "design_check": "P1.5",
+    "ux_review": "P1.5",
+    "p1_6": "P1.6",
+    "stage_04": "P1.6",
+    "stage_4": "P1.6",
+    "dual_lock": "P1.6",
+    "architecture_review": "P1.6",
+    "p1_6_pm": "P1.6_PM",
+    "p1_6_arch": "P1.6_ARCH",
+    "p1_9": "P1.9",
+    "avdh": "P1.9",
+    "infosec": "P1.9",
+    "p1_cb": "P1.CB",
+    "circuit_breaker": "P1.CB",
+}
 
 ALLOWED_ACTOR_SURFACES: frozenset[str] = frozenset(
     {"GEMINI_ENTERPRISE", "ANTIGRAVITY", "CONTROL_TOWER"}
@@ -450,6 +521,37 @@ def validate_identifier(value: str, field_name: str) -> str:
             f"{field_name} must match ^[A-Za-z0-9._-]+$ (got invalid value)"
         )
     return cleaned
+
+
+def normalize_artifact_type(artifact_type: str) -> str:
+    """Normalize conversational artifact_type aliases (e.g. 'Product Plan', 'prd.md') while rejecting traversal."""
+    if not isinstance(artifact_type, str):
+        raise ValueError("artifact_type must be a string")
+    raw = artifact_type.strip()
+    if not raw:
+        raise ValueError("artifact_type must not be empty")
+    if ".." in raw or "/" in raw or "\\" in raw or "\x00" in raw:
+        raise ValueError("artifact_type contains disallowed path traversal characters")
+    stem = raw[:-3] if raw.lower().endswith(".md") and len(raw) > 3 else raw
+    alias_key = re.sub(r"[^a-z0-9]+", "_", stem.lower()).strip("_")
+    if alias_key in _ARTIFACT_TYPE_ALIASES:
+        return _ARTIFACT_TYPE_ALIASES[alias_key]
+    return validate_identifier(stem, "artifact_type")
+
+
+def normalize_gate_code(gate_code: str) -> str:
+    """Normalize conversational gate names (e.g. 'commercial_review' -> 'P1.3') while enforcing safe IDs."""
+    if not isinstance(gate_code, str):
+        raise ValueError("gate_code must be a string")
+    raw = gate_code.strip()
+    if not raw:
+        raise ValueError("gate_code must not be empty")
+    if ".." in raw or "/" in raw or "\\" in raw or "\x00" in raw:
+        raise ValueError("gate_code contains disallowed path traversal characters")
+    alias_key = re.sub(r"[^a-z0-9]+", "_", raw.lower()).strip("_")
+    if alias_key in _GATE_CODE_ALIASES:
+        return _GATE_CODE_ALIASES[alias_key]
+    return validate_identifier(raw, "gate_code")
 
 
 def normalize_stage(stage: str) -> str:

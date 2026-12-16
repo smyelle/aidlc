@@ -912,9 +912,8 @@ def synthesize_narration(
     beats_dir = build_dir / "audio_beats"
     beats_dir.mkdir(parents=True, exist_ok=True)
 
-    token = _gcloud_access_token()
-    headers = {
-        "Authorization": f"Bearer {token}",
+    token: str | None = None
+    headers: dict[str, str] = {
         "X-Goog-User-Project": project_id,
         "Content-Type": "application/json",
     }
@@ -937,6 +936,9 @@ def synthesize_narration(
             if use_cache and wav_path.is_file() and wav_path.stat().st_size > 1024:
                 pcm_bytes, spoken_dur = _read_wav_pcm(wav_path)
             else:
+                if token is None:
+                    token = _gcloud_access_token()
+                    headers["Authorization"] = f"Bearer {token}"
                 payload = {
                     "input": {"text": beat.spoken_text},
                     "voice": {"languageCode": "en-US", "name": voice_name},

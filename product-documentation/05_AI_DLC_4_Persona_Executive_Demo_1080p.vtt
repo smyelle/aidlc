@@ -1,105 +1,105 @@
 WEBVTT
 
 1
-00:00:00.450 --> 00:00:18.010
+00:00:00.450 --> 00:00:18.490
 Why enterprise AI pilots stall: teams still copy-paste plans across disconnected tools and wait weeks across 41 manual approval queues.
 
 2
-00:00:18.860 --> 00:00:37.140
+00:00:19.340 --> 00:00:38.100
 Google Cloud's Gemini platform unites Gemini for business, Stage 00 Control Tower, Google Antigravity, and SimpleTelecom Buyflow on one trusted project memory.
 
 3
-00:00:38.240 --> 00:00:58.000
+00:00:39.200 --> 00:00:57.280
 Stage 00 Control Tower runs serverless on Cloud Run with built-in Google single sign-on, giving leaders real-time visibility into speed, autonomy, and security.
 
 4
-00:00:58.900 --> 00:01:18.220
+00:00:58.180 --> 00:01:18.860
 Control Tower governs the full portfolio—active releases, linked emergency hotfixes, paused high-risk experiments, and prior versions—updating live.
 
 5
-00:01:19.120 --> 00:01:37.400
+00:01:19.760 --> 00:01:39.840
 Four independent safety layers protect every release: workspace guardrails, clean-slate AI code review, Model Armor in Gemini platform, and pre-release red-teaming.
 
 6
-00:01:38.450 --> 00:01:56.130
+00:01:40.890 --> 00:02:00.370
 Live Split-Screen #1: PM Maya Chen in Gemini (left) analyzes SimpleTelecom's 38% checkout drop-off while Control Tower listens live (right).
 
 7
-00:01:57.030 --> 00:02:14.790
+00:02:01.270 --> 00:02:20.190
 Gemini agent drafts the -$30/mo 18-month loyalty bundle plan, screens it via Model Armor, and seals it in Cloud Storage with a digital fingerprint.
 
 8
-00:02:15.690 --> 00:02:31.610
+00:02:21.090 --> 00:02:37.570
 With zero copy-paste or page reload, the new initiative streams straight into Row #1 of Control Tower and queues commercial sign-off.
 
 9
-00:02:32.510 --> 00:02:50.990
+00:02:38.470 --> 00:02:57.590
 Expanding the workflow reveals all 10 delivery stages and the exact -$30/mo pricing plan with its matching digital fingerprint.
 
 10
-00:02:52.040 --> 00:03:09.280
+00:02:58.640 --> 00:03:16.160
 Commercial scope approves in one click with a BigQuery audit trail, while low-risk design checks pass automatically with zero wait time.
 
 11
-00:03:10.180 --> 00:03:27.100
+00:03:17.060 --> 00:03:33.620
 Fleet Controls right-size oversight per release: Fast Track (0 pauses), Standard Track (1 release lock), and Deep Track (3 high-scrutiny checks).
 
 12
-00:03:28.000 --> 00:03:50.840
+00:03:34.520 --> 00:03:56.400
 Model Garden in Gemini platform pairs Gemini 4 Carbon, Neon, and 3.8 Flash with one-click Anthropic's Claude Sonnet 5.5 switching and automatic fallback.
 
 13
-00:03:51.740 --> 00:04:08.180
+00:03:57.300 --> 00:04:14.300
 Model Armor intercepts customer SSNs, card data, and prompt attacks inline—blocking storage and alerting security in real time.
 
 14
-00:04:09.230 --> 00:04:27.950
+00:04:15.350 --> 00:04:35.070
 Live Split-Screen #2: Engineer Devon Patel in Google Antigravity pulls Maya's exact fingerprinted pricing plan directly into the coding workspace.
 
 15
-00:04:28.850 --> 00:04:47.050
+00:04:35.970 --> 00:04:53.730
 As Google Antigravity completes Stage 05 Build on the left, Control Tower updates live on the right without interrupting active Stage 04 review notes.
 
 16
-00:04:47.950 --> 00:05:06.630
+00:04:54.630 --> 00:05:13.630
 Instead of letting an AI grade its own homework, a fresh clean-slate Gemini 4 Neon reviewer independently audits the finished code against the approved plan.
 
 17
-00:05:07.530 --> 00:05:24.610
+00:05:14.530 --> 00:05:30.730
 All 15 human-locked pricing scenarios pass to the penny—and the coding AI is strictly barred from modifying the approved answer key.
 
 18
-00:05:25.660 --> 00:05:44.020
+00:05:31.780 --> 00:05:51.220
 A two-try safety shutoff allows two automated repair attempts, then halts runaway loops on a third failure for VP Engineering review.
 
 19
-00:05:44.920 --> 00:06:02.480
+00:05:52.120 --> 00:06:11.160
 Eval Sentinel tracks accuracy in BigQuery so agents earn trust step by step: from Shadow mode, to Assist mode, to executive-approved Act mode.
 
 20
-00:06:03.380 --> 00:06:21.660
+00:06:12.060 --> 00:06:28.540
 A two-key release lock holds the workflow paused at 1 of 2 approvals until both Product Leadership and Staff Architecture sign off.
 
 21
-00:06:22.560 --> 00:06:39.640
+00:06:29.440 --> 00:06:45.960
 With both approvals green, Stage 07 verifies the change record and atomically promotes the new -$30/mo 18-month offer to the live storefront.
 
 22
-00:06:40.690 --> 00:07:00.690
+00:06:47.010 --> 00:07:06.650
 Live Split-Screen #3: SimpleTelecom Buyflow immediately applies the governed -$30/mo 18-month bundle offer for an exact $74.99/mo total.
 
 23
-00:07:01.590 --> 00:07:16.310
+00:07:07.550 --> 00:07:24.270
 Completing Alex Rivera's checkout streams live order and revenue attribution straight into Control Tower Stage 09 and BigQuery.
 
 24
-00:07:17.210 --> 00:07:34.530
+00:07:25.170 --> 00:07:43.690
 If checkout conversion drops >15%, automated guardrails launch a linked hotfix straight to Stage 05 Build for 12.5-minute recovery with security retesting.
 
 25
-00:07:35.630 --> 00:07:55.430
+00:07:44.790 --> 00:08:02.590
 Organizations launch a measurable pilot in 6 to 8 weeks on a single customer journey—uniting 4 team surfaces and 4 safety layers on Google Cloud.
 
 26
-00:07:56.330 --> 00:08:14.330
+00:08:03.490 --> 00:08:21.650
 Zero Copy-Paste Drift · Risk-Sized Governance · Independent AI Audit & Locked Pricing · Earned Autonomy on Google Cloud's Gemini platform.
